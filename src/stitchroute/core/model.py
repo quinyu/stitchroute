@@ -1,17 +1,18 @@
-"""Domain model: colours, full-cross cells, ornaments, route settings and the project.
+"""Domain model: colours, full-cross cells, ornaments, route settings, segments, the project.
 
 Invariants enforced here (a model object that exists is always valid):
 
-* The over/under order of the two diagonals of a full cross is a single
+* The over/under order of the two diagonals of a full cross is one
   project-wide setting, :attr:`RouteSettings.over_diagonal`. :class:`Cell` has
   no orientation of its own, so a pattern with mixed orientations cannot be
   represented.
-* An :class:`Ornament` spans exactly one step on the front: one orthogonal grid
-  step or one cell diagonal. Anything else is refused when it is created.
-* Every front segment carries at most one stitch element: an ornament may not
-  repeat a cross leg or another ornament, and two diagonal ornaments may not
-  cross in one cell (that would be a cross outside the global over/under rule).
+* An :class:`Ornament` spans exactly one step on the front, and its stated
+  ``kind`` must match its endpoints.
+* Ornament conflicts: no two ornaments on the same hole pair (whatever their
+  colours); at most one diagonal ornament per cell; no diagonal ornament in a
+  cell with a full cross. Orthogonal ornaments may border full-cross cells.
 * Everything placed on the grid lies inside it and uses a colour in the palette.
+* Each colour has its own chart symbol from :data:`SYMBOL_SHAPES`.
 * Iteration order is canonical (row-major) and never depends on edit history.
 """
 
@@ -24,10 +25,28 @@ from dataclasses import dataclass
 from enum import Enum
 
 from .errors import ModelError
-from .geometry import Diagonal, Point, Segment, StepKind, require_int, step_kind
+from .geometry import Diagonal, Hole, HolePair, StepKind, require_int, step_kind
 
 MAX_GRID_SIZE = 2000
-_COLOUR_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,31}")
+DEFAULT_FABRIC_COUNT = 14
+
+#: Chart symbols, drawn as vector shapes. Palette size is limited to this list.
+SYMBOL_SHAPES: tuple[str, ...] = (
+    "circle",
+    "square",
+    "diamond",
+    "triangle_up",
+    "triangle_down",
+    "triangle_left",
+    "triangle_right",
+    "plus",
+    "cross",
+    "star",
+    "hexagon",
+    "heart",
+)
+
+_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,31}")
 _RGB_RE = re.compile(r"#[0-9A-Fa-f]{6}")
 
 
@@ -37,38 +56,53 @@ def _require_str(value: object, what: str) -> str:
     return value
 
 
+def _require_id(value: object, what: str) -> str:
+    _require_str(value, what)
+    if not _ID_RE.fullmatch(value):  # type: ignore[arg-type]
+        raise ModelError(
+            f"{what} {value!r} must be 1-32 characters from A-Z a-z 0-9 _ . -"
+            " and start with a letter or digit"
+        )
+    return value  # type: ignore[return-value]
+
+
 @dataclass(frozen=True, slots=True)
 class Colour:
     """A thread colour in the project palette.
 
     ``id`` is the stable key that cells and ornaments refer to. ``rgb`` is
-    ``#rrggbb`` (stored in lower case). ``symbol`` is the one-character chart
-    symbol, or empty.
+    ``#rrggbb`` (stored in lower case). ``symbol`` is a shape name from
+    :data:`SYMBOL_SHAPES`. ``dmc_code`` is the thread manufacturer's code, if known.
     """
 
     id: str
     name: str
     rgb: str
-    symbol: str = ""
+    symbol: str
+    dmc_code: str | None = None
 
     def __post_init__(self) -> None:
-        _require_str(self.id, "colour id")
-        if not _COLOUR_ID_RE.fullmatch(self.id):
-            raise ModelError(
-                f"colour id {self.id!r} must be 1-32 characters from A-Z a-z 0-9 _ . -"
-                " and start with a letter or digit"
-            )
+        _require_id(self.id, "colour id")
         _require_str(self.name, "colour name")
         _require_str(self.rgb, "colour rgb")
         if not _RGB_RE.fullmatch(self.rgb):
             raise ModelError(f"colour rgb {self.rgb!r} must look like #rrggbb")
         object.__setattr__(self, "rgb", self.rgb.lower())
         _require_str(self.symbol, "colour symbol")
-        if len(self.symbol) > 1 or self.symbol.isspace():
-            raise ModelError(f"colour symbol {self.symbol!r} must be one visible character or empty")
+        if self.symbol not in SYMBOL_SHAPES:
+            raise ModelError(
+                f"colour symbol {self.symbol!r} is not a chart shape; use one of: {', '.join(SYMBOL_SHAPES)}"
+            )
+        if self.dmc_code is not None:
+            _require_str(self.dmc_code, "colour dmc_code")
+            if not self.dmc_code or self.dmc_code != self.dmc_code.strip() or len(self.dmc_code) > 16:
+                raise ModelError(
+                    f"colour dmc_code {self.dmc_code!r} must be 1-16 characters without surrounding spaces"
+                )
 
     @property
     def rgb_tuple(self) -> tuple[int, int, int]:
+        """``rgb`` as ``(r, g, b)`` integers 0-255."""
         return (int(self.rgb[1:3], 16), int(self.rgb[3:5], 16), int(self.rgb[5:7], 16))
 
 
@@ -76,8 +110,9 @@ class Colour:
 class Cell:
     """A full cross stitch filling cell ``(x, y)`` in one colour.
 
-    A cell deliberately has no orientation: which diagonal lies on top is
-    decided for the whole project by :attr:`RouteSettings.over_diagonal`.
+    Only cells with a full cross exist; an empty cell has no ``Cell``. A cell
+    deliberately has no orientation: which diagonal lies on top is decided for
+    the whole project by :attr:`RouteSettings.over_diagonal`.
     """
 
     x: int
@@ -97,136 +132,224 @@ class Cell:
     def key(self) -> tuple[int, int]:
         return (self.y, self.x)
 
-    def diagonal(self, diagonal: Diagonal) -> Segment:
-        return diagonal.segment(self.x, self.y)
+    def diagonal(self, diagonal: Diagonal) -> HolePair:
+        return diagonal.hole_pair(self.x, self.y)
 
 
 class OrnamentKind(Enum):
-    ORTHOGONAL = "orthogonal"
     DIAGONAL = "diagonal"
+    ORTHOGONAL = "orthogonal"
+
+
+_ORNAMENT_STEP = {OrnamentKind.DIAGONAL: StepKind.DIAGONAL, OrnamentKind.ORTHOGONAL: StepKind.ORTHOGONAL}
 
 
 @dataclass(frozen=True, slots=True)
 class Ornament:
-    """A single front stitch of exactly one step: orthogonal or one cell diagonal.
+    """A single front stitch of exactly one step: one cell diagonal or one cell edge.
 
-    Ornaments are undirected (the route picks the direction); the endpoints
-    are stored in canonical order.
+    ``kind`` is stated, not derived, and must match the endpoints. Ornaments
+    are undirected (the route picks the direction); ``p1`` and ``p2`` are
+    stored in canonical order.
     """
 
-    a: Point
-    b: Point
+    id: str
+    kind: OrnamentKind
     colour_id: str
+    p1: Hole
+    p2: Hole
 
     def __post_init__(self) -> None:
-        if not isinstance(self.a, Point) or not isinstance(self.b, Point):
-            raise ModelError("ornament endpoints must be Points")
+        _require_id(self.id, "ornament id")
+        if not isinstance(self.kind, OrnamentKind):
+            raise ModelError(f"ornament {self.id}: kind must be an OrnamentKind, got {self.kind!r}")
         _require_str(self.colour_id, "ornament colour")
-        kind = step_kind(self.a, self.b)
-        if kind not in (StepKind.ORTHOGONAL, StepKind.DIAGONAL):
+        if not isinstance(self.p1, Hole) or not isinstance(self.p2, Hole):
+            raise ModelError(f"ornament {self.id}: endpoints must be Holes")
+        actual = step_kind(self.p1, self.p2)
+        if actual not in (StepKind.ORTHOGONAL, StepKind.DIAGONAL):
             raise ModelError(
-                f"ornament {self.a}-{self.b} is not a single step: an ornament must be"
-                " one orthogonal grid step or one cell diagonal"
+                f"ornament {self.id} from {self.p1} to {self.p2} is not a single step: an ornament"
+                " must be exactly one cell diagonal or one cell edge"
             )
-        if self.b < self.a:
-            a, b = self.b, self.a
-            object.__setattr__(self, "a", a)
-            object.__setattr__(self, "b", b)
+        if actual is not _ORNAMENT_STEP[self.kind]:
+            raise ModelError(
+                f"ornament {self.id} is declared {self.kind.value} but {self.p1}-{self.p2}"
+                f" is a {actual.value} step"
+            )
+        if self.p2 < self.p1:
+            p1, p2 = self.p2, self.p1
+            object.__setattr__(self, "p1", p1)
+            object.__setattr__(self, "p2", p2)
 
     @property
-    def segment(self) -> Segment:
-        return Segment(self.a, self.b)
+    def holes(self) -> HolePair:
+        return HolePair(self.p1, self.p2)
 
     @property
-    def kind(self) -> OrnamentKind:
-        if step_kind(self.a, self.b) is StepKind.ORTHOGONAL:
-            return OrnamentKind.ORTHOGONAL
-        return OrnamentKind.DIAGONAL
+    def role(self) -> SegmentRole:
+        return SegmentRole.ORNAMENT
 
     @property
-    def key(self) -> tuple[tuple[int, int], tuple[int, int]]:
-        return self.segment.key
+    def key(self) -> tuple[tuple[tuple[int, int], tuple[int, int]], str]:
+        return (self.holes.key, self.id)
 
     def diagonal_cell(self) -> tuple[tuple[int, int], Diagonal] | None:
         """For a diagonal ornament, its cell and diagonal; ``None`` for an orthogonal one."""
         if self.kind is OrnamentKind.ORTHOGONAL:
             return None
-        return self.segment.diagonal_cell()
+        return self.holes.diagonal_cell()
+
+    @property
+    def orientation(self) -> Diagonal | None:
+        located = self.diagonal_cell()
+        return None if located is None else located[1]
+
+
+class RoutingMode(Enum):
+    PERFECT = "perfect"
+    CROSS_FIRST = "cross_first"  # reserved; not implemented yet
 
 
 @dataclass(frozen=True, slots=True)
 class RouteSettings:
-    """Project-wide stitching settings.
+    """Project-wide routing settings. All costs are integers.
 
     ``over_diagonal`` is the diagonal that lies on top in every full cross of
-    the project; the other diagonal (the under-diagonal) is always stitched
-    first. The cost fields are integers so that route costs never depend on
-    the order in which they are added up. They are used by the router.
+    the project; the other diagonal (the under-diagonal) is always worked
+    first. Travel costs: each unit grid step costs 1, plus ``diagonal_penalty``
+    if it is diagonal, plus ``empty_cell_penalty`` if it runs over blank
+    fabric, plus ``long_jump_penalty`` for each step of a travel after its
+    first.
     """
 
     over_diagonal: Diagonal = Diagonal.BACKSLASH
-    #: Cost of the preferred backside move: exactly one orthogonal grid step.
-    orthogonal_step_cost: int = 1
-    #: Cost of a one-cell diagonal backside move. Must exceed ``orthogonal_step_cost``.
-    diagonal_step_cost: int = 3
-    #: Cost per step of Chebyshev distance for a backside jump longer than one step.
-    jump_cost_per_step: int = 4
-    #: Cost of ending the thread and starting a new one.
-    thread_break_cost: int = 24
-    #: Longest backside jump (Chebyshev distance) that may be carried; longer
-    #: jumps always become thread breaks.
-    max_jump_steps: int = 3
+    routing_mode: RoutingMode = RoutingMode.PERFECT
+    diagonal_penalty: int = 4
+    long_jump_penalty: int = 1
+    empty_cell_penalty: int = 1
+    thread_break_cost: int = 10
+    colour_change_cost: int = 2
+    #: Longest travel (in unit steps) that may be carried; ``None`` for no limit.
+    max_travel_length: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.over_diagonal, Diagonal):
             raise ModelError(f"over_diagonal must be a Diagonal, got {self.over_diagonal!r}")
-        for field in dataclasses.fields(self):
-            if field.name == "over_diagonal":
-                continue
-            value = require_int(getattr(self, field.name), field.name)
-            if value < 0:
-                raise ModelError(f"{field.name} must not be negative, got {value}")
-        if self.orthogonal_step_cost <= 0:
-            raise ModelError("orthogonal_step_cost must be positive")
-        if self.diagonal_step_cost <= self.orthogonal_step_cost:
-            raise ModelError(
-                "diagonal_step_cost must be greater than orthogonal_step_cost:"
-                " diagonal backside moves are penalised"
-            )
-        if self.max_jump_steps < 1:
-            raise ModelError("max_jump_steps must be at least 1")
+        if not isinstance(self.routing_mode, RoutingMode):
+            raise ModelError(f"routing_mode must be a RoutingMode, got {self.routing_mode!r}")
+        if self.routing_mode is not RoutingMode.PERFECT:
+            raise ModelError(f"routing_mode {self.routing_mode.value!r} is reserved and not implemented yet")
+        for name in (
+            "diagonal_penalty",
+            "long_jump_penalty",
+            "empty_cell_penalty",
+            "thread_break_cost",
+            "colour_change_cost",
+        ):
+            if require_int(getattr(self, name), name) < 0:
+                raise ModelError(f"{name} must not be negative, got {getattr(self, name)}")
+        if self.diagonal_penalty < 1:
+            raise ModelError("diagonal_penalty must be at least 1: diagonal backside moves are penalised")
+        if self.max_travel_length is not None:
+            require_int(self.max_travel_length, "max_travel_length")
+            if self.max_travel_length < 1:
+                raise ModelError("max_travel_length must be at least 1, or None for no limit")
 
     @property
     def under_diagonal(self) -> Diagonal:
         return self.over_diagonal.other
 
+    def breaks_thread(self, travel_cost: int, travel_length: int) -> bool:
+        """Whether the best travel is replaced by ending the thread and starting a new one.
+
+        A break is chosen only when the travel costs strictly more than
+        ``thread_break_cost`` (equal cost continues the thread), or when the
+        travel is longer than ``max_travel_length``.
+        """
+        require_int(travel_cost, "travel_cost")
+        require_int(travel_length, "travel_length")
+        if self.max_travel_length is not None and travel_length > self.max_travel_length:
+            return True
+        return travel_cost > self.thread_break_cost
+
     def replace(self, **changes: object) -> RouteSettings:
         return dataclasses.replace(self, **changes)
 
 
-class ElementRole(Enum):
+class SegmentKind(Enum):
+    FULL_CROSS_DIAGONAL = "full_cross_diagonal"
+    ORNAMENT = "ornament"
+
+
+class SegmentRole(Enum):
     UNDER = "under"  # first diagonal of a full cross
     OVER = "over"  # second diagonal of a full cross, lies on top
     ORNAMENT = "ornament"
 
 
 @dataclass(frozen=True, slots=True)
-class StitchElement:
-    """One front stitch that the pattern requires, in canonical form."""
+class Segment:
+    """One atomic front stitch: a diagonal of a full cross, or an ornament.
 
-    segment: Segment
+    In a route, the needle comes up at ``p1`` and goes down at ``p2``. The
+    segments a project requires (:meth:`Project.segments`) are listed with
+    ``p1 < p2``. Only types are checked here; whether a segment belongs to a
+    pattern is checked by :func:`stitchroute.core.invariants.validate_route`.
+    """
+
+    kind: SegmentKind
+    cell: tuple[int, int] | None
     colour_id: str
-    role: ElementRole
-    #: The cross cell for UNDER and OVER elements, ``None`` for ornaments.
-    cross_cell: tuple[int, int] | None
+    role: SegmentRole
+    p1: Hole
+    p2: Hole
+    orientation: Diagonal | None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.kind, SegmentKind):
+            raise ModelError(f"segment kind must be a SegmentKind, got {self.kind!r}")
+        if not isinstance(self.role, SegmentRole):
+            raise ModelError(f"segment role must be a SegmentRole, got {self.role!r}")
+        if self.cell is not None:
+            if not (isinstance(self.cell, tuple) and len(self.cell) == 2):
+                raise ModelError(f"segment cell must be an (x, y) tuple or None, got {self.cell!r}")
+            require_int(self.cell[0], "segment cell x")
+            require_int(self.cell[1], "segment cell y")
+        _require_str(self.colour_id, "segment colour")
+        if not isinstance(self.p1, Hole) or not isinstance(self.p2, Hole):
+            raise ModelError("segment endpoints must be Holes")
+        if self.orientation is not None and not isinstance(self.orientation, Diagonal):
+            raise ModelError(f"segment orientation must be a Diagonal or None, got {self.orientation!r}")
+
+    @property
+    def holes(self) -> HolePair:
+        """The undirected hole pair (raises ``ModelError`` if ``p1 == p2``)."""
+        return HolePair(self.p1, self.p2)
 
     @property
     def key(self) -> tuple[tuple[int, int], tuple[int, int]]:
-        return self.segment.key
+        return (min(self.p1, self.p2).key, max(self.p1, self.p2).key)
+
+    def reversed(self) -> Segment:
+        """The same segment worked in the other direction."""
+        return dataclasses.replace(self, p1=self.p2, p2=self.p1)
+
+
+@dataclass(frozen=True, slots=True)
+class SymmetryInfo:
+    """Reserved for the symmetry milestone: detected generators and bands.
+
+    Symmetry is derived from the pattern. It is cleared whenever the pattern
+    changes and is not stored in project files.
+    """
+
+    global_generators: tuple[object, ...] = ()
+    bands: tuple[object, ...] = ()
 
 
 class Project:
-    """A cross-stitch pattern: grid size, palette, full crosses, ornaments, settings.
+    """A cross-stitch pattern: grid size, fabric, palette, full crosses, ornaments, settings.
 
     Every mutator checks the model invariants and raises :class:`ModelError`
     instead of making a change that would break one.
@@ -238,19 +361,23 @@ class Project:
         height: int,
         *,
         name: str = "Untitled",
+        fabric_count: int = DEFAULT_FABRIC_COUNT,
         colours: Iterable[Colour] = (),
         route_settings: RouteSettings | None = None,
     ) -> None:
         for what, value in (("width", width), ("height", height)):
             require_int(value, f"project {what}")
             if not 1 <= value <= MAX_GRID_SIZE:
-                raise ModelError(f"project {what} must be between 1 and {MAX_GRID_SIZE}, got {value}")
+                raise ModelError(f"project {what} must be between 1 and {MAX_GRID_SIZE} cells, got {value}")
         self._width = width
         self._height = height
         self._name = _require_str(name, "project name")
         self._colours: dict[str, Colour] = {}  # insertion order is palette order
         self._cells: dict[tuple[int, int], Cell] = {}
-        self._ornaments: dict[Segment, Ornament] = {}
+        self._ornaments: dict[HolePair, Ornament] = {}
+        self._ornament_ids: dict[str, HolePair] = {}
+        self._symmetry: SymmetryInfo | None = None
+        self.fabric_count = fabric_count
         self.route_settings = route_settings if route_settings is not None else RouteSettings()
         for colour in colours:
             self.add_colour(colour)
@@ -259,10 +386,12 @@ class Project:
 
     @property
     def width(self) -> int:
+        """Width in cells."""
         return self._width
 
     @property
     def height(self) -> int:
+        """Height in cells."""
         return self._height
 
     @property
@@ -274,6 +403,18 @@ class Project:
         self._name = _require_str(value, "project name")
 
     @property
+    def fabric_count(self) -> int:
+        """Fabric count in stitches per inch."""
+        return self._fabric_count
+
+    @fabric_count.setter
+    def fabric_count(self, value: int) -> None:
+        require_int(value, "fabric_count")
+        if value < 1:
+            raise ModelError(f"fabric_count must be positive, got {value}")
+        self._fabric_count = value
+
+    @property
     def route_settings(self) -> RouteSettings:
         return self._route_settings
 
@@ -283,11 +424,25 @@ class Project:
             raise ModelError(f"route_settings must be RouteSettings, got {value!r}")
         self._route_settings = value
 
+    @property
+    def symmetry(self) -> SymmetryInfo | None:
+        """Detected symmetry (reserved; ``None`` until the symmetry milestone fills it)."""
+        return self._symmetry
+
+    @symmetry.setter
+    def symmetry(self, value: SymmetryInfo | None) -> None:
+        if value is not None and not isinstance(value, SymmetryInfo):
+            raise ModelError(f"symmetry must be SymmetryInfo or None, got {value!r}")
+        self._symmetry = value
+
+    def _pattern_changed(self) -> None:
+        self._symmetry = None
+
     def contains_cell(self, x: int, y: int) -> bool:
         return 0 <= x < self._width and 0 <= y < self._height
 
-    def contains_hole(self, point: Point) -> bool:
-        return 0 <= point.x <= self._width and 0 <= point.y <= self._height
+    def contains_hole(self, hole: Hole) -> bool:
+        return 0 <= hole.x <= self._width and 0 <= hole.y <= self._height
 
     # -- palette ----------------------------------------------------------
 
@@ -305,11 +460,20 @@ class Project:
     def has_colour(self, colour_id: str) -> bool:
         return colour_id in self._colours
 
+    def free_symbols(self) -> tuple[str, ...]:
+        """Chart symbols not yet used by the palette, in :data:`SYMBOL_SHAPES` order."""
+        used = {c.symbol for c in self._colours.values()}
+        return tuple(s for s in SYMBOL_SHAPES if s not in used)
+
     def add_colour(self, colour: Colour) -> None:
         if not isinstance(colour, Colour):
             raise ModelError(f"expected a Colour, got {colour!r}")
         if colour.id in self._colours:
             raise ModelError(f"colour id {colour.id!r} is already in the palette")
+        if len(self._colours) >= len(SYMBOL_SHAPES):
+            raise ModelError(
+                f"the palette is limited to {len(SYMBOL_SHAPES)} colours, one per chart symbol"
+            )
         self._check_symbol_free(colour)
         self._colours[colour.id] = colour
 
@@ -325,7 +489,7 @@ class Project:
         self.colour(colour_id)
         used = self.colour_usage(colour_id)
         if used:
-            raise ModelError(f"colour {colour_id!r} is still used by {used} stitch element(s)")
+            raise ModelError(f"colour {colour_id!r} is still used by {used} stitch(es)")
         del self._colours[colour_id]
 
     def colour_usage(self, colour_id: str) -> int:
@@ -335,13 +499,9 @@ class Project:
         )
 
     def _check_symbol_free(self, colour: Colour) -> None:
-        if not colour.symbol:
-            return
         for other in self._colours.values():
             if other.id != colour.id and other.symbol == colour.symbol:
-                raise ModelError(
-                    f"symbol {colour.symbol!r} is already used by colour {other.id!r}"
-                )
+                raise ModelError(f"symbol {colour.symbol!r} is already used by colour {other.id!r}")
 
     # -- full crosses -----------------------------------------------------
 
@@ -361,16 +521,20 @@ class Project:
         self.colour(colour_id)
         clashes = self.diagonal_ornaments_in_cell(x, y)
         if clashes:
+            names = ", ".join(o.id for o in clashes)
             raise ModelError(
-                f"cell ({x}, {y}) holds {len(clashes)} diagonal ornament(s);"
-                " remove them before placing a full cross there"
+                f"cell ({x}, {y}) holds diagonal ornament {names}; remove it before placing a full cross there"
             )
         self._cells[(x, y)] = cell
+        self._pattern_changed()
         return cell
 
     def clear_cell(self, x: int, y: int) -> Cell | None:
         """Remove the full cross at ``(x, y)``, returning it (or ``None``)."""
-        return self._cells.pop((x, y), None)
+        removed = self._cells.pop((x, y), None)
+        if removed is not None:
+            self._pattern_changed()
+        return removed
 
     # -- ornaments --------------------------------------------------------
 
@@ -379,13 +543,19 @@ class Project:
         """All ornaments in canonical order."""
         return tuple(sorted(self._ornaments.values(), key=lambda o: o.key))
 
-    def ornament_at(self, segment: Segment) -> Ornament | None:
-        return self._ornaments.get(segment)
+    def ornament(self, ornament_id: str) -> Ornament:
+        try:
+            return self._ornaments[self._ornament_ids[ornament_id]]
+        except KeyError:
+            raise ModelError(f"unknown ornament id {ornament_id!r}") from None
+
+    def ornament_at(self, holes: HolePair) -> Ornament | None:
+        return self._ornaments.get(holes)
 
     def diagonal_ornaments_in_cell(self, x: int, y: int) -> tuple[Ornament, ...]:
         found = []
         for diagonal in (Diagonal.SLASH, Diagonal.BACKSLASH):
-            ornament = self._ornaments.get(diagonal.segment(x, y))
+            ornament = self._ornaments.get(diagonal.hole_pair(x, y))
             if ornament is not None:
                 found.append(ornament)
         return tuple(found)
@@ -393,57 +563,85 @@ class Project:
     def add_ornament(self, ornament: Ornament) -> None:
         if not isinstance(ornament, Ornament):
             raise ModelError(f"expected an Ornament, got {ornament!r}")
-        segment = ornament.segment
-        if not (self.contains_hole(segment.a) and self.contains_hole(segment.b)):
-            raise ModelError(f"ornament {segment} is outside the {self._width}x{self._height} grid")
+        holes = ornament.holes
+        if ornament.id in self._ornament_ids:
+            raise ModelError(f"ornament id {ornament.id!r} is already used")
+        if not (self.contains_hole(holes.a) and self.contains_hole(holes.b)):
+            raise ModelError(
+                f"ornament {ornament.id} {holes} is outside the {self._width}x{self._height} grid"
+            )
         self.colour(ornament.colour_id)
-        if segment in self._ornaments:
-            raise ModelError(f"an ornament already covers {segment}")
+        existing = self._ornaments.get(holes)
+        if existing is not None:
+            raise ModelError(f"ornament {ornament.id} {holes} repeats ornament {existing.id}")
         located = ornament.diagonal_cell()
         if located is not None:
-            (x, y), diagonal = located
+            (x, y), _diagonal = located
             if (x, y) in self._cells:
                 raise ModelError(
-                    f"diagonal ornament {segment} would repeat a leg of the full cross in cell ({x}, {y})"
+                    f"diagonal ornament {ornament.id} is in cell ({x}, {y}), which has a full cross"
                 )
-            if diagonal.other.segment(x, y) in self._ornaments:
+            others = self.diagonal_ornaments_in_cell(x, y)
+            if others:
                 raise ModelError(
-                    f"diagonal ornament {segment} would cross another diagonal ornament in"
-                    f" cell ({x}, {y}); use a full cross so the global over/under rule applies"
+                    f"diagonal ornament {ornament.id} is in cell ({x}, {y}), which already holds"
+                    f" diagonal ornament {others[0].id}"
                 )
-        self._ornaments[segment] = ornament
+        self._ornaments[holes] = ornament
+        self._ornament_ids[ornament.id] = holes
+        self._pattern_changed()
 
-    def remove_ornament(self, segment: Segment) -> Ornament | None:
-        """Remove the ornament covering ``segment``, returning it (or ``None``)."""
-        return self._ornaments.pop(segment, None)
+    def remove_ornament(self, ornament_id: str) -> Ornament:
+        """Remove and return the ornament with this id."""
+        ornament = self.ornament(ornament_id)
+        del self._ornaments[self._ornament_ids.pop(ornament_id)]
+        self._pattern_changed()
+        return ornament
 
     # -- derived views ----------------------------------------------------
 
-    def stitch_elements(self) -> tuple[StitchElement, ...]:
-        """Every front stitch the pattern requires, in canonical order.
+    def segments(self) -> tuple[Segment, ...]:
+        """Every front segment the pattern requires, in canonical order, with ``p1 < p2``.
 
         Full crosses come first, row-major, each as its under-diagonal then its
         over-diagonal (as set by :attr:`route_settings`); then ornaments in
-        canonical order. This order is only a canonical listing, not a route.
+        canonical order. This is a canonical listing, not a route.
         """
         under, over = self._route_settings.under_diagonal, self._route_settings.over_diagonal
-        elements: list[StitchElement] = []
+        segments: list[Segment] = []
         for cell in self.cells:
-            elements.append(StitchElement(cell.diagonal(under), cell.colour_id, ElementRole.UNDER, cell.position))
-            elements.append(StitchElement(cell.diagonal(over), cell.colour_id, ElementRole.OVER, cell.position))
+            for role, diagonal in ((SegmentRole.UNDER, under), (SegmentRole.OVER, over)):
+                holes = cell.diagonal(diagonal)
+                segments.append(
+                    Segment(
+                        SegmentKind.FULL_CROSS_DIAGONAL, cell.position, cell.colour_id, role, holes.a, holes.b, diagonal
+                    )
+                )
         for ornament in self.ornaments:
-            elements.append(StitchElement(ornament.segment, ornament.colour_id, ElementRole.ORNAMENT, None))
-        return tuple(elements)
+            segments.append(
+                Segment(
+                    SegmentKind.ORNAMENT,
+                    None,
+                    ornament.colour_id,
+                    SegmentRole.ORNAMENT,
+                    ornament.p1,
+                    ornament.p2,
+                    ornament.orientation,
+                )
+            )
+        return tuple(segments)
 
     # -- comparison -------------------------------------------------------
 
     def __eq__(self, other: object) -> bool:
+        """Equal pattern content. ``symmetry`` is derived data and is not compared."""
         if not isinstance(other, Project):
             return NotImplemented
         return (
             self._name == other._name
             and self._width == other._width
             and self._height == other._height
+            and self._fabric_count == other._fabric_count
             and self.colours == other.colours  # palette order matters
             and self._cells == other._cells
             and self._ornaments == other._ornaments

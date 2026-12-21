@@ -1,9 +1,9 @@
-"""Headless core of stitchroute: domain model, invariants and serialization.
+"""Headless core of stitchroute: domain model, route model, invariants and serialization.
 
 Nothing in this package imports a GUI toolkit.
 """
 
-from .determinism import canonical_sorted, check_cost, pick_best, ranked
+from .determinism import canonical_sorted, check_cost, hole_key, pick_best, port_key, ranked
 from .errors import (
     AmbiguousTieError,
     ModelError,
@@ -11,59 +11,99 @@ from .errors import (
     RouteInvariantError,
     StitchrouteError,
 )
-from .geometry import Diagonal, Point, Segment, StepKind, chebyshev, manhattan, step_kind
+from .geometry import (
+    Corner,
+    Diagonal,
+    Hole,
+    HolePair,
+    StepKind,
+    cells_beside_step,
+    chebyshev,
+    is_unit_step,
+    manhattan,
+    step_kind,
+)
 from .invariants import IssueCode, RouteIssue, check_route, validate_route
 from .model import (
+    DEFAULT_FABRIC_COUNT,
+    SYMBOL_SHAPES,
     Cell,
     Colour,
-    ElementRole,
     Ornament,
     OrnamentKind,
     Project,
     RouteSettings,
-    StitchElement,
+    RoutingMode,
+    Segment,
+    SegmentKind,
+    SegmentRole,
+    SymmetryInfo,
 )
-from .route import BacksideMove, NeedleDirection, NeedleStep, Route, RouteStitch, Stitch, Thread
-from .serialization import FORMAT_ID, FORMAT_VERSION, dumps, load, loads, save
+from .route import (
+    BacksideMove,
+    CostBreakdown,
+    Diagnostic,
+    NeedleStep,
+    NeedleStepKind,
+    Route,
+    Severity,
+    StepFlag,
+    Thread,
+    compile_steps,
+)
+from .serialization import FORMAT_ID, SCHEMA_VERSION, dumps, load, loads, save
 
 __all__ = [
+    "DEFAULT_FABRIC_COUNT",
     "FORMAT_ID",
-    "FORMAT_VERSION",
+    "SCHEMA_VERSION",
+    "SYMBOL_SHAPES",
     "AmbiguousTieError",
     "BacksideMove",
     "Cell",
     "Colour",
+    "Corner",
+    "CostBreakdown",
+    "Diagnostic",
     "Diagonal",
-    "ElementRole",
+    "Hole",
+    "HolePair",
     "IssueCode",
     "ModelError",
-    "NeedleDirection",
     "NeedleStep",
+    "NeedleStepKind",
     "Ornament",
     "OrnamentKind",
-    "Point",
     "Project",
     "ProjectFormatError",
     "Route",
     "RouteInvariantError",
     "RouteIssue",
     "RouteSettings",
-    "RouteStitch",
+    "RoutingMode",
     "Segment",
+    "SegmentKind",
+    "SegmentRole",
+    "Severity",
+    "StepFlag",
     "StepKind",
-    "StitchElement",
-    "Stitch",
     "StitchrouteError",
+    "SymmetryInfo",
     "Thread",
     "canonical_sorted",
+    "cells_beside_step",
     "chebyshev",
     "check_cost",
     "check_route",
+    "compile_steps",
     "dumps",
+    "hole_key",
+    "is_unit_step",
     "load",
     "loads",
     "manhattan",
     "pick_best",
+    "port_key",
     "ranked",
     "save",
     "step_kind",

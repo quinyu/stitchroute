@@ -10,46 +10,74 @@ from pathlib import Path
 
 import pytest
 
-from stitchroute.core.determinism import canonical_sorted, check_cost, pick_best, ranked
+from stitchroute.core.determinism import canonical_sorted, check_cost, hole_key, pick_best, port_key, ranked
 from stitchroute.core.errors import AmbiguousTieError
-from stitchroute.core.geometry import Point
+from stitchroute.core.geometry import Corner, Hole
 from stitchroute.core.model import Project
 from support import BLUE, GOLD, RED
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 
-CANDIDATES = [Point(2, 1), Point(0, 1), Point(1, 0), Point(3, 0), Point(0, 2)]
+HOLES = [Hole(2, 1), Hole(0, 1), Hole(1, 0), Hole(3, 0), Hole(0, 2)]
 
 
-def equal_cost(_point):
+def equal_cost(_item):
     return 5
 
 
+def test_canonical_order_is_row_major_then_port_then_id():
+    ports = [
+        ((1, 0), Corner.SE, "b"),
+        ((0, 1), Corner.NW, "a"),
+        ((1, 0), Corner.NW, "z"),
+        ((1, 0), Corner.SE, "a"),
+        ((0, 0), Corner.SW, "a"),
+        ((0, 0), Corner.NE, "a"),
+    ]
+    ordered = sorted(ports, key=lambda p: port_key(*p))
+    assert ordered == [
+        ((0, 0), Corner.NE, "a"),
+        ((0, 0), Corner.SW, "a"),
+        ((1, 0), Corner.NW, "z"),
+        ((1, 0), Corner.SE, "a"),
+        ((1, 0), Corner.SE, "b"),
+        ((0, 1), Corner.NW, "a"),
+    ]
+    assert sorted(HOLES, key=hole_key) == [Hole(1, 0), Hole(3, 0), Hole(0, 1), Hole(2, 1), Hole(0, 2)]
+
+
 def test_tie_is_broken_by_canonical_key_whatever_the_input_order():
-    winners = {pick_best(order, cost=equal_cost, key=lambda p: p.key) for order in itertools.permutations(CANDIDATES)}
-    assert winners == {Point(1, 0)}  # row-major first among equal costs
+    winners = {pick_best(order, cost=equal_cost, key=hole_key) for order in itertools.permutations(HOLES)}
+    assert winners == {Hole(1, 0)}  # row-major first among equal costs
+
+
+def test_port_ties_follow_port_order():
+    corners = list(Corner)
+    winners = {
+        pick_best(order, cost=equal_cost, key=lambda c: port_key((3, 3), c)) for order in itertools.permutations(corners)
+    }
+    assert winners == {Corner.NW}
 
 
 def test_cost_wins_over_key():
-    best = pick_best(CANDIDATES, cost=lambda p: -p.x, key=lambda p: p.key)
-    assert best == Point(3, 0)
+    assert pick_best(HOLES, cost=lambda h: -h.x, key=hole_key) == Hole(3, 0)
 
 
 def test_ranking_is_identical_for_every_input_order():
-    def cost(p):
-        return (p.x + p.y, p.y)
+    def cost(h):
+        return (h.x + h.y, h.y)
 
-    rankings = {tuple(ranked(order, cost=cost, key=lambda p: p.key)) for order in itertools.permutations(CANDIDATES)}
-    assert rankings == {(Point(1, 0), Point(0, 1), Point(0, 2), Point(3, 0), Point(2, 1))}
+    rankings = {tuple(ranked(order, cost=cost, key=hole_key)) for order in itertools.permutations(HOLES)}
+    assert rankings == {(Hole(1, 0), Hole(0, 1), Hole(0, 2), Hole(3, 0), Hole(2, 1))}
 
 
 def test_shared_key_between_different_candidates_is_refused():
     with pytest.raises(AmbiguousTieError):
-        pick_best([Point(1, 0), Point(1, 5)], cost=equal_cost, key=lambda p: p.x)
+        pick_best([Hole(1, 0), Hole(1, 5)], cost=equal_cost, key=lambda h: h.x)
 
 
 def test_the_same_candidate_twice_is_not_ambiguous():
-    assert ranked([Point(1, 0), Point(1, 0)], cost=equal_cost, key=lambda p: p.key) == [Point(1, 0)]
+    assert ranked([Hole(1, 0), Hole(1, 0)], cost=equal_cost, key=hole_key) == [Hole(1, 0)]
 
 
 @pytest.mark.parametrize("cost", [1.0, float("nan"), True, (1, 2.0), (), "1", None])
@@ -59,15 +87,15 @@ def test_non_integer_costs_are_refused(cost):
 
 
 def test_mixed_cost_shapes_are_refused():
-    costs = {Point(0, 0): 1, Point(1, 0): (1, 2)}
+    costs = {Hole(0, 0): 1, Hole(1, 0): (1, 2)}
     with pytest.raises(TypeError):
-        pick_best(costs, cost=costs.__getitem__, key=lambda p: p.key)
+        pick_best(costs, cost=costs.__getitem__, key=hole_key)
 
 
 def test_empty_candidates():
     with pytest.raises(ValueError):
-        pick_best([], cost=equal_cost, key=lambda p: p)
-    assert canonical_sorted([], key=lambda p: p) == []
+        pick_best([], cost=equal_cost, key=hole_key)
+    assert canonical_sorted([], key=hole_key) == []
 
 
 def test_project_views_do_not_depend_on_edit_order():
@@ -77,22 +105,25 @@ def test_project_views_do_not_depend_on_edit_order():
         project = Project(4, 4, colours=[RED, BLUE, GOLD])
         for x, y, colour in order:
             project.set_cell(x, y, colour)
-        views.add((project.cells, project.stitch_elements()))
+        views.add((project.cells, project.segments()))
     assert len(views) == 1
 
 
 SCRIPT = textwrap.dedent(
     """
+    import sys
     from stitchroute.core import *
     from stitchroute.core.samples import demo_project
-    import sys
 
     project = demo_project()
-    route = Route.of([Thread(c.id, (Stitch(Point(0, 0), Point(1, 1)),)) for c in reversed(project.colours)])
+    segments = project.segments()
+    threads = [Thread(c.id, tuple(s for s in segments if s.colour_id == c.id)[:2]) for c in reversed(project.colours)]
+    route = Route.of(threads)
     issues = validate_route(project, route)
     best = pick_best(project.colours, cost=lambda c: 0, key=lambda c: c.id)
     sys.stdout.write(dumps(project))
-    sys.stdout.write("\\n".join(f"{i.code.value}|{i.stitch_index}|{i.message}" for i in issues))
+    sys.stdout.write("\\n".join(f"{i.code.value}|{i.thread_index}|{i.item_index}|{i.message}" for i in issues))
+    sys.stdout.write("\\n" + "\\n".join(f"{s.kind.value}|{s.p1}|{s.p2}|{s.flags}" for s in route.steps))
     sys.stdout.write("\\n" + best.id + "\\n")
     """
 )
@@ -103,13 +134,11 @@ def test_output_is_identical_across_hash_seeds():
     outputs = set()
     for seed in ("0", "1", "2", "3", "12345"):
         env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONPATH=str(SRC))
-        result = subprocess.run(
-            [sys.executable, "-c", SCRIPT], env=env, capture_output=True, text=True, check=True
-        )
+        result = subprocess.run([sys.executable, "-c", SCRIPT], env=env, capture_output=True, text=True, check=True)
         outputs.add(result.stdout)
     assert len(outputs) == 1
     (output,) = outputs
-    assert "missing-stitch" in output and "colour-mismatch" in output
+    assert "missing-segment" in output and "items-not-alternating" in output
 
 
 FORBIDDEN_MODULES = {"random", "secrets", "uuid"}
@@ -134,3 +163,11 @@ def test_source_uses_no_randomness():
             for name in names & FORBIDDEN_MODULES:
                 offenders.append(f"{path.relative_to(SRC)}:{node.lineno}: imports {name}")
     assert offenders == []
+
+
+def test_hypothesis_runs_derandomised():
+    from hypothesis import settings
+
+    current = settings()
+    assert current.derandomize is True
+    assert current.database is None

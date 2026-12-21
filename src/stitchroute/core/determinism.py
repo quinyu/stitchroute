@@ -11,6 +11,10 @@ Every choice in stitchroute between equally good options goes through
   :class:`AmbiguousTieError`, because then a tie could be settled by input
   order, which is exactly what must never happen.
 
+The canonical order, used everywhere, is row-major ``(y, x)``; then the port
+index of a cell corner in the fixed order NW, NE, SW, SE; then stable ID.
+:func:`hole_key` and :func:`port_key` build these keys.
+
 The result therefore depends only on the set of candidates, never on the
 order they arrive in, on hash seeds or on dict/set iteration order.
 """
@@ -21,9 +25,21 @@ from collections.abc import Callable, Hashable, Iterable
 from typing import Any, TypeVar
 
 from .errors import AmbiguousTieError
+from .geometry import Corner, Hole
 
 T = TypeVar("T")
 Cost = int | tuple[int, ...]
+
+
+def hole_key(hole: Hole) -> tuple[int, int]:
+    """Canonical key of a hole: ``(y, x)``."""
+    return hole.key
+
+
+def port_key(cell: tuple[int, int], corner: Corner, stable_id: str = "") -> tuple[int, int, int, str]:
+    """Canonical key of a port (a corner of a cell): ``(y, x, port_index, stable_id)``."""
+    x, y = cell
+    return (y, x, corner.value, stable_id)
 
 
 def check_cost(cost: object) -> Cost:

@@ -33,14 +33,15 @@ The core must be headless and testable from the CLI. The GUI is a PySide6 front 
 ## 2. Terminology
 
 - **Hole**: integer grid point `(x, y)`.
+- **HolePair**: an undirected pair of two holes. Pure geometry; not a front segment.
 - **Cell**: square between four holes.
 - **Full cross**: two diagonals in one cell.
 - **Under-diagonal / over-diagonal**: the two diagonals of a full cross. Their global orientation is fixed by `RouteSettings.over_diagonal`.
 - **Front segment**: one atomic front stitch. Either one diagonal of a full cross, or one ornament.
 - **Backside move / travel**: needle movement on the back between front segments.
-- **Thread**: one continuous physical thread path, containing front segments and backside moves. One thread is one colour.
+- **Thread**: one continuous physical thread path: ordered `items` alternating front segments and backside moves. One thread is one colour.
 - **Route**: collection of threads plus compiled replay steps and diagnostics.
-- **Ornament**: optional single diagonal or single orthogonal front stitch. Ornamental only. Must be exactly one cell step.
+- **Ornament**: optional single diagonal or single orthogonal front stitch. Ornamental only. Must be exactly one cell step, and its stated `kind` must match its endpoints.
 - **Front-front repeat**: a repeat whose dominant generator is orientation-preserving (`+1`).
 - **Front-back repeat**: a repeat whose primitive generator is orientation-reversing (`−1`). Routes must not be copied across that generator.
 
@@ -59,71 +60,76 @@ For cell `(x, y)`:
 
 Diagonals:
 
-- `"\\"` = NW–SE
-- `"/"` = NE–SW
+- `backslash` (displayed `\`) = NW–SE
+- `slash` (displayed `/`) = NE–SW
+
+Code and JSON use the names `slash` and `backslash`. The glyphs `/` and `\` are for documentation and display only.
+
+Port order of a cell's corners is fixed: NW, NE, SW, SE (port index 0, 1, 2, 3).
 
 ### Core data types
 
 ```text
 Project
-  width_cells, height_cells
-  fabric_count
-  palette: [Colour]
-  cells: dict[(x, y)] -> Cell
+  width, height                  # in cells
+  fabric_count: int = 14         # stitches per inch; positive
+  colours: [Colour]              # the palette, in palette order; at most 12 (one per chart symbol)
+  cells: dict[(x, y)] -> Cell    # only cells with a full cross
   ornaments: [Ornament]
-  settings: RouteSettings
-  symmetry: SymmetryInfo | None
+  route_settings: RouteSettings
+  symmetry: SymmetryInfo | None  # reserved; derived data, cleared on every pattern edit, not stored
 
 Colour
   id: str
   name: str
-  rgb: (r, g, b)
-  symbol: str
+  rgb: "#rrggbb"                 # stored lower case; helper rgb_tuple -> (r, g, b)
+  symbol: str                    # a chart shape name, see 3.2
   dmc_code: str | None
 
 Cell
   x, y
-  full_cross_colour_id: str | None
+  colour_id: str                 # the full cross colour
 
 Ornament
-  id: str
-  kind: "diagonal" | "orthogonal"
+  id: str                        # stable, serialized
+  kind: "diagonal" | "orthogonal"   # stated, not derived; must match p1-p2
   colour_id: str
   p1: Hole
-  p2: Hole
-  role: "ornament"
+  p2: Hole                       # stored in canonical order, p1 < p2
+  role: "ornament"               # constant
 
 RouteSettings
-  over_diagonal: "\\" | "/"        # global, immutable for a route
-  routing_mode: "perfect" | "cross_first"   # default "perfect"
-  diagonal_penalty: int = 4
+  over_diagonal: "slash" | "backslash"   # global, immutable for a route
+  routing_mode: "perfect"                # "cross_first" reserved; not implemented yet
+  diagonal_penalty: int = 4              # at least 1
   long_jump_penalty: int = 1
   empty_cell_penalty: int = 1
   thread_break_cost: int = 10
   colour_change_cost: int = 2
-  max_travel_length: int | None = None
+  max_travel_length: int | None = None   # no hard maximum unless set
 
 Segment
   kind: "full_cross_diagonal" | "ornament"
   cell: (x, y) | None
   colour_id: str
   role: "under" | "over" | "ornament"
-  p1: Hole
+  p1: Hole                       # in a route the needle comes up at p1 and goes down at p2
   p2: Hole
-  orientation: "\\" | "/" | None
+  orientation: "slash" | "backslash" | None
 
 Thread
   colour_id: str
-  segments: [Segment]
-  backside_moves: [BacksideMove]
+  items: [Segment | BacksideMove]   # ordered, alternating, starting and ending with a Segment
   cost_breakdown: CostBreakdown
 
 BacksideMove
-  p1: Hole
-  p2: Hole
-  length: int
-  diagonal: bool
-  cost: int
+  path: [Hole]                   # every hole passed, p1 ... p2, one unit grid step apart
+  step_costs: [int]              # the integer cost of each unit step
+  p1, p2, length, diagonal, cost # derived: path[0], path[-1], unit steps, any diagonal step, sum(step_costs)
+
+CostBreakdown
+  step_cost, diagonal_penalty, long_jump_penalty, empty_cell_penalty: int
+  total                          # their sum; equals the sum of the thread's backside move costs
 
 NeedleStep
   kind: "thread_start" | "travel" | "front_stitch" | "thread_end"
@@ -132,37 +138,88 @@ NeedleStep
   p2: Hole | None
   segment_ref: Segment | None
   cost: int = 0
-  flags: [str]
+  flags: [str]                   # diagonal_backside, long_jump, thread_break, colour_change, ornament
 
 Route
   threads: [Thread]
-  steps: [NeedleStep]
+  steps: [NeedleStep]            # compiled from threads; never edited separately
   diagnostics: [Diagnostic]
+
+Diagnostic
+  severity: "info" | "warning"
+  code: str
+  message: str
 ```
 
+`Thread.items` is the ordered route representation. `NeedleStep`s are compiled from it (5.9); there is no needle-up/needle-down representation.
+
 JSON serialization must be deterministic: stable key order, stable list order, no set iteration.
+
+### 3.1 Project file
+
+A project file is a JSON object with the keys `format` (`"stitchroute.project"`), `schema_version` (`2`), `name`, `width`, `height`, `fabric_count`, `colours`, `cells`, `ornaments`, `route_settings` and `symmetry`, written in that order.
+
+- `colours`: `{id, name, rgb, symbol, dmc_code}` in palette order. `dmc_code` may be omitted when loading.
+- `cells`: `{x, y, colour}`, row-major.
+- `ornaments`: `{id, kind, colour, p1, p2}`, holes as `[x, y]`, in canonical order.
+- `route_settings`: `over_diagonal` is required; the other fields take their defaults when omitted.
+- `symmetry`: reserved; always `null`.
+
+Loading is strict. Unknown keys, duplicate keys, `NaN`, wrong types, duplicate cells and anything the model refuses are errors, and every problem is reported with its JSON path. Schema version 2 has no backward compatibility with version 1.
+
+### 3.2 Chart symbols
+
+`Colour.symbol` is a shape name from this fixed list, in this order:
+
+```text
+circle, square, diamond, triangle_up, triangle_down,
+triangle_left, triangle_right, plus, cross, star,
+hexagon, heart
+```
+
+Each colour has its own symbol. Symbols are drawn as vector shapes in the PDF. A palette larger than the list fails validation with a clear error.
+
+### 3.3 Ornament rules
+
+The model enforces these on every edit and on load:
+
+- An ornament is exactly one step (see invariant 4), and its stated `kind` matches its endpoints.
+- Two diagonal ornaments may not occupy the same cell.
+- A diagonal ornament may not occupy a cell that has a full cross, and a full cross may not be placed in a cell that holds a diagonal ornament.
+- No two ornaments may have the same undirected endpoints, even if their colours differ.
+- Orthogonal ornaments may border full-cross cells; ornaments do not conflict merely by sharing a hole.
+- Ornament endpoints lie within the fabric grid: `0 <= x <= width`, `0 <= y <= height`.
+- Ornament ids are unique within a project.
+
+### 3.4 Units
+
+- `fabric_count` is stitches per inch. One cell is `2.54 / fabric_count` cm.
+- Physical dimensions are reported in cm; thread lengths in m.
+- Route costs stay integer grid units. Physical length conversion is for PDF and report output only and may use floats; floats are never used in cost comparisons or tie-breaking.
 
 ---
 
 ## 4. Invariants
 
-These are non-negotiable and must be checked by `validation.py` and reported by `validate_route`.
+These are non-negotiable. Route invariants are checked and reported by `validate_route` (`core/invariants.py`), which reports every issue it finds, in route order. Project invariants (4, 9) are enforced by the model on every edit and on load.
 
-1. **Global overlap invariant.** Every full cross uses the same geometric over-diagonal orientation given by `RouteSettings.over_diagonal`. If `over_diagonal == "\\"`, every full cross has its `\` diagonal over and its `/` diagonal under. If `over_diagonal == "/"`, the reverse. No exceptions. Ornaments are single segments and are exempt from the under/over pair rule, but they must still respect their declared orientation.
+1. **Global overlap invariant.** Every full cross uses the same geometric over-diagonal orientation given by `RouteSettings.over_diagonal`. If `over_diagonal == "backslash"`, every full cross has its `\` diagonal over and its `/` diagonal under. If `over_diagonal == "slash"`, the reverse. No exceptions. Ornaments are single segments and are exempt from the under/over pair rule, but they must still respect their declared orientation.
 
 2. **Precedence invariant.** For every full cross, its under-diagonal segment appears before its over-diagonal segment in route order. They need not be adjacent. The route may interleave diagonals from different crosses.
 
-3. **Non-zero connection invariant.** Consecutive front segments in a thread are separated by at least one backside move of length ≥ 1 grid unit. Do not start the next front stitch at the exact hole where the previous one ended. A backside move must never have zero length.
+3. **Non-zero connection invariant.** `Thread.items` alternate `Segment, BacksideMove, Segment, ...`, starting and ending with a `Segment`: no adjacent segments, no adjacent backside moves. Each backside move starts where the previous segment ended and ends where the next one starts, moves in unit grid steps, and has length ≥ 1. Do not start the next front stitch at the exact hole where the previous one ended. A backside move must never have zero length.
 
-4. **Ornament length invariant.** A single diagonal ornament is exactly one cell diagonal: endpoints differ by `(±1, ±1)`. A single orthogonal ornament is exactly one cell edge: endpoints differ by `(±1, 0)` or `(0, ±1)`. Reject any ornament longer than that.
+4. **Ornament length invariant.** A single diagonal ornament is exactly one cell diagonal: endpoints differ by `(±1, ±1)`. A single orthogonal ornament is exactly one cell edge: endpoints differ by `(±1, 0)` or `(0, ±1)`. Reject any ornament longer than that, and any ornament whose stated `kind` does not match its endpoints.
 
 5. **Ornament separation invariant.** Ornaments are not included in the full-cross connected-region graph. They must not change the perfect route of the full-cross bulk. They are routed as separate one-segment blocks.
 
-6. **Determinism invariant.** No RNG anywhere. No floating-point cost comparisons. Tie-breaking is canonical: sort by `(x, y, port_index)` or by stable IDs. All costs are integers.
+6. **Determinism invariant.** No RNG anywhere. No floating-point cost comparisons. Tie-breaking is canonical and row-major: sort by `(y, x)`, then `port_index` in the fixed order NW, NE, SW, SE, then stable ID. No `(x, y)` ordering anywhere. All costs are integers.
 
 7. **Completeness invariant.** Every cell with a full cross has exactly two segments in the route (under and over). Every ornament has exactly one segment. No front segment is duplicated.
 
 8. **Thread colour invariant.** A `Thread` contains front segments of exactly one colour. A colour change ends the current thread and starts a new thread. (Colour-change cost is still accounted for when ordering colour blocks.)
+
+9. **Ornament conflict invariant.** The ornament rules of 3.3 hold for every project.
 
 ---
 
@@ -204,7 +261,7 @@ A **diagonal chain** is a sequence of same-colour cells connected only by corner
 
 Such chains can be routed X-by-X with exactly one orthogonal backside step between consecutive cells, while preserving the global over-diagonal orientation. Therefore they do not require the interleaved perfect-stitching treatment, and they should not be fragmented into isolated single stitches.
 
-Assume `over_diagonal == "\\"`. Then under is `/`, over is `\`.
+Assume `over_diagonal == "backslash"`. Then under is `/`, over is `\`.
 
 - **Down-right chain**: cells `(x+k, y+k)`.
   - Enter each cell at `SW`.
@@ -220,7 +277,7 @@ Assume `over_diagonal == "\\"`. Then under is `/`, over is `\`.
   - Over `\`: `SE → NW`, exit at `NW`.
   - Next cell's `NE` is one orthogonal step down from `NW`.
 
-If `over_diagonal == "/"`, swap the roles of the diagonals and use the analogous corner pairs.
+If `over_diagonal == "slash"`, swap the roles of the diagonals and use the analogous corner pairs.
 
 **Kinks and port constraints.** At a turn or a junction between a diagonal chain and another structure, a cell may need a different entry/exit port pair. Each block exposes valid `(entry_hole, exit_hole)` pairs. Joining two blocks is allowed only if `exit(A)` to `entry(B)` is exactly one orthogonal step. If no valid port pair exists, split the block or fall back to the weighted travel graph with a diagnostic warning. Never silently emit a diagonal backside move.
 
@@ -233,7 +290,7 @@ A **block** is any of:
 - a single full-cross cell;
 - an ornament (one segment).
 
-Each block exposes a set of valid `(entry_hole, exit_hole)` pairs. For a single full cross with `over_diagonal == "\\"`, valid port pairs include `(SW, SE)`, `(SW, NW)`, `(NE, SE)`, `(NE, NW)` — entry at an under-diagonal endpoint and exit at an over-diagonal endpoint, with a unit-orthogonal backside step between under and over.
+Each block exposes a set of valid `(entry_hole, exit_hole)` pairs. For a single full cross with `over_diagonal == "backslash"`, valid port pairs include `(SW, SE)`, `(SW, NW)`, `(NE, SE)`, `(NE, NW)` — entry at an under-diagonal endpoint and exit at an over-diagonal endpoint, with a unit-orthogonal backside step between under and over.
 
 Block joining:
 
@@ -270,10 +327,12 @@ For a backside travel path on the hole grid with `L` grid steps:
 
 - Each grid step: `1`.
 - If the step is diagonal: add `diagonal_penalty` (default `4`; diagonal step total `5`).
-- If the step enters a blank cell (a cell with no full cross and no ornament): add `empty_cell_penalty` (default `1`).
+- Blank fabric: add `empty_cell_penalty` (default `1`) when the step runs over blank cells. A blank cell has neither a full cross nor an ornament.
+  - A diagonal step between `(x, y)` and `(x ± 1, y ± 1)` crosses one cell: add the penalty if that cell is blank.
+  - An orthogonal step lies along the edge between two cells: add the penalty if both of them are blank. For a horizontal step these are the cells above and below the edge; for a vertical step, the cells left and right of it.
 - Long jump: for each step after the first, add `long_jump_penalty` (default `1`). Equivalently, a move of length `L` costs `L + (L − 1) * long_jump_penalty` before other penalties.
 - Thread break: compare the best travel cost to `thread_break_cost` (default `10`). If `travel_cost > thread_break_cost`, split the thread. If equal, prefer continuing the thread (no break).
-- If `max_travel_length` is set and the best travel length exceeds it, split the thread.
+- If `max_travel_length` is set and the best travel length exceeds it, split the thread. There is no hard maximum unless it is set; the default is `None`.
 
 Implement travel with Dijkstra/A* on the hole grid. The state may include whether a step has already been taken, so the long-jump penalty is applied per step after the first. Do not use floats.
 
@@ -296,7 +355,7 @@ Compile a `Route` into a flat list of `NeedleStep`s:
 - `front_stitch` — one front segment
 - `thread_end`
 
-Expand every multi-unit backside travel into unit steps. The replay must be able to advance by every single needle move.
+Expand every multi-unit backside travel into unit steps, one `travel` step per unit step of `BacksideMove.path`, each carrying that step's cost. The replay must be able to advance by every single needle move.
 
 Each step should carry:
 
@@ -304,7 +363,7 @@ Each step should carry:
 - operation kind;
 - from-hole and to-hole;
 - cost;
-- flags such as `diagonal_backside`, `long_jump`, `thread_break`, `ornament`.
+- flags such as `diagonal_backside`, `long_jump`, `thread_break`, `colour_change`, `ornament`.
 
 ---
 
@@ -477,7 +536,7 @@ Use ReportLab and draw symbols as vector shapes, not font glyphs.
 - row/column numbers;
 - centre arrows;
 - overlap between pages;
-- symbols: filled circle, triangle, square, diamond, etc., with optional colour tint;
+- symbols: the shapes of 3.2, with optional colour tint;
 - ornaments drawn as actual line segments with a distinct line style;
 - legend mapping symbol → colour → stitch count → approximate thread length.
 
@@ -517,42 +576,47 @@ python -m stitchroute.cli export-pdf project.json route.json -o out.pdf
 
 All commands must be deterministic.
 
+Milestone 1 implements `validate` (exit status 0 valid, 1 invalid, 2 unreadable file or usage error). `route` and `export-pdf` come in later milestones.
+
 ---
 
 ## 10. Architecture and package layout
 
-Target layout (adjust names to match the existing repo where needed):
-
 ```text
-stitchroute/
-  domain/
-    project.py          # Project, Colour, Cell, Ornament, RouteSettings
-    grid.py             # hole/cell geometry, port tables
-    validation.py       # validate_route and invariants
-  determinism.py        # canonical ordering, integer costs, no RNG
-  routing/
+src/stitchroute/
+  core/                 # headless, standard library only
+    geometry.py         # holes, hole pairs, corners and port order, unit steps
+    model.py            # Project, Colour, Cell, Ornament, RouteSettings, Segment, SymmetryInfo
+    route.py            # Thread, BacksideMove, CostBreakdown, NeedleStep, Route; compile to NeedleSteps
+    invariants.py       # validate_route and the route invariants
+    serialization.py    # project JSON load and save, schema_version
+    determinism.py      # canonical ordering, integer costs, no RNG
+    errors.py           # ModelError, ProjectFormatError, ...
+    samples.py          # demo project
+  routing/              # later
     segments.py         # atomic front segments and block construction
     perfect.py          # 4-connected perfect route and diagonal-chain lemma
     travel.py           # weighted hole-grid travel (Dijkstra/A*)
     blocks.py           # block sequencing, 2-opt, thread splitting
     colours.py          # colour ordering and thread paths
     symmetry.py         # band decomposition, generators, orientation signs
-    compile.py          # route -> NeedleStep replay list
-    __init__.py
-  export/
+  export/               # later
     chart_pdf.py
     route_pdf.py
-    project_json.py
-  gui/
+  gui/                  # PySide6 only here; milestone 1 has a placeholder window
+    app.py
     main_window.py
-    canvas.py
-    tools.py
-    route_panel.py
-    replay_panel.py
-    replay_model.py
-  cli.py
-  tests/
+    chart_view.py       # read-only chart preview
+    canvas.py           # later
+    tools.py            # later
+    route_panel.py      # later
+    replay_panel.py     # later
+    replay_model.py     # later
+  cli.py                # validate now; route and export-pdf later
+tests/
 ```
+
+`core/` stays named `core/`: the behaviour matters, not the directory name. Only `gui/` imports PySide6. Project JSON lives in `core/serialization.py` and NeedleStep compilation in `core/route.py`.
 
 Dependencies:
 
@@ -600,7 +664,9 @@ hypothesis
 
 ### Property-based tests
 
-- Random connected cell sets produce perfect routes with zero diagonal moves.
+Hypothesis runs derandomised globally: `settings(derandomize=True, database=None)`, with `deadline=None` so that no result depends on machine speed. No random examples in the test suite. Key geometry and invariant cases are also given as explicit `@example`s.
+
+- Generated connected cell sets produce perfect routes with zero diagonal moves.
 - Every full cross under precedes over in every generated route.
 - Symmetric patterns detect exact repeats and reject deliberately broken repeats.
 - No ornament longer than one step is accepted.
@@ -628,3 +694,47 @@ hypothesis
 - Symmetry detection runs per band and per colour layer.
 - Replay is compiled from atomic needle steps; multi-unit travels expand to unit steps.
 - No randomness anywhere.
+- `over_diagonal` is serialized as `slash` / `backslash`; `/` and `\` are display glyphs only.
+- Canonical order: `(y, x)`, then port index NW, NE, SW, SE, then stable ID.
+- `rgb` is stored as `#rrggbb`; chart symbols are shape names from a fixed list of 12.
+- `Thread.items` (alternating `Segment` and `BacksideMove`) is the route representation; `NeedleStep`s are compiled from it.
+- `fabric_count` is stitches per inch; physical sizes in cm, thread lengths in m; costs stay integer grid units.
+
+---
+
+## 13. Amendment record
+
+### Amendment 1: milestone 1 alignment
+
+Rulings applied to this specification:
+
+1. `over_diagonal` is serialized as `slash` / `backslash` (display `/` and `\`).
+2. Canonical tie-break: `(y, x)`, then port order NW, NE, SW, SE, then stable ID.
+3. `rgb` is stored as `#rrggbb`, with a helper for `(r, g, b)`.
+4. Added `fabric_count` (default 14), `dmc_code`, ornament `id` and stated `kind`, and `schema_version` (now 2).
+5. The `src/stitchroute/core/` layout is kept.
+6. `Thread.items` is the ordered route representation; `NeedleStep` is compiled.
+7. The precise `empty_cell_penalty` rule (5.7).
+8. The ornament conflict rules (3.3).
+9. Units: stitches per inch, cm, m (3.4).
+10. Hypothesis runs derandomised.
+
+Also from the rulings: `RouteSettings` exactly as in section 3 (thread break only when travel costs strictly more than
+`thread_break_cost`; no hard maximum unless `max_travel_length` is set); `routing_mode` exists with only `perfect`
+valid; geometry's hole pair is `HolePair`, and `Segment` names the front-stitch object; `Project.symmetry` is
+reserved; chart symbols are shape names; `validate` is the only CLI command in milestone 1.
+
+Implementation choices made in milestone 1 that the rulings did not cover (to confirm):
+
+- `BacksideMove` stores `path` and `step_costs`; `p1`, `p2`, `length`, `diagonal` and `cost` are derived from them.
+  Without the path, a multi-step travel cannot be expanded into unit `travel` steps, nor given a cost per step.
+- The spec's field names follow the code: `width` and `height` (in cells), `colours` (the palette),
+  `route_settings`, and `Cell.colour_id`. Only cells with a full cross exist.
+- `diagonal_penalty` must be at least 1, so diagonal backside moves are always penalised. The other costs must be
+  at least 0.
+- Route objects check only their types when built; `validate_route` reports every route invariant, including
+  `Thread.items` structure, so a bad route gets a complete list of issues rather than failing at its first problem.
+- `Project.symmetry` is derived data: it is cleared on every pattern edit and is written as `null`.
+
+Open question for the routing milestone: does an orthogonal ornament make the two cells beside its edge non-blank for
+`empty_cell_penalty`?

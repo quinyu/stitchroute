@@ -1,15 +1,16 @@
-"""JSON save and load for projects (format ``stitchroute.project``, version 1).
+"""JSON save and load for projects (format ``stitchroute.project``, schema version 2).
 
 Saving is deterministic: the same project content always gives byte-identical
 output, whatever order it was edited in. Cells are written row-major,
-ornaments in canonical order, and the palette in palette order. One record is
-written per line so files diff well.
+ornaments in canonical order, the palette in palette order, and keys in a
+fixed order. One record is written per line so files diff well.
 
 Loading is strict. Unknown keys, duplicate keys, wrong types, duplicate cells
 and anything the domain model refuses are errors; a
 :class:`ProjectFormatError` lists every problem found, each with a JSON path.
-In particular a cell cannot carry its own over/under orientation: the only
-place it can be set is ``route_settings.over_diagonal``, which is required.
+A cell cannot carry its own over/under orientation: the only place it can be
+set is ``route_settings.over_diagonal``, which is required. ``symmetry`` is
+reserved and must be ``null``: symmetry is derived from the pattern, not stored.
 """
 
 from __future__ import annotations
@@ -17,18 +18,32 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
 from .errors import ModelError, ProjectFormatError
-from .geometry import Diagonal, Point
-from .model import Colour, Ornament, Project, RouteSettings
+from .geometry import Diagonal, Hole
+from .model import Colour, Ornament, OrnamentKind, Project, RouteSettings, RoutingMode
 
 FORMAT_ID = "stitchroute.project"
-FORMAT_VERSION = 1
+SCHEMA_VERSION = 2
 
-_TOP_KEYS = ("format", "version", "name", "width", "height", "colours", "cells", "ornaments", "route_settings")
+_TOP_KEYS = (
+    "format",
+    "schema_version",
+    "name",
+    "width",
+    "height",
+    "fabric_count",
+    "colours",
+    "cells",
+    "ornaments",
+    "route_settings",
+    "symmetry",
+)
 _SETTINGS_FIELDS = tuple(f.name for f in dataclasses.fields(RouteSettings))
+_SETTINGS_ENUMS: dict[str, type[Enum]] = {"over_diagonal": Diagonal, "routing_mode": RoutingMode}
 
 
 # -- writing --------------------------------------------------------------
@@ -39,21 +54,31 @@ def project_to_dict(project: Project) -> dict[str, Any]:
     settings_doc: dict[str, Any] = {}
     for name in _SETTINGS_FIELDS:
         value = getattr(settings, name)
-        settings_doc[name] = value.value if isinstance(value, Diagonal) else value
+        settings_doc[name] = value.value if isinstance(value, Enum) else value
     return {
         "format": FORMAT_ID,
-        "version": FORMAT_VERSION,
+        "schema_version": SCHEMA_VERSION,
         "name": project.name,
         "width": project.width,
         "height": project.height,
+        "fabric_count": project.fabric_count,
         "colours": [
-            {"id": c.id, "name": c.name, "rgb": c.rgb, "symbol": c.symbol} for c in project.colours
+            {"id": c.id, "name": c.name, "rgb": c.rgb, "symbol": c.symbol, "dmc_code": c.dmc_code}
+            for c in project.colours
         ],
         "cells": [{"x": c.x, "y": c.y, "colour": c.colour_id} for c in project.cells],
         "ornaments": [
-            {"a": [o.a.x, o.a.y], "b": [o.b.x, o.b.y], "colour": o.colour_id} for o in project.ornaments
+            {
+                "id": o.id,
+                "kind": o.kind.value,
+                "colour": o.colour_id,
+                "p1": [o.p1.x, o.p1.y],
+                "p2": [o.p2.x, o.p2.y],
+            }
+            for o in project.ornaments
         ],
         "route_settings": settings_doc,
+        "symmetry": None,
     }
 
 
@@ -116,9 +141,7 @@ def _reject_constant(name: str) -> Any:
 
 def loads(text: str) -> Project:
     try:
-        data = json.loads(
-            text, object_pairs_hook=_reject_duplicate_keys, parse_constant=_reject_constant
-        )
+        data = json.loads(text, object_pairs_hook=_reject_duplicate_keys, parse_constant=_reject_constant)
     except _DuplicateKeyError as exc:
         raise ProjectFormatError([f"$: duplicate key {exc.args[0]!r}"]) from None
     except ValueError as exc:  # includes json.JSONDecodeError
@@ -127,7 +150,11 @@ def loads(text: str) -> Project:
 
 
 def load(path: str | os.PathLike[str]) -> Project:
-    return loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ProjectFormatError([f"$: the file is not UTF-8 text ({exc.reason} at byte {exc.start})"]) from None
+    return loads(text)
 
 
 class _Reader:
@@ -176,14 +203,22 @@ class _Reader:
             return []
         return value
 
-    def as_point(self, value: Any, path: str) -> Point | None:
+    def as_hole(self, value: Any, path: str) -> Hole | None:
         if not (isinstance(value, list) and len(value) == 2):
             self.problem(path, f"expected [x, y], got {_describe(value)}")
             return None
         x, y = self.as_int(value[0], f"{path}[0]"), self.as_int(value[1], f"{path}[1]")
         if x is None or y is None:
             return None
-        return Point(x, y)
+        return Hole(x, y)
+
+    def as_enum(self, enum: type[Enum], value: Any, path: str) -> Any:
+        try:
+            return enum(value)
+        except ValueError:
+            choices = " or ".join(repr(member.value) for member in enum)
+            self.problem(path, f"expected {choices}, got {_describe(value)}")
+            return None
 
 
 def _describe(value: Any) -> str:
@@ -207,33 +242,42 @@ def project_from_dict(data: Any) -> Project:
         r.fail_if_problems()
     if data["format"] != FORMAT_ID:
         r.problem("$.format", f"expected {FORMAT_ID!r}, got {_describe(data['format'])}")
-    version = r.as_int(data["version"], "$.version")
-    if version is not None and version > FORMAT_VERSION:
+    version = r.as_int(data["schema_version"], "$.schema_version")
+    if version is not None and version > SCHEMA_VERSION:
         r.problem(
-            "$.version",
-            f"format version {version} was written by a newer stitchroute; this build reads version {FORMAT_VERSION}",
+            "$.schema_version",
+            f"schema version {version} was written by a newer stitchroute; this build reads version {SCHEMA_VERSION}",
         )
-    elif version is not None and version != FORMAT_VERSION:
-        r.problem("$.version", f"unsupported format version {version}")
+    elif version is not None and version != SCHEMA_VERSION:
+        r.problem("$.schema_version", f"unsupported schema version {version}; this build reads version {SCHEMA_VERSION}")
     r.fail_if_problems()  # do not guess at the layout of another format or version
 
     name = r.as_str(data["name"], "$.name")
     width = r.as_int(data["width"], "$.width")
     height = r.as_int(data["height"], "$.height")
+    fabric_count = r.as_int(data["fabric_count"], "$.fabric_count")
     settings = _read_settings(r, data["route_settings"], "$.route_settings")
+    if data["symmetry"] is not None:
+        r.problem("$.symmetry", "is reserved and must be null: symmetry is derived from the pattern, not stored")
     if width is None or height is None:
         r.fail_if_problems()
     try:
-        project = Project(width, height, name=name if name is not None else "", route_settings=settings)
+        project = Project(
+            width,
+            height,
+            name=name if name is not None else "",
+            fabric_count=fabric_count if fabric_count is not None else 14,
+            route_settings=settings,
+        )
     except ModelError as exc:
         raise ProjectFormatError([*r.problems, f"$: {exc}"]) from None
 
     for i, item in enumerate(r.as_list(data["colours"], "$.colours")):
         path = f"$.colours[{i}]"
-        if not r.obj(item, path, ("id", "name", "rgb"), ("symbol",)):
+        if not r.obj(item, path, ("id", "name", "rgb", "symbol"), ("dmc_code",)):
             continue
         try:
-            project.add_colour(Colour(item["id"], item["name"], item["rgb"], item.get("symbol", "")))
+            project.add_colour(Colour(item["id"], item["name"], item["rgb"], item["symbol"], item.get("dmc_code")))
         except ModelError as exc:
             r.problem(path, str(exc))
 
@@ -255,14 +299,15 @@ def project_from_dict(data: Any) -> Project:
 
     for i, item in enumerate(r.as_list(data["ornaments"], "$.ornaments")):
         path = f"$.ornaments[{i}]"
-        if not r.obj(item, path, ("a", "b", "colour")):
+        if not r.obj(item, path, ("id", "kind", "colour", "p1", "p2")):
             continue
-        a, b = r.as_point(item["a"], f"{path}.a"), r.as_point(item["b"], f"{path}.b")
+        kind = r.as_enum(OrnamentKind, item["kind"], f"{path}.kind")
+        p1, p2 = r.as_hole(item["p1"], f"{path}.p1"), r.as_hole(item["p2"], f"{path}.p2")
         colour = r.as_str(item["colour"], f"{path}.colour")
-        if a is None or b is None or colour is None:
+        if kind is None or p1 is None or p2 is None or colour is None:
             continue
         try:
-            project.add_ornament(Ornament(a, b, colour))
+            project.add_ornament(Ornament(item["id"], kind, colour, p1, p2))
         except ModelError as exc:
             r.problem(path, str(exc))
 
@@ -271,25 +316,30 @@ def project_from_dict(data: Any) -> Project:
 
 
 def _read_settings(r: _Reader, value: Any, path: str) -> RouteSettings:
-    """Route settings; ``over_diagonal`` is required, cost fields default if omitted."""
+    """Route settings: ``over_diagonal`` is required; the other fields take defaults if omitted."""
     defaults = RouteSettings()
     optional = tuple(n for n in _SETTINGS_FIELDS if n != "over_diagonal")
     if not r.obj(value, path, ("over_diagonal",), optional):
         return defaults
     changes: dict[str, Any] = {}
-    raw = value["over_diagonal"]
-    try:
-        changes["over_diagonal"] = Diagonal(raw)
-    except ValueError:
-        choices = " or ".join(repr(d.value) for d in Diagonal)
-        r.problem(f"{path}.over_diagonal", f"expected {choices}, got {_describe(raw)}")
+    ok = True
+    for name in _SETTINGS_FIELDS:
+        if name not in value:
+            continue
+        raw = value[name]
+        if name in _SETTINGS_ENUMS:
+            parsed = r.as_enum(_SETTINGS_ENUMS[name], raw, f"{path}.{name}")
+        elif name == "max_travel_length" and raw is None:
+            changes[name] = None
+            continue
+        else:
+            parsed = r.as_int(raw, f"{path}.{name}")
+        if parsed is None:
+            ok = False
+            continue
+        changes[name] = parsed
+    if not ok:
         return defaults
-    for name in optional:
-        if name in value:
-            number = r.as_int(value[name], f"{path}.{name}")
-            if number is None:
-                return defaults
-            changes[name] = number
     try:
         return defaults.replace(**changes)
     except ModelError as exc:

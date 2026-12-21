@@ -6,7 +6,7 @@ from PySide6.QtCore import QLineF, QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QWidget
 
-from stitchroute.core.geometry import Point, Segment
+from stitchroute.core.geometry import Hole, HolePair
 from stitchroute.core.model import Project
 
 
@@ -36,10 +36,10 @@ class ChartView(QWidget):
             self._project.height * self.CELL_PX + 2 * self.MARGIN_PX,
         )
 
-    def _hole(self, point: Point) -> QPointF:
+    def _hole(self, point: Hole) -> QPointF:
         return QPointF(self.MARGIN_PX + point.x * self.CELL_PX, self.MARGIN_PX + point.y * self.CELL_PX)
 
-    def _line(self, segment: Segment) -> QLineF:
+    def _line(self, segment: HolePair) -> QLineF:
         return QLineF(self._hole(segment.a), self._hole(segment.b))
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 (Qt naming)
@@ -53,10 +53,10 @@ class ChartView(QWidget):
         painter.fillRect(fabric, QColor("#faf7f0"))
         for x in range(project.width + 1):
             painter.setPen(QPen(QColor("#9e9e9e" if x % 10 == 0 else "#dddddd"), 1))
-            painter.drawLine(self._hole(Point(x, 0)), self._hole(Point(x, project.height)))
+            painter.drawLine(self._hole(Hole(x, 0)), self._hole(Hole(x, project.height)))
         for y in range(project.height + 1):
             painter.setPen(QPen(QColor("#9e9e9e" if y % 10 == 0 else "#dddddd"), 1))
-            painter.drawLine(self._hole(Point(0, y)), self._hole(Point(project.width, y)))
+            painter.drawLine(self._hole(Hole(0, y)), self._hole(Hole(project.width, y)))
 
         settings = project.route_settings
         width = max(2.0, size * 0.18)
@@ -72,5 +72,5 @@ class ChartView(QWidget):
         for ornament in project.ornaments:
             colour = QColor(project.colour(ornament.colour_id).rgb)
             painter.setPen(QPen(colour, width * 0.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            painter.drawLine(self._line(ornament.segment))
+            painter.drawLine(self._line(ornament.holes))
         painter.end()

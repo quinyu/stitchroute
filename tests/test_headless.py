@@ -31,7 +31,7 @@ def test_only_the_gui_package_imports_qt():
 def test_importing_the_core_loads_no_qt():
     code = (
         "import sys, stitchroute.core, stitchroute.core.samples, stitchroute.routing, "
-        "stitchroute.symmetry, stitchroute.export, stitchroute.replay\n"
+        "stitchroute.export, stitchroute.cli\n"
         "print(sorted(m for m in sys.modules if m.split('.')[0] in %r))" % (QT_MODULES,)
     )
     env = dict(os.environ, PYTHONPATH=str(SRC))
