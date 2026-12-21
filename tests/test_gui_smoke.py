@@ -1,0 +1,46 @@
+"""Smoke tests for the GUI placeholder. Skipped when PySide6 is not installed."""
+
+import os
+import sys
+
+import pytest
+
+from stitchroute.gui import app
+
+
+def test_main_explains_missing_pyside6(monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "PySide6.QtWidgets", None)  # makes the import fail
+    assert app.main(["stitchroute"]) == 2
+    assert "pip install 'stitchroute[gui]'" in capsys.readouterr().err
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    widgets = pytest.importorskip("PySide6.QtWidgets")
+    return widgets.QApplication.instance() or widgets.QApplication([])
+
+
+def test_main_window_shows_the_demo_chart(qapp, tmp_path):
+    from PySide6.QtGui import QColor
+
+    from stitchroute.core import serialization
+    from stitchroute.core.samples import demo_project
+    from stitchroute.gui.main_window import MainWindow
+
+    window = MainWindow()
+    chart = window.chart
+    assert chart.project == demo_project()
+    assert "Demo diamond" in window.windowTitle()
+
+    image = chart.grab().toImage()
+    assert (image.width(), image.height()) == (chart.sizeHint().width(), chart.sizeHint().height())
+    # The centre of rose cell (3, 3) shows the over-diagonal, drawn last in the true colour.
+    centre = int(chart.MARGIN_PX + 3.5 * chart.CELL_PX)
+    assert image.pixelColor(centre, centre) == QColor("#c2185b")
+
+    path = tmp_path / "p.stitchroute.json"
+    serialization.save(demo_project(), path)
+    assert window.open_path(path)
+    assert path.name in window.windowTitle()
+    window.close()
