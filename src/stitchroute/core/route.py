@@ -6,8 +6,11 @@ ordered and alternate ``Segment, BacksideMove, Segment, ...``, starting and
 ending with a :class:`~stitchroute.core.model.Segment`. Starting a new thread
 is a thread break (same colour) or a colour change.
 
-The replay steps (:class:`NeedleStep`) are compiled from the threads; every
-backside move expands into one ``travel`` step per unit grid step.
+The replay steps (:class:`NeedleStep`) are compiled from the threads by
+:func:`stitchroute.routing.compile.compile_route`; every backside move expands
+into one ``travel`` step per unit grid step. ``Route.steps`` is stored, so a
+route read back or built by hand can be checked against its threads with
+:func:`stitchroute.routing.compile.check_compiled`.
 
 Route objects check only their types when built. Every route invariant
 (alternation, continuity, non-zero travel, under before over, completeness,
@@ -17,13 +20,13 @@ Route objects check only their types when built. Every route invariant
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from collections.abc import Iterator
+from dataclasses import dataclass
 from enum import Enum
 
 from .errors import ModelError
 from .geometry import Hole, StepKind, require_int, step_kind
-from .model import Segment, SegmentKind
+from .model import Segment
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +95,16 @@ class CostBreakdown:
     def total(self) -> int:
         return self.step_cost + self.diagonal_penalty + self.long_jump_penalty + self.empty_cell_penalty
 
+    def __add__(self, other: CostBreakdown) -> CostBreakdown:
+        if not isinstance(other, CostBreakdown):
+            return NotImplemented
+        return CostBreakdown(
+            self.step_cost + other.step_cost,
+            self.diagonal_penalty + other.diagonal_penalty,
+            self.long_jump_penalty + other.long_jump_penalty,
+            self.empty_cell_penalty + other.empty_cell_penalty,
+        )
+
 
 RouteItem = Segment | BacksideMove
 
@@ -145,7 +158,7 @@ class NeedleStepKind(Enum):
 
 
 class StepFlag(Enum):
-    """Flags on replay steps, always listed in this order."""
+    """Flags on replay steps. A step lists its flags sorted by value, without repeats."""
 
     DIAGONAL_BACKSIDE = "diagonal_backside"  # a diagonal unit travel step
     LONG_JUMP = "long_jump"  # a unit step of a travel longer than one step
@@ -166,6 +179,20 @@ class NeedleStep:
     cost: int = 0
     flags: tuple[StepFlag, ...] = ()
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.kind, NeedleStepKind):
+            raise ModelError(f"needle step kind must be a NeedleStepKind, got {self.kind!r}")
+        for name in ("p1", "p2"):
+            if getattr(self, name) is not None and not isinstance(getattr(self, name), Hole):
+                raise ModelError(f"needle step {name} must be a Hole or None")
+        if self.segment_ref is not None and not isinstance(self.segment_ref, Segment):
+            raise ModelError("needle step segment_ref must be a Segment or None")
+        require_int(self.cost, "needle step cost")
+        flags = tuple(self.flags)
+        if not all(isinstance(f, StepFlag) for f in flags):
+            raise ModelError("needle step flags must be StepFlag values")
+        object.__setattr__(self, "flags", tuple(sorted(set(flags), key=lambda f: f.value)))
+
 
 class Severity(Enum):
     INFO = "info"
@@ -181,68 +208,31 @@ class Diagnostic:
     message: str
 
 
-def compile_steps(threads: Iterable[Thread]) -> tuple[NeedleStep, ...]:
-    """Flatten threads into replay steps.
-
-    Each thread gives ``thread_start``, then a ``front_stitch`` per segment and
-    one ``travel`` per unit step of each backside move, then ``thread_end``.
-    """
-    steps: list[NeedleStep] = []
-    previous: Thread | None = None
-    for thread in threads:
-        start_flags: tuple[StepFlag, ...] = ()
-        if previous is not None:
-            same = previous.colour_id == thread.colour_id
-            start_flags = (StepFlag.THREAD_BREAK if same else StepFlag.COLOUR_CHANGE,)
-        steps.append(
-            NeedleStep(NeedleStepKind.THREAD_START, thread.colour_id, thread.start_hole, None, None, 0, start_flags)
-        )
-        for item in thread.items:
-            if isinstance(item, Segment):
-                flags = (StepFlag.ORNAMENT,) if item.kind is SegmentKind.ORNAMENT else ()
-                steps.append(
-                    NeedleStep(NeedleStepKind.FRONT_STITCH, item.colour_id, item.p1, item.p2, item, 0, flags)
-                )
-                continue
-            long_jump = item.length > 1
-            for i, (a, b) in enumerate(item.unit_steps):
-                flags = tuple(
-                    flag
-                    for flag, applies in (
-                        (StepFlag.DIAGONAL_BACKSIDE, step_kind(a, b) is StepKind.DIAGONAL),
-                        (StepFlag.LONG_JUMP, long_jump),
-                    )
-                    if applies
-                )
-                cost = item.step_costs[i] if i < len(item.step_costs) else 0
-                steps.append(NeedleStep(NeedleStepKind.TRAVEL, thread.colour_id, a, b, None, cost, flags))
-        steps.append(NeedleStep(NeedleStepKind.THREAD_END, thread.colour_id, thread.end_hole, None, None, 0, ()))
-        previous = thread
-    return tuple(steps)
-
-
 @dataclass(frozen=True, slots=True)
 class Route:
-    """Threads in working order, their compiled replay steps, and diagnostics."""
+    """Threads in working order, their compiled replay steps, and diagnostics.
+
+    Build routes with :func:`stitchroute.routing.compile.compile_route`, which
+    compiles ``steps`` from ``threads``.
+    """
 
     threads: tuple[Thread, ...] = ()
+    steps: tuple[NeedleStep, ...] = ()
     diagnostics: tuple[Diagnostic, ...] = ()
-    steps: tuple[NeedleStep, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         threads = tuple(self.threads)
         if not all(isinstance(t, Thread) for t in threads):
             raise ModelError("route threads must be Thread objects")
+        steps = tuple(self.steps)
+        if not all(isinstance(s, NeedleStep) for s in steps):
+            raise ModelError("route steps must be NeedleStep objects")
         diagnostics = tuple(self.diagnostics)
         if not all(isinstance(d, Diagnostic) for d in diagnostics):
             raise ModelError("route diagnostics must be Diagnostic objects")
         object.__setattr__(self, "threads", threads)
+        object.__setattr__(self, "steps", steps)
         object.__setattr__(self, "diagnostics", diagnostics)
-        object.__setattr__(self, "steps", compile_steps(threads))
-
-    @classmethod
-    def of(cls, threads: Iterable[Thread], diagnostics: Iterable[Diagnostic] = ()) -> Route:
-        return cls(tuple(threads), tuple(diagnostics))
 
     def segments(self) -> Iterator[tuple[int, int, Segment]]:
         """``(route_index, thread_index, segment)`` for every segment, in route order."""

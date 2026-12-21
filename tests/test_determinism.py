@@ -114,17 +114,25 @@ SCRIPT = textwrap.dedent(
     import sys
     from stitchroute.core import *
     from stitchroute.core.samples import demo_project
+    from stitchroute.core.serialization import dumps_route
+    from stitchroute.routing import compile_route, route_project
 
     project = demo_project()
     segments = project.segments()
     threads = [Thread(c.id, tuple(s for s in segments if s.colour_id == c.id)[:2]) for c in reversed(project.colours)]
-    route = Route.of(threads)
+    route = compile_route(threads)
     issues = validate_route(project, route)
     best = pick_best(project.colours, cost=lambda c: 0, key=lambda c: c.id)
     sys.stdout.write(dumps(project))
     sys.stdout.write("\\n".join(f"{i.code.value}|{i.thread_index}|{i.item_index}|{i.message}" for i in issues))
     sys.stdout.write("\\n" + "\\n".join(f"{s.kind.value}|{s.p1}|{s.p2}|{s.flags}" for s in route.steps))
     sys.stdout.write("\\n" + best.id + "\\n")
+    one = Project(12, 9, colours=[project.colours[0]])
+    for x, y in [(1, 1), (2, 1), (1, 2), (5, 1), (6, 2), (7, 3), (9, 6), (10, 6), (10, 7), (3, 7)]:
+        one.set_cell(x, y, project.colours[0].id)
+    one.add_ornament(Ornament("b", OrnamentKind.ORTHOGONAL, project.colours[0].id, Hole(4, 5), Hole(5, 5)))
+    one.add_ornament(Ornament("a", OrnamentKind.DIAGONAL, project.colours[0].id, Hole(0, 8), Hole(1, 7)))
+    sys.stdout.write(dumps_route(route_project(one)))
     """
 )
 
@@ -139,6 +147,7 @@ def test_output_is_identical_across_hash_seeds():
     assert len(outputs) == 1
     (output,) = outputs
     assert "missing-segment" in output and "items-not-alternating" in output
+    assert output.count("\"format\": \"stitchroute.route\"") == 1
 
 
 FORBIDDEN_MODULES = {"random", "secrets", "uuid"}

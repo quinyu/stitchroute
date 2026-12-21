@@ -11,6 +11,10 @@ and anything the domain model refuses are errors; a
 A cell cannot carry its own over/under orientation: the only place it can be
 set is ``route_settings.over_diagonal``, which is required. ``symmetry`` is
 reserved and must be ``null``: symmetry is derived from the pattern, not stored.
+
+Routes are written (not read) as format ``stitchroute.route``, schema
+version 1, by :func:`dumps_route` and :func:`save_route`, in the same
+deterministic layout.
 """
 
 from __future__ import annotations
@@ -24,7 +28,8 @@ from typing import Any
 
 from .errors import ModelError, ProjectFormatError
 from .geometry import Diagonal, Hole
-from .model import Colour, Ornament, OrnamentKind, Project, RouteSettings, RoutingMode
+from .model import Colour, Ornament, OrnamentKind, Project, RouteSettings, RoutingMode, Segment
+from .route import BacksideMove, NeedleStepKind, Route
 
 FORMAT_ID = "stitchroute.project"
 SCHEMA_VERSION = 2
@@ -89,13 +94,150 @@ def dumps(project: Project) -> str:
 
 def save(project: Project, path: str | os.PathLike[str]) -> None:
     """Write the project to ``path``, replacing the file only once the new text is fully written."""
+    _write_atomically(path, dumps(project))
+
+
+def _write_atomically(path: str | os.PathLike[str], text: str) -> None:
     target = Path(path)
     temporary = target.with_name(target.name + ".tmp")
     with open(temporary, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(dumps(project))
+        handle.write(text)
         handle.flush()
         os.fsync(handle.fileno())
     os.replace(temporary, target)
+
+
+ROUTE_FORMAT_ID = "stitchroute.route"
+ROUTE_SCHEMA_VERSION = 1
+
+
+def _hole(hole: Hole | None) -> list[int] | None:
+    return None if hole is None else [hole.x, hole.y]
+
+
+def _segment_doc(segment: Segment) -> dict[str, Any]:
+    return {
+        "type": "segment",
+        "kind": segment.kind.value,
+        "cell": None if segment.cell is None else list(segment.cell),
+        "colour": segment.colour_id,
+        "role": segment.role.value,
+        "p1": _hole(segment.p1),
+        "p2": _hole(segment.p2),
+        "orientation": None if segment.orientation is None else segment.orientation.value,
+    }
+
+
+def _move_doc(move: BacksideMove) -> dict[str, Any]:
+    return {
+        "type": "backside_move",
+        "p1": _hole(move.p1),
+        "p2": _hole(move.p2),
+        "length": move.length,
+        "diagonal": move.diagonal,
+        "cost": move.cost,
+        "path": [_hole(h) for h in move.path],
+        "step_costs": list(move.step_costs),
+    }
+
+
+def route_to_dict(route: Route) -> dict[str, Any]:
+    """The route as plain data. A step's ``segment`` names the thread and item it stitches."""
+    refs: list[dict[str, int] | None] = []
+    for t, thread in enumerate(route.threads):
+        refs.append(None)  # thread_start
+        for i, item in enumerate(thread.items):
+            if isinstance(item, Segment):
+                refs.append({"thread": t, "item": i})
+            else:
+                refs.extend([None] * item.length)
+        refs.append(None)  # thread_end
+    if len(refs) != len(route.steps):
+        refs = [None] * len(route.steps)  # steps not compiled from these threads; no references
+    steps = []
+    for step, ref in zip(route.steps, refs):
+        if step.kind is not NeedleStepKind.FRONT_STITCH:
+            ref = None
+        steps.append(
+            {
+                "kind": step.kind.value,
+                "colour": step.colour_id,
+                "p1": _hole(step.p1),
+                "p2": _hole(step.p2),
+                "segment": ref,
+                "cost": step.cost,
+                "flags": [f.value for f in step.flags],
+            }
+        )
+    threads = []
+    for thread in route.threads:
+        b = thread.cost_breakdown
+        threads.append(
+            {
+                "colour": thread.colour_id,
+                "cost_breakdown": {
+                    "step_cost": b.step_cost,
+                    "diagonal_penalty": b.diagonal_penalty,
+                    "long_jump_penalty": b.long_jump_penalty,
+                    "empty_cell_penalty": b.empty_cell_penalty,
+                    "total": b.total,
+                },
+                "items": [_segment_doc(x) if isinstance(x, Segment) else _move_doc(x) for x in thread.items],
+            }
+        )
+    moves = [m for t in route.threads for m in t.backside_moves]
+    return {
+        "format": ROUTE_FORMAT_ID,
+        "schema_version": ROUTE_SCHEMA_VERSION,
+        "summary": {
+            "threads": len(route.threads),
+            "front_segments": route.segment_count,
+            "backside_moves": len(moves),
+            "travel_steps": sum(m.length for m in moves),
+            "steps": len(route.steps),
+            "backside_cost": sum(t.cost_breakdown.total for t in route.threads),
+        },
+        "threads": threads,
+        "steps": steps,
+        "diagnostics": [{"severity": d.severity.value, "code": d.code, "message": d.message} for d in route.diagnostics],
+    }
+
+
+def _format_route(value: Any, depth: int) -> str:
+    # Like _format, but a thread's items and the step list are one record per line.
+    pad = "  " * depth
+    if isinstance(value, dict) and value.get("format") == ROUTE_FORMAT_ID:
+        lines = []
+        for key, item in value.items():
+            if key == "threads":
+                body = "[]" if not item else (
+                    "[\n" + ",\n".join(_format_thread(t, depth + 2) for t in item) + "\n" + pad + "  ]"
+                )
+            else:
+                body = _format(item, depth + 1)
+            lines.append(f"{pad}  {_compact(key)}: {body}")
+        return "{\n" + ",\n".join(lines) + "\n" + pad + "}"
+    return _format(value, depth)
+
+
+def _format_thread(thread: dict[str, Any], depth: int) -> str:
+    pad = "  " * depth
+    lines = [
+        f"{pad}  {_compact('colour')}: {_compact(thread['colour'])}",
+        f"{pad}  {_compact('cost_breakdown')}: {_compact(thread['cost_breakdown'])}",
+        f"{pad}  {_compact('items')}: {_format(thread['items'], depth + 1)}",
+    ]
+    return pad + "{\n" + ",\n".join(lines) + "\n" + pad + "}"
+
+
+def dumps_route(route: Route) -> str:
+    """The route as JSON text, ending in a newline. Deterministic."""
+    return _format_route(route_to_dict(route), 0) + "\n"
+
+
+def save_route(route: Route, path: str | os.PathLike[str]) -> None:
+    """Write the route to ``path``, replacing the file only once the new text is fully written."""
+    _write_atomically(path, dumps_route(route))
 
 
 def _compact(value: Any) -> str:

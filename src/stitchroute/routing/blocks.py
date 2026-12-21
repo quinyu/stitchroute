@@ -1,0 +1,521 @@
+"""Blocks of one colour, their ports, block sequencing and thread splitting.
+
+Blocks (full crosses never share a block with ornaments):
+
+* ``solid``: a 4-connected component of two or more full-cross cells.
+* ``chain``: a maximal straight run of two or more singleton cells (cells
+  with no 4-neighbour of their colour) whose consecutive cells are two apart
+  in the Manhattan metric: down-right ``(1, 1)``, down-left ``(-1, 1)``, or
+  with a one-cell gap across ``(2, 0)`` or down ``(0, 2)`` (Lemma 2). Longer
+  runs are taken first, then by (y, x) of their first cell, then in that
+  direction order. No general ordering of scattered cells is attempted: that
+  is a Hamiltonian-path problem.
+* ``single``: any other singleton cell.
+* ``ornament``: one ornament segment.
+
+Each block exposes *entries* (the hole its first segment starts at) and, for
+each entry, the holes it can then end at:
+
+* solid and single: the canonical root (first cell in row-major order),
+  entered at either under corner and left at either over corner, all four
+  pairs perfect by Lemma 3;
+* chain: worked from either end, entered at the lemma's corner or the first
+  cell's other under corner, left at the lemma's corner or the last cell's
+  other over corner;
+* ornament: either end, then the other end.
+
+A unit backside move from one block to the next is possible only when the
+next block's root has the same parity as the previous block's last cell (the
+paper's parity argument); otherwise the connection uses weighted travel or a
+thread break.
+
+Sequencing works on ports, never on a block's inside:
+
+1. Nearest neighbour: from the current block's possible exits, the next block
+   and entry are the cheapest by weighted travel; the travel cost counts as
+   ``thread_break_cost`` when a thread break replaces it. Ties: no break
+   first, then entry hole ``(y, x)``, port index, block key. Ornament
+   sequencing also prefers a single orthogonal step to anything else.
+2. 2-opt on the block order with every block's ports fixed: reverse a run of
+   blocks when that strictly lowers the total connection cost; deterministic
+   scan order.
+3. Threads: consecutive blocks are joined by the cheapest travel; a new thread
+   starts when that costs strictly more than ``thread_break_cost``, is longer
+   than ``max_travel_length``, or would have zero length.
+"""
+
+from __future__ import annotations
+
+import heapq
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import Enum
+
+from stitchroute.core.geometry import Corner, Diagonal, Hole, StepKind, step_kind
+from stitchroute.core.model import Ornament, Project, Segment
+from stitchroute.core.route import BacksideMove, CostBreakdown, Diagnostic, Severity, Thread
+
+from . import perfect
+from .segments import ornament_segment
+from .travel import TravelGrid, TravelSearch
+
+Cell = tuple[int, int]
+
+#: Limit on 2-opt passes over the block order (each pass must improve the cost).
+MAX_TWO_OPT_PASSES = 100
+
+
+class BlockKind(Enum):
+    SOLID = "solid"
+    CHAIN = "chain"
+    SINGLE = "single"
+    ORNAMENT = "ornament"
+
+
+_KIND_ORDER = {kind: i for i, kind in enumerate(BlockKind)}
+
+
+@dataclass(frozen=True, slots=True)
+class Block:
+    """A unit of routing: its inside is stitched in one go, between an entry and an exit."""
+
+    id: str
+    kind: BlockKind
+    colour_id: str
+    #: Solid: all cells in (y, x) order. Chain: top to bottom. Single: one cell.
+    cells: tuple[Cell, ...] = ()
+    ornament: Ornament | None = None
+
+    @property
+    def key(self) -> tuple[int, int, int, str]:
+        """Canonical order: (y, x) of the first cell (or the ornament's first hole), kind, id."""
+        if self.ornament is not None:
+            return (self.ornament.p1.y, self.ornament.p1.x, _KIND_ORDER[self.kind], self.id)
+        x, y = self.cells[0]
+        return (y, x, _KIND_ORDER[self.kind], self.id)
+
+
+def _row_major(cells) -> list[Cell]:
+    return sorted(cells, key=lambda c: (c[1], c[0]))
+
+
+def decompose(project: Project, colour_id: str) -> tuple[tuple[Block, ...], tuple[Block, ...]]:
+    """The full-cross blocks and the ornament blocks of one colour, each in canonical order."""
+    cells = {cell.position for cell in project.cells if cell.colour_id == colour_id}
+    blocks: list[Block] = []
+    singletons: set[Cell] = set()
+    seen: set[Cell] = set()
+    for start in _row_major(cells):
+        if start in seen:
+            continue
+        component = [start]
+        seen.add(start)
+        i = 0
+        while i < len(component):
+            x, y = component[i]
+            for n in ((x, y - 1), (x - 1, y), (x + 1, y), (x, y + 1)):
+                if n in cells and n not in seen:
+                    seen.add(n)
+                    component.append(n)
+            i += 1
+        if len(component) == 1:
+            singletons.add(start)
+        else:
+            ordered = tuple(_row_major(component))
+            blocks.append(Block(f"solid-{ordered[0][0]}-{ordered[0][1]}", BlockKind.SOLID, colour_id, ordered))
+
+    for chain in _chains(singletons):
+        step = (chain[1][0] - chain[0][0], chain[1][1] - chain[0][1])
+        name = _CHAIN_NAMES[step]
+        blocks.append(Block(f"chain-{name}-{chain[0][0]}-{chain[0][1]}", BlockKind.CHAIN, colour_id, chain))
+        singletons.difference_update(chain)
+    for cell in _row_major(singletons):
+        blocks.append(Block(f"single-{cell[0]}-{cell[1]}", BlockKind.SINGLE, colour_id, (cell,)))
+
+    ornaments = [
+        Block(f"ornament-{o.id}", BlockKind.ORNAMENT, colour_id, (), o)
+        for o in project.ornaments
+        if o.colour_id == colour_id
+    ]
+    return tuple(sorted(blocks, key=lambda b: b.key)), tuple(sorted(ornaments, key=lambda b: b.key))
+
+
+_CHAIN_NAMES = {(1, 1): "dr", (-1, 1): "dl", (2, 0): "h", (0, 2): "v"}
+
+
+def _chains(singletons: set[Cell]) -> list[tuple[Cell, ...]]:
+    """Maximal straight Lemma 2 runs of two or more singletons, longest first."""
+    heap: list[tuple[int, int, int, int, tuple[Cell, ...]]] = []
+    for d, (dx, dy) in enumerate(perfect.CHAIN_STEPS):
+        for x, y in _row_major(singletons):
+            if (x - dx, y - dy) in singletons:
+                continue  # not the first cell of a run
+            run = [(x, y)]
+            while (run[-1][0] + dx, run[-1][1] + dy) in singletons:
+                run.append((run[-1][0] + dx, run[-1][1] + dy))
+            if len(run) >= 2:
+                heapq.heappush(heap, (-len(run), y, x, d, tuple(run)))
+    taken: set[Cell] = set()
+    chains: list[tuple[Cell, ...]] = []
+    while heap:
+        _, _, _, d, run = heapq.heappop(heap)
+        if not taken.intersection(run):
+            chains.append(run)
+            taken.update(run)
+            continue
+        piece: list[Cell] = []
+        for cell in run + (None,):  # type: ignore[operator]
+            if cell is not None and cell not in taken:
+                piece.append(cell)
+                continue
+            if len(piece) >= 2:
+                heapq.heappush(heap, (-len(piece), piece[0][1], piece[0][0], d, tuple(piece)))
+            piece = []
+    return chains
+
+
+# -- ports --------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    """Where a block can be entered, and where it can then be left."""
+
+    hole: Hole
+    #: Port index of ``hole`` in the cell of the first segment (ornaments: in the
+    #: cell at the ornament's top-left hole).
+    port: int
+    #: Block-specific detail of how the block is worked from here.
+    variant: tuple
+    #: Holes the block can end at after this entry, in canonical order.
+    exits: tuple[Hole, ...]
+    #: The exit used when nothing follows.
+    default_exit: Hole
+
+    @property
+    def key(self) -> tuple:
+        return (self.hole.y, self.hole.x, self.port, self.variant)
+
+
+@dataclass(slots=True)
+class BlockPorts:
+    block: Block
+    over: Diagonal
+    entries: tuple[Entry, ...]  # canonical order
+    #: For each possible exit, the first entry (canonical order) it can follow.
+    entry_for_exit: dict[Hole, Entry]
+    #: The entry used when the thread starts here and nothing decides otherwise:
+    #: the first entry, or for a chain the first entry the port-parity lemma uses.
+    preferred: Entry | None = None
+
+    @property
+    def first_entry(self) -> Entry:
+        return self.preferred or self.entries[0]
+
+    @property
+    def all_exits(self) -> tuple[Hole, ...]:
+        return tuple(sorted(self.entry_for_exit))
+
+
+def block_ports(block: Block, over: Diagonal) -> BlockPorts:
+    if block.kind is BlockKind.ORNAMENT:
+        return _ornament_ports(block, over)
+    if block.kind is BlockKind.CHAIN:
+        return _chain_ports(block, over)
+    return _region_ports(block, over)
+
+
+def _region_ports(block: Block, over: Diagonal) -> BlockPorts:
+    root = block.cells[0]
+    exits = tuple(sorted(c.hole(*root) for c in perfect.over_corners(over)))
+    default = perfect.over_corners(over)[0].hole(*root)
+    entries = tuple(
+        Entry(corner.hole(*root), corner.value, (corner.value,), exits, default)
+        for corner in perfect.under_corners(over)
+    )
+    entries = tuple(sorted(entries, key=lambda e: e.key))
+    return BlockPorts(block, over, entries, {hole: entries[0] for hole in exits})
+
+
+def _chain_traversals(block: Block) -> tuple[tuple[Cell, ...], tuple[Cell, ...]]:
+    return block.cells, tuple(reversed(block.cells))
+
+
+def _chain_ports(block: Block, over: Diagonal) -> BlockPorts:
+    entries: list[Entry] = []
+    for t, cells in enumerate(_chain_traversals(block)):
+        lemma = perfect.chain_stitches(cells, over)
+        alt_exit = perfect.chain_stitches(cells, over, alt_last=True)[-1].end_hole
+        lemma_exit = lemma[-1].end_hole
+        exits = tuple(sorted((lemma_exit, alt_exit)))
+        for alt in (False, True):
+            first = perfect.chain_stitches(cells, over, alt_first=alt)[0]
+            entries.append(Entry(first.start_hole, first.start.value, (t, int(alt)), exits, lemma_exit))
+    entries.sort(key=lambda e: e.key)
+    entry_for_exit: dict[Hole, Entry] = {}
+    for entry in sorted(entries, key=lambda e: (e.variant[1], e.key)):  # lemma entries first
+        for hole in entry.exits:
+            entry_for_exit.setdefault(hole, entry)
+    preferred = next(e for e in entries if not e.variant[1])
+    return BlockPorts(block, over, tuple(entries), entry_for_exit, preferred=preferred)
+
+
+def _ornament_ports(block: Block, over: Diagonal) -> BlockPorts:
+    o = block.ornament
+    assert o is not None
+    x0, y0 = min(o.p1.x, o.p2.x), min(o.p1.y, o.p2.y)
+
+    def port(h: Hole) -> int:
+        return (h.x - x0) + 2 * (h.y - y0)
+
+    entries = sorted(
+        (
+            Entry(o.p1, port(o.p1), (0,), (o.p2,), o.p2),
+            Entry(o.p2, port(o.p2), (1,), (o.p1,), o.p1),
+        ),
+        key=lambda e: e.key,
+    )
+    entry_for_exit = {e.default_exit: e for e in entries}
+    return BlockPorts(block, over, tuple(entries), entry_for_exit)
+
+
+def block_items(
+    ports: BlockPorts, entry: Entry, exit_: Hole, grid: TravelGrid
+) -> tuple[list[Segment | BacksideMove], list[Diagnostic]]:
+    """The block worked from ``entry`` to ``exit_``: segments joined by backside moves."""
+    block, over = ports.block, ports.over
+    if exit_ not in entry.exits:
+        raise ValueError(f"block {block.id} cannot end at {exit_} after entering at {entry.hole}")
+    if block.kind is BlockKind.ORNAMENT:
+        assert block.ornament is not None
+        segment = ornament_segment(block.ornament)
+        return [segment if segment.p1 == entry.hole else segment.reversed()], []
+    if block.kind is BlockKind.CHAIN:
+        t, alt_first = entry.variant
+        cells = _chain_traversals(block)[t]
+        stitches = perfect.chain_stitches(cells, over, alt_first=bool(alt_first), alt_last=exit_ != entry.default_exit)
+        return perfect.stitch_items(stitches, block.colour_id, over, grid, f"block {block.id}", strict=False)
+    root = block.cells[0]
+    exit_corner = next(c for c in perfect.over_corners(over) if c.hole(*root) == exit_)
+    stitches = perfect.route_region(block.cells, root, Corner(entry.port), exit_corner, over)
+    return perfect.stitch_items(stitches, block.colour_id, over, grid, f"block {block.id}", strict=True)
+
+
+# -- sequencing ---------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Placement:
+    """A block in the working order, with its ports fixed."""
+
+    ports: BlockPorts
+    entry: Entry
+    exit: Hole
+
+    @property
+    def block(self) -> Block:
+        return self.ports.block
+
+
+def _connection(search: TravelSearch, target: Hole, grid: TravelGrid) -> tuple[int, bool, int | None]:
+    """(effective cost, thread break?, travel length) of reaching ``target`` in ``search``."""
+    settings = grid.settings
+    cost = search.cost(target)
+    if cost is None:
+        return settings.thread_break_cost, True, None
+    length = search.length(target)
+    assert length is not None
+    if settings.breaks_thread(cost, length):
+        return settings.thread_break_cost, True, length
+    return cost, False, length
+
+
+def sequence(
+    ports: Sequence[BlockPorts], grid: TravelGrid, *, anchor: Hole | None = None, prefer_unit: bool = False
+) -> list[Placement]:
+    """Nearest-neighbour order of the blocks, starting after ``anchor`` (or anywhere)."""
+    if not ports:
+        return []
+    limit = grid.settings.thread_break_cost
+    remaining = {p.block.id: p for p in sorted(ports, key=lambda p: p.block.key)}
+    index: dict[Hole, list[tuple[BlockPorts, Entry]]] = {}
+    for p in remaining.values():
+        for entry in p.entries:
+            index.setdefault(entry.hole, []).append((p, entry))
+
+    def break_candidate() -> tuple[tuple, BlockPorts, Entry]:
+        p = min(remaining.values(), key=lambda q: (q.first_entry.key, q.block.key))
+        e = p.first_entry
+        return ((1 if prefer_unit else 0, limit, True, *e.key[:3], p.block.key, e.variant), p, e)
+
+    placements: list[Placement] = []
+    current: BlockPorts | None = None
+    current_entry: Entry | None = None
+    if anchor is None:
+        current = remaining.pop(next(iter(remaining)))
+        sources: tuple[Hole, ...] = current.all_exits
+    else:
+        sources = (anchor,)
+
+    while True:
+        if not remaining:
+            if current is not None:
+                entry = current_entry or current.first_entry
+                placements.append(Placement(current, entry, entry.default_exit))
+            return placements
+        search = grid.search(sources, limit)
+        best = break_candidate()
+        for hole in search.reached():
+            for p, entry in index.get(hole, ()):
+                if p.block.id not in remaining:
+                    continue
+                eff, brk, length = _connection(search, hole, grid)
+                unit = (
+                    prefer_unit and not brk and length == 1
+                    and step_kind(search.source(hole), hole) is StepKind.ORTHOGONAL
+                )
+                key = ((0 if unit else 1) if prefer_unit else 0, eff, brk, *entry.key[:3], p.block.key, entry.variant)
+                if key < best[0]:
+                    best = (key, p, entry)
+        key, chosen, chosen_entry = best
+        brk = key[2]
+        if current is not None:
+            if brk:
+                entry = current_entry or current.first_entry
+                exit_ = entry.default_exit
+            else:
+                exit_ = search.source(chosen_entry.hole)
+                assert exit_ is not None
+                entry = current_entry or current.entry_for_exit[exit_]
+            placements.append(Placement(current, entry, exit_))
+        current = remaining.pop(chosen.block.id)
+        current_entry = None if brk else chosen_entry
+        sources = current_entry.exits if current_entry is not None else current.all_exits
+
+
+def two_opt(placements: list[Placement], grid: TravelGrid, *, anchor: Hole | None = None) -> list[Placement]:
+    """Reverse runs of the block order while that strictly lowers the total connection cost."""
+    k = len(placements)
+    if k < 2:
+        return list(placements)
+    limit = grid.settings.thread_break_cost
+    cost = [[0] * k for _ in range(k)]
+    for i, p in enumerate(placements):
+        search = grid.search((p.exit,), limit)
+        for j, q in enumerate(placements):
+            if i != j:
+                cost[i][j] = _connection(search, q.entry.hole, grid)[0]
+    start = [0] * k
+    if anchor is not None:
+        search = grid.search((anchor,), limit)
+        start = [_connection(search, q.entry.hole, grid)[0] for q in placements]
+
+    order = list(range(k))
+
+    def prefix() -> tuple[list[int], list[int]]:
+        forward, backward = [0], [0]
+        for m in range(k - 1):
+            forward.append(forward[-1] + cost[order[m]][order[m + 1]])
+            backward.append(backward[-1] + cost[order[m + 1]][order[m]])
+        return forward, backward
+
+    forward, backward = prefix()
+    for _ in range(MAX_TWO_OPT_PASSES):
+        improved = False
+        for i in range(k - 1):
+            for j in range(i + 1, k):
+                o = order
+                before_in = start[o[i]] if i == 0 else cost[o[i - 1]][o[i]]
+                after_in = start[o[j]] if i == 0 else cost[o[i - 1]][o[j]]
+                before_out = cost[o[j]][o[j + 1]] if j < k - 1 else 0
+                after_out = cost[o[i]][o[j + 1]] if j < k - 1 else 0
+                delta = (
+                    after_in + (backward[j] - backward[i]) + after_out
+                    - before_in - (forward[j] - forward[i]) - before_out
+                )
+                if delta < 0:
+                    order[i : j + 1] = reversed(order[i : j + 1])
+                    forward, backward = prefix()
+                    improved = True
+        if not improved:
+            break
+    return [placements[i] for i in order]
+
+
+# -- threads ------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class _OpenThread:
+    items: list[Segment | BacksideMove]
+    breakdown: CostBreakdown
+
+
+def assemble(
+    placements: Sequence[tuple[Placement, TravelGrid]], colour_id: str
+) -> tuple[list[Thread], list[Diagnostic]]:
+    """Join placed blocks into threads; each block is reached by travel on its own grid."""
+    threads: list[Thread] = []
+    diagnostics: list[Diagnostic] = []
+    open_thread: _OpenThread | None = None
+    previous_exit: Hole | None = None
+
+    def close() -> None:
+        if open_thread is not None:
+            threads.append(Thread(colour_id, tuple(open_thread.items), open_thread.breakdown))
+
+    for placement, grid in placements:
+        items, block_diagnostics = block_items(placement.ports, placement.entry, placement.exit, grid)
+        diagnostics.extend(block_diagnostics)
+        breakdown = sum((grid.breakdown(m.path) for m in items if isinstance(m, BacksideMove)), CostBreakdown())
+        if open_thread is None:
+            open_thread = _OpenThread(items, breakdown)
+        else:
+            assert previous_exit is not None
+            target = placement.entry.hole
+            reason = None
+            path = None
+            settings = grid.settings
+            if previous_exit == target:
+                reason = "the next stitch would start where the last one ended (zero-length travel)"
+            else:
+                path = grid.best_travel(previous_exit, target, settings.thread_break_cost)
+                if path is None:
+                    reason = f"the cheapest travel costs more than thread_break_cost ({settings.thread_break_cost})"
+                elif settings.max_travel_length is not None and len(path) - 1 > settings.max_travel_length:
+                    reason = f"the cheapest travel is longer than max_travel_length ({settings.max_travel_length})"
+            if reason is None:
+                assert path is not None
+                open_thread.items.append(grid.move(path))
+                open_thread.items.extend(items)
+                open_thread.breakdown = open_thread.breakdown + grid.breakdown(path) + breakdown
+            else:
+                close()
+                diagnostics.append(
+                    Diagnostic(
+                        Severity.INFO,
+                        "thread_break",
+                        f"thread {len(threads)} starts at {target} (block {placement.block.id}) instead of"
+                        f" travelling from {previous_exit}: {reason}",
+                    )
+                )
+                open_thread = _OpenThread(items, breakdown)
+        previous_exit = placement.exit
+    close()
+    return threads, diagnostics
+
+
+__all__ = [
+    "MAX_TWO_OPT_PASSES",
+    "Block",
+    "BlockKind",
+    "BlockPorts",
+    "Entry",
+    "Placement",
+    "assemble",
+    "block_items",
+    "block_ports",
+    "decompose",
+    "sequence",
+    "two_opt",
+]

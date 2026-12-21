@@ -42,3 +42,12 @@ class RouteInvariantError(StitchrouteError):
 
 class AmbiguousTieError(StitchrouteError):
     """Two different candidates share a canonical key, so a tie could not be broken."""
+
+
+class RoutingError(StitchrouteError):
+    """The router refuses a project. ``code`` names the reason, for example ``multi_colour_not_supported``."""
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        self.message = message
+        super().__init__(f"[{code}] {message}")

@@ -14,8 +14,9 @@ from stitchroute.core.model import (
     SegmentKind,
     SegmentRole,
 )
-from stitchroute.core.route import BacksideMove, CostBreakdown, Route, Thread
+from stitchroute.core.route import BacksideMove, CostBreakdown, Thread
 from stitchroute.core.samples import demo_project
+from stitchroute.routing.compile import compile_route
 from support import BLUE, RED, H, connect, map_project, map_route, move, reference_route, thread, two_colour_project
 
 
@@ -47,7 +48,7 @@ def partial(project, route):
 ROW = red_row()
 # The classic row method for "\" on top: all "/" legs left to right, then all
 # "\" legs back. Every backside move is exactly one orthogonal step.
-ROW_METHOD = Route.of(
+ROW_METHOD = compile_route(
     [
         connect(
             "red",
@@ -59,7 +60,7 @@ ROW_METHOD = Route.of(
     ]
 )
 # Cross by cross, but cell (1, 0) is worked "\" first: a mixed-orientation order.
-MIXED = Route.of(
+MIXED = compile_route(
     [
         connect(
             "red",
@@ -98,7 +99,7 @@ def test_ornaments_may_be_worked_in_either_direction():
     first, second = project.segments()
     for one in (first, first.reversed()):
         for two in (second, second.reversed()):
-            assert validate_route(project, Route.of([connect("red", [one, two])])) == ()
+            assert validate_route(project, compile_route([connect("red", [one, two])])) == ()
 
 
 # -- global overlap and precedence (invariants 1 and 2) -----------------------------
@@ -124,20 +125,20 @@ def test_mislabelled_roles_break_the_global_overlap_invariant():
         Segment(s.kind, s.cell, s.colour_id, role, s.p1, s.p2, s.orientation)
         for s, role in ((under, SegmentRole.OVER), (over, SegmentRole.UNDER))
     ]
-    issues = partial(ROW, Route.of([connect("red", swapped)]))
+    issues = partial(ROW, compile_route([connect("red", swapped)]))
     assert codes(issues) == [IssueCode.GLOBAL_OVERLAP_VIOLATION] * 2
 
 
 def test_partial_routes_obey_precedence_too():
     under, over = worked(ROW, (0, 1), (1, 0)), worked(ROW, (0, 0), (1, 1))
-    assert partial(ROW, Route.of([thread("red", [under])])) == ()
-    assert codes(partial(ROW, Route.of([thread("red", [over])]))) == [IssueCode.OVER_BEFORE_UNDER]
+    assert partial(ROW, compile_route([thread("red", [under])])) == ()
+    assert codes(partial(ROW, compile_route([thread("red", [over])]))) == [IssueCode.OVER_BEFORE_UNDER]
 
 
 def test_precedence_is_global_across_thread_breaks():
     under, over = worked(ROW, (0, 1), (1, 0)), worked(ROW, (0, 0), (1, 1))
-    good = Route.of([thread("red", [under]), thread("red", [over])])
-    bad = Route.of([thread("red", [over]), thread("red", [under])])
+    good = compile_route([thread("red", [under]), thread("red", [over])])
+    bad = compile_route([thread("red", [over]), thread("red", [under])])
     assert partial(ROW, good) == ()
     assert codes(partial(ROW, bad)) == [IssueCode.OVER_BEFORE_UNDER]
 
@@ -193,17 +194,17 @@ U1 = worked(ROW, (1, 0), (2, 1))  # "\" of cell (1, 0) worked from (1, 0): would
     ],
 )
 def test_thread_structure(items, expected):
-    issues = partial(ROW, Route.of([thread("red", items)]))
+    issues = partial(ROW, compile_route([thread("red", items)]))
     assert codes(issues) == expected, issues
 
 
 def test_cost_breakdown_must_total_the_travel_costs():
-    route = Route.of([Thread("red", (U0, move(H(1, 0), H(1, 1)), O0), CostBreakdown())])
+    route = compile_route([Thread("red", (U0, move(H(1, 0), H(1, 1)), O0), CostBreakdown())])
     assert codes(partial(ROW, route)) == [IssueCode.COST_BREAKDOWN_MISMATCH]
 
 
 def test_alternating_thread_is_accepted():
-    assert partial(ROW, Route.of([thread("red", [U0, move(H(1, 0), H(1, 1)), O0])])) == ()
+    assert partial(ROW, compile_route([thread("red", [U0, move(H(1, 0), H(1, 1)), O0])])) == ()
 
 
 # -- segments against the pattern (invariants 4, 7, 8) ----------------------------
@@ -215,12 +216,12 @@ def ornament_segment(p1, p2, orientation=None, colour="red"):
 
 @pytest.mark.parametrize("p2", [(2, 0), (0, 0), (2, 1)])
 def test_front_segments_must_span_one_step(p2):
-    issues = partial(ROW, Route.of([thread("red", [ornament_segment((0, 0), p2)])]))
+    issues = partial(ROW, compile_route([thread("red", [ornament_segment((0, 0), p2)])]))
     assert codes(issues) == [IssueCode.FRONT_SEGMENT_NOT_ONE_STEP]
 
 
 def test_segment_outside_the_pattern():
-    issues = partial(ROW, Route.of([thread("red", [ornament_segment((0, 0), (1, 0))])]))
+    issues = partial(ROW, compile_route([thread("red", [ornament_segment((0, 0), (1, 0))])]))
     assert codes(issues) == [IssueCode.SEGMENT_NOT_IN_PATTERN]
 
 
@@ -228,33 +229,33 @@ def test_segment_fields_must_match_the_pattern():
     project = Project(2, 2, colours=[RED])
     project.add_ornament(Ornament("a", OrnamentKind.DIAGONAL, "red", H(0, 0), H(1, 1)))
     wrong = ornament_segment((0, 0), (1, 1), Diagonal.SLASH)  # the ornament is "\"
-    issues = partial(project, Route.of([thread("red", [wrong])]))
+    issues = partial(project, compile_route([thread("red", [wrong])]))
     assert codes(issues) == [IssueCode.SEGMENT_MISMATCH]
     assert "orientation" in issues[0].message
     misplaced = Segment(U0.kind, (2, 0), U0.colour_id, U0.role, U0.p1, U0.p2, U0.orientation)
-    assert codes(partial(ROW, Route.of([thread("red", [misplaced])]))) == [IssueCode.SEGMENT_MISMATCH]
+    assert codes(partial(ROW, compile_route([thread("red", [misplaced])]))) == [IssueCode.SEGMENT_MISMATCH]
 
 
 def test_thread_colour_rules():
     # A thread holds segments of its own colour only.
-    assert codes(partial(ROW, Route.of([thread("blue", [U0])]))) == [IssueCode.THREAD_COLOUR_MIXED]
+    assert codes(partial(ROW, compile_route([thread("blue", [U0])]))) == [IssueCode.THREAD_COLOUR_MIXED]
     blue_label = Segment(U0.kind, U0.cell, "blue", U0.role, U0.p1, U0.p2, U0.orientation)
-    assert codes(partial(ROW, Route.of([thread("blue", [blue_label])]))) == [IssueCode.COLOUR_MISMATCH]
+    assert codes(partial(ROW, compile_route([thread("blue", [blue_label])]))) == [IssueCode.COLOUR_MISMATCH]
     green = Segment(U0.kind, U0.cell, "green", U0.role, U0.p1, U0.p2, U0.orientation)
-    assert codes(partial(ROW, Route.of([thread("green", [green])]))) == [
+    assert codes(partial(ROW, compile_route([thread("green", [green])]))) == [
         IssueCode.UNKNOWN_THREAD_COLOUR,
         IssueCode.COLOUR_MISMATCH,
     ]
 
 
 def test_duplicate_segment():
-    route = Route.of([connect("red", [U0, O0, U0.reversed()])])
+    route = compile_route([connect("red", [U0, O0, U0.reversed()])])
     issues = partial(ROW, route)
     assert [(i.code, i.item_index) for i in issues] == [(IssueCode.DUPLICATE_SEGMENT, 4)]
 
 
 def test_missing_segments_are_listed_in_canonical_order():
-    first_four = Route.of([connect("red", [s for s in ROW_METHOD.threads[0].segments[:4]])])
+    first_four = compile_route([connect("red", [s for s in ROW_METHOD.threads[0].segments[:4]])])
     issues = validate_route(ROW, first_four)
     assert codes(issues) == [IssueCode.MISSING_SEGMENT, IssueCode.MISSING_SEGMENT]
     assert [i.cell for i in issues] == [(0, 0), (1, 0)]
@@ -264,7 +265,7 @@ def test_missing_segments_are_listed_in_canonical_order():
 def test_issues_are_reported_in_route_order_and_reproducibly():
     project = two_colour_project()
     route = reference_route(project)
-    broken = Route.of(
+    broken = compile_route(
         [connect(t.colour_id, reversed(t.segments)) for t in route.threads]
         + [thread("red", [ornament_segment((0, 0), (3, 0))])]
     )

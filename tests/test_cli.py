@@ -1,13 +1,19 @@
-"""``python -m stitchroute.cli validate project.json``."""
+"""``python -m stitchroute.cli validate project.json`` and ``route project.json -o route.json``."""
 
 import os
 import subprocess
 import sys
 from pathlib import Path
 
+import json
+
 from stitchroute import cli
 from stitchroute.core import serialization
+from stitchroute.core.geometry import Hole
+from stitchroute.core.model import Ornament, OrnamentKind, Project
 from stitchroute.core.samples import demo_project
+from stitchroute.routing import perfect, route_project
+from support import RED
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 
@@ -42,7 +48,7 @@ def test_unreadable_file_and_usage_errors(tmp_path, capsys):
     assert cli.main(["validate", str(tmp_path / "missing.json")]) == 2
     assert "cannot read" in capsys.readouterr().err
     assert cli.main([]) == 2
-    assert cli.main(["route", "x.json"]) == 2  # not a command yet
+    assert cli.main(["route", "x.json"]) == 2  # -o is required
     assert cli.main(["--help"]) == 0
     assert "validate" in capsys.readouterr().out
 
@@ -57,3 +63,88 @@ def test_module_entry_point(tmp_path):
     ]
     assert [r.returncode for r in runs] == [0, 0]
     assert runs[0].stdout == runs[1].stdout and "valid" in runs[0].stdout
+
+
+def one_colour_project() -> Project:
+    project = Project(10, 8, name="Heart", colours=[RED])
+    for x, y in ((1, 1), (2, 1), (4, 1), (5, 1), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2), (2, 3), (3, 3), (4, 3), (3, 4)):
+        project.set_cell(x, y, "red")
+    project.add_ornament(Ornament("o1", OrnamentKind.ORTHOGONAL, "red", Hole(3, 6), Hole(4, 6)))
+    return project
+
+
+def test_route_writes_deterministic_json(tmp_path, capsys):
+    path, out_path = tmp_path / "heart.json", tmp_path / "route.json"
+    serialization.save(one_colour_project(), path)
+    assert cli.main(["route", str(path), "-o", str(out_path)]) == 0
+    out, err = capsys.readouterr()
+    route = route_project(one_colour_project())
+    text = out_path.read_text(encoding="utf-8")
+    assert text == serialization.dumps_route(route)
+    doc = json.loads(text)
+    assert doc["format"] == "stitchroute.route" and doc["summary"]["steps"] == len(route.steps)
+    assert set(doc["threads"][0]) >= {"colour", "cost_breakdown", "items"}
+    assert out == (
+        f"{out_path}: {len(route.threads)} thread(s), 27 front segments, {doc['summary']['travel_steps']} travel steps,"
+        f" {len(route.steps)} steps, backside cost {doc['summary']['backside_cost']}\n"
+    )
+    assert err == ""
+    assert cli.main(["route", str(path), "--output", str(out_path)]) == 0
+    assert out_path.read_text(encoding="utf-8") == text
+
+
+def test_route_refuses_more_than_one_colour(tmp_path, capsys):
+    path, out_path = tmp_path / "demo.json", tmp_path / "route.json"
+    serialization.save(demo_project(), path)
+    assert cli.main(["route", str(path), "-o", str(out_path)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith(f"{path}: cannot route: the project uses 3 colours")
+    assert "[multi_colour_not_supported]" in err
+    assert not out_path.exists()
+
+
+def test_route_rejects_an_invalid_project(tmp_path, capsys):
+    text = serialization.dumps(one_colour_project()).replace('"symbol": "circle"', '"symbol": "X"')
+    path = tmp_path / "bad.json"
+    path.write_text(text, encoding="utf-8")
+    assert cli.main(["route", str(path), "-o", str(tmp_path / "route.json")]) == 1
+    assert capsys.readouterr().err.startswith(f"{path}: invalid")
+    assert not (tmp_path / "route.json").exists()
+
+
+def test_route_read_and_write_errors(tmp_path, capsys):
+    assert cli.main(["route", str(tmp_path / "missing.json"), "-o", str(tmp_path / "route.json")]) == 2
+    assert "cannot read" in capsys.readouterr().err
+    path = tmp_path / "heart.json"
+    serialization.save(one_colour_project(), path)
+    assert cli.main(["route", str(path), "-o", str(tmp_path / "no-such-dir" / "route.json")]) == 2
+    assert "cannot write" in capsys.readouterr().err
+
+
+def test_route_warnings_do_not_change_the_exit_code(tmp_path, capsys, monkeypatch):
+    project = Project(8, 8, colours=[RED])
+    for k in range(3):
+        project.set_cell(1 + k, 1 + k, "red")
+    path = tmp_path / "chain.json"
+    serialization.save(project, path)
+    monkeypatch.setattr(perfect, "chain_link", lambda a, b, over: (perfect.over_corners(over)[0], perfect.under_corners(over)[0]))
+    assert cli.main(["route", str(path), "-o", str(tmp_path / "route.json")]) == 0
+    out, err = capsys.readouterr()
+    assert err.startswith("warning: [perfect_fallback] block chain-dr-1-1:")
+    assert "1 thread(s)" in out
+
+
+def test_route_module_entry_point(tmp_path):
+    path = tmp_path / "heart.json"
+    serialization.save(one_colour_project(), path)
+    env = dict(os.environ, PYTHONPATH=str(SRC))
+    outputs = []
+    for k in range(2):
+        out_path = tmp_path / f"route{k}.json"
+        run = subprocess.run(
+            [sys.executable, "-m", "stitchroute.cli", "route", str(path), "-o", str(out_path)],
+            env=env, capture_output=True, text=True,
+        )
+        assert run.returncode == 0, run.stderr
+        outputs.append(out_path.read_bytes())
+    assert outputs[0] == outputs[1]

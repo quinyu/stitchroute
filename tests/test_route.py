@@ -12,11 +12,13 @@ from stitchroute.core.route import (
     NeedleStepKind,
     Route,
     Severity,
+    NeedleStep,
     StepFlag,
     Thread,
-    compile_steps,
 )
-from support import RED, H, connect, move, reference_route, thread, two_colour_project
+from stitchroute.core.invariants import IssueCode
+from stitchroute.routing.compile import check_compiled, compile_route, compile_steps
+from support import RED, H, connect, reference_route, thread, two_colour_project
 
 
 def red_row() -> Project:
@@ -104,7 +106,7 @@ def test_compiled_steps_in_order_with_costs_and_flags():
         thread("red", [red[1]]),  # a thread break: same colour again
         thread("gold", [gold[0]]),  # a colour change
     ]
-    route = Route.of(threads, [Diagnostic(Severity.WARNING, "fallback", "example")])
+    route = compile_route(threads, [Diagnostic(Severity.WARNING, "fallback", "example")])
     kinds = [s.kind for s in route.steps]
     assert kinds == [
         NeedleStepKind.THREAD_START,
@@ -139,8 +141,30 @@ def test_diagonal_travel_is_flagged():
     assert steps[1].flags == (StepFlag.DIAGONAL_BACKSIDE,)
 
 
-def test_steps_are_derived_from_threads():
+def test_steps_are_compiled_from_threads_and_checked():
     route = reference_route(red_row())
     assert route.steps == compile_steps(route.threads)
-    assert Route.of(route.threads) == route
-    assert "steps" not in repr(route)
+    assert compile_route(route.threads) == route
+    assert check_compiled(route) == ()
+    stale = Route(route.threads, route.steps[:-1], route.diagnostics)
+    assert [i.code for i in check_compiled(stale)] == [IssueCode.STEPS_NOT_COMPILED]
+    edited = Route(route.threads, (route.steps[1],) + route.steps[1:], route.diagnostics)
+    assert "step 0 is front_stitch" in check_compiled(edited)[0].message
+
+
+def test_flags_are_sorted_and_unique():
+    flags = (StepFlag.LONG_JUMP, StepFlag.DIAGONAL_BACKSIDE, StepFlag.LONG_JUMP)
+    step = NeedleStep(NeedleStepKind.TRAVEL, "red", H(0, 0), H(1, 1), None, 5, flags)
+    assert step.flags == (StepFlag.DIAGONAL_BACKSIDE, StepFlag.LONG_JUMP)
+    assert [f.value for f in sorted(StepFlag, key=lambda f: f.value)] == [
+        "colour_change", "diagonal_backside", "long_jump", "ornament", "thread_break"
+    ]
+    with pytest.raises(ModelError):
+        NeedleStep(NeedleStepKind.TRAVEL, "red", H(0, 0), H(1, 1), None, 1.5)  # type: ignore[arg-type]
+    with pytest.raises(ModelError):
+        NeedleStep("travel", "red", None, None, None)  # type: ignore[arg-type]
+
+
+def test_cost_breakdowns_add_up():
+    a, b = CostBreakdown(3, 4, 1, 2), CostBreakdown(1, 0, 2, 0)
+    assert a + b == CostBreakdown(4, 4, 3, 2) and (a + b).total == a.total + b.total

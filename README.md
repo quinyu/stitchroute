@@ -4,10 +4,19 @@ Deterministic needle routes ("needle solutions") for cross-stitch patterns.
 `SPEC.md` is the product specification.
 
 Milestone 1 contains the headless core: domain model, JSON project format
-(schema 2), the route data model with compiled replay steps, route
-invariants, deterministic tie-breaking, a `validate` command, and a view-only
-PySide6 placeholder window. Routing, symmetry, PDF export and GUI replay come
-in later milestones.
+(schema 2), the route data model, route invariants, deterministic
+tie-breaking, a `validate` command, and a view-only PySide6 placeholder
+window.
+
+Milestone 2 adds the single-colour routing engine and the `route` command.
+4-connected regions are stitched perfectly by Lemma 3 of Biedl, Horton and
+López-Ortiz, "Cross-Stitching Using Little Thread" (CCCG 2005): every backside
+move inside a region is one orthogonal step. Straight chains of separate
+cells (diagonal, or with a one-cell gap) are stitched one cross at a time by
+Lemma 2. Blocks are ordered by nearest neighbour and 2-opt on integer travel
+costs, and ornaments are routed after the full crosses. Projects with more
+than one colour in use are refused. Symmetry, multi-colour ordering, PDF
+export and GUI replay come in later milestones.
 
 ## Running
 
@@ -15,6 +24,7 @@ in later milestones.
 pip install -e '.[gui,test]'
 pytest -q
 python -m stitchroute.cli validate project.json
+python -m stitchroute.cli route project.json -o route.json
 stitchroute            # or: python -m stitchroute [project.json]
 ```
 
@@ -29,15 +39,22 @@ src/stitchroute/
   core/            headless: no GUI imports (a test enforces this)
     geometry.py      Hole, HolePair, Corner, Diagonal, step classification
     model.py         Colour, Cell, Ornament, RouteSettings, Segment, SymmetryInfo, Project
-    route.py         Thread (ordered items), BacksideMove, CostBreakdown, NeedleStep, Route
+    route.py         Thread (ordered items), BacksideMove, CostBreakdown, NeedleStep, Route, Diagnostic
     invariants.py    validate_route / check_route
     determinism.py   pick_best / ranked by (integer cost, canonical key); hole_key, port_key
-    serialization.py JSON save/load, format "stitchroute.project", schema 2
+    serialization.py JSON save/load, format "stitchroute.project", schema 2;
+                     route JSON, format "stitchroute.route", schema 1
     samples.py       demo pattern
-  routing/         later: routing, travel costs, symmetry
+  routing/         single-colour routing (milestone 2)
+    segments.py      front segments of a colour
+    perfect.py       Lemma 3 (regions) and Lemma 2 (chains), checked move by move
+    travel.py        integer Dijkstra on the hole grid, cost breakdowns
+    blocks.py        blocks and their ports, nearest neighbour, 2-opt, threads
+    compile.py       NeedleStep compilation, check_compiled
+    engine.py        route_project
   export/          later: PDF export
   gui/             PySide6 only: app.py, main_window.py, chart_view.py
-  cli.py           python -m stitchroute.cli validate
+  cli.py           python -m stitchroute.cli validate | route
 tests/
 ```
 
@@ -71,3 +88,23 @@ tests/
 | `global-overlap-violation` | a cross diagonal's under/over role disagrees with the global `over_diagonal` |
 | `over-before-under` | a cross's over-diagonal comes before its under-diagonal (across threads too) |
 | `duplicate-segment`, `missing-segment` | every required segment is worked exactly once |
+| `steps-not-compiled` | `Route.steps` is not exactly what the threads compile to (`routing.compile.check_compiled`) |
+
+## Routing (milestone 2)
+
+* A cell is non-blank iff it has a full cross or a diagonal ornament; an
+  orthogonal ornament lies on an edge. While full-cross blocks are joined,
+  only full crosses count, so ornaments cannot change the full-cross route.
+* A 4-connected block is entered at an under corner and left at an over
+  corner of its first cell in row-major order (four port pairs). A move that
+  is not one orthogonal step inside such a block is a bug and stops routing
+  (`perfect_construction_failed`); it never falls back silently.
+* A chain move that is not one orthogonal step (only possible if something
+  is wrong) is replaced by weighted travel and reported as a
+  `perfect_fallback` warning.
+* A new thread starts when the cheapest travel costs strictly more than
+  `thread_break_cost`, is longer than `max_travel_length`, or would have zero
+  length (`thread_break` info diagnostic).
+* `route` exits 0 on success, 1 for an invalid project, a project it cannot
+  route or a route that breaks an invariant, and 2 for read, write and usage
+  errors. Warnings go to stderr.

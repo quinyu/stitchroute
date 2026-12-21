@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterable
 from stitchroute.core.geometry import Hole
 from stitchroute.core.model import Colour, Ornament, OrnamentKind, Project, Segment
 from stitchroute.core.route import BacksideMove, CostBreakdown, Route, Thread
+from stitchroute.routing.compile import compile_route
 
 RED = Colour("red", "Red", "#cc0000", "circle", "321")
 BLUE = Colour("blue", "Blue", "#0000cc", "square")
@@ -78,7 +79,7 @@ def reference_route(project: Project) -> Route:
         segments = [s for s in project.segments() if s.colour_id == colour.id]
         if segments:
             threads.append(connect(colour.id, segments))
-    return Route.of(threads)
+    return compile_route(threads)
 
 
 def map_project(
@@ -114,4 +115,4 @@ def map_route(route: Route, hole_map: Callable[[Hole], Hole], cell_map) -> Route
             else:
                 items.append(BacksideMove(tuple(hole_map(h) for h in item.path), item.step_costs))
         threads.append(Thread(t.colour_id, tuple(items), t.cost_breakdown))
-    return Route.of(threads)
+    return compile_route(threads)

@@ -9,6 +9,7 @@ from .errors import (
     ModelError,
     ProjectFormatError,
     RouteInvariantError,
+    RoutingError,
     StitchrouteError,
 )
 from .geometry import (
@@ -49,7 +50,6 @@ from .route import (
     Severity,
     StepFlag,
     Thread,
-    compile_steps,
 )
 from .serialization import FORMAT_ID, SCHEMA_VERSION, dumps, load, loads, save
 
@@ -80,6 +80,7 @@ __all__ = [
     "RouteInvariantError",
     "RouteIssue",
     "RouteSettings",
+    "RoutingError",
     "RoutingMode",
     "Segment",
     "SegmentKind",
@@ -95,7 +96,6 @@ __all__ = [
     "chebyshev",
     "check_cost",
     "check_route",
-    "compile_steps",
     "dumps",
     "hole_key",
     "is_unit_step",

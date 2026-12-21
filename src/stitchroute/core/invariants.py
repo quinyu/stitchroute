@@ -57,6 +57,8 @@ class IssueCode(Enum):
     DUPLICATE_SEGMENT = "duplicate-segment"
     OVER_BEFORE_UNDER = "over-before-under"
     MISSING_SEGMENT = "missing-segment"
+    #: Reported by :func:`stitchroute.routing.compile.check_compiled`.
+    STEPS_NOT_COMPILED = "steps-not-compiled"
 
 
 @dataclass(frozen=True, slots=True)

@@ -126,6 +126,8 @@ BacksideMove
   path: [Hole]                   # every hole passed, p1 ... p2, one unit grid step apart
   step_costs: [int]              # the integer cost of each unit step
   p1, p2, length, diagonal, cost # derived: path[0], path[-1], unit steps, any diagonal step, sum(step_costs)
+  # validate_route checks: path continuous, each consecutive pair one unit grid step, length = len(path) - 1 >= 1,
+  # one step cost per unit step, cost = sum(step_costs); diagonal is true iff any unit step is diagonal
 
 CostBreakdown
   step_cost, diagonal_penalty, long_jump_penalty, empty_cell_penalty: int
@@ -138,11 +140,12 @@ NeedleStep
   p2: Hole | None
   segment_ref: Segment | None
   cost: int = 0
-  flags: [str]                   # diagonal_backside, long_jump, thread_break, colour_change, ornament
+  flags: [str]                   # diagonal_backside, long_jump, thread_break, colour_change, ornament;
+                                 # sorted by value, without repeats
 
 Route
   threads: [Thread]
-  steps: [NeedleStep]            # compiled from threads; never edited separately
+  steps: [NeedleStep]            # compiled from threads (routing/compile.py); never edited separately
   diagnostics: [Diagnostic]
 
 Diagnostic
@@ -154,6 +157,12 @@ Diagnostic
 `Thread.items` is the ordered route representation. `NeedleStep`s are compiled from it (5.9); there is no needle-up/needle-down representation.
 
 JSON serialization must be deterministic: stable key order, stable list order, no set iteration.
+
+**Route JSON** (`core/serialization.py`, written by `route`): `format: "stitchroute.route"`, `schema_version: 1`, then
+`summary` (threads, front_segments, backside_moves, travel_steps, steps, backside_cost), `threads` (each with
+`colour`, `cost_breakdown` including `total`, and `items`: `segment` items, and `backside_move` items with p1, p2,
+length, diagonal, cost, path and step_costs), `steps` (kind, colour, p1, p2, the segment as `{thread, item}` or
+`null`, cost, flags) and `diagnostics` (severity, code, message).
 
 ### 3.1 Project file
 
@@ -245,7 +254,45 @@ For each connected region, implement the constructive perfect-stitching algorith
 - There exists a route through the region in which every inter-diagonal backside connection is exactly one orthogonal grid step.
 - The construction is recursive insertion of cells/subregions at the diagonal level.
 - Precompute a **port table** for adjacent cells: which exit corners of one cell are unit-orthogonally adjacent to which entry corners of the other.
-- The algorithm must choose a unit-orthogonal connection whenever the theorem guarantees one. If the implementation cannot find one, it must fall back to the weighted travel graph and emit a controlled diagnostic warning, not silently emit a diagonal backside move.
+- The algorithm must choose a unit-orthogonal connection whenever the theorem guarantees one.
+
+The construction is Lemma 3 of the paper, exactly as follows (amendment 2). `U` are the root's under corners (the
+under-diagonal's ends, where a cross is entered) and `O` its over corners (where it is left):
+
+```text
+route_region(cells, root, entry, exit):
+    assert cells is 4-connected, root in cells
+    U = under_corners(root); O = over_corners(root)
+    assert entry in U and exit in O
+    u_start = entry; u_other = other(U, u_start); o_exit = exit; o_other = other(O, o_exit)
+    emit Segment(root, role="under", p1=u_start, p2=u_other)
+    comps = 4_connected_components(cells - {root}); comp_of = map cell -> component id
+    visited = set(); current = u_other
+    o_order = sorted(O, key=port_index)
+    edges = [(u_other, o) for o in o_order] + [(u_start, o) for o in o_order]
+    for (u, o) in edges:
+        adj = cell_across_edge(root, u, o)
+        if adj not in cells: continue
+        cid = comp_of[adj]
+        if cid in visited: continue
+        visited.add(cid)
+        if current != o: emit BacksideMove(current, o)   # unit orthogonal
+        sub = route_region(comps[cid], adj, entry=o, exit=u)
+        emit sub
+        current = u
+    if current != o_other: emit BacksideMove(current, o_other)
+    emit Segment(root, role="over", p1=o_other, p2=o_exit)
+```
+
+- Every move is one orthogonal step: edge-adjacent cells have opposite parity, so across the edge `u`–`o` the
+  neighbour has `o` as an under corner and `u` as an over corner, and any under corner of a cell is one orthogonal
+  step from any of its over corners. A single cell is the base case of the same code.
+- The recursion can be as deep as the region has cells. It is implemented as an equivalent iterative depth-first
+  search over a precomputed port table (for each over-diagonal and entry corner, the root's edges in the order
+  above, with the neighbour's entry and exit corners); a test compares it with a literal recursive transcription.
+- If the construction ever gives a move that is not one orthogonal step, that is a bug or a region that is not
+  4-connected. Routing stops with the error `perfect_construction_failed`; there is no silent fallback inside a
+  4-connected region. The `perfect_fallback` warning is kept only for structures the lemmas do not cover.
 
 Acceptance for a connected region:
 
@@ -279,6 +326,22 @@ Assume `over_diagonal == "backslash"`. Then under is `/`, over is `\`.
 
 If `over_diagonal == "slash"`, swap the roles of the diagonals and use the analogous corner pairs.
 
+**Lemma 2 chains (amendment 2).** Cells of the same parity can be stitched perfectly, one full cross at a time, when
+they can be ordered so that consecutive cells are two apart in the Manhattan metric: offsets `(±1, ±1)`, `(±2, 0)`,
+`(0, ±2)`. A chain block is a maximal straight run of two or more singleton cells (cells with no 4-neighbour of their
+colour) with one of the steps `(1, 1)` (down-right), `(−1, 1)` (down-left), `(2, 0)` (across a one-cell gap) or
+`(0, 2)` (down a one-cell gap). Longer runs are taken first, then by `(y, x)` of the first cell, then in that
+direction order. There is no Hamiltonian-path solver for scattered cells (the general problem is NP-hard).
+
+- Each cell is entered where the link from the previous cell arrives. For diagonal neighbours two unit links exist
+  and the vertical one is used; that gives exactly the port-parity patterns above. A gap-2 chain has one link.
+- A diagonal-chain link runs along a cell boundary next to a full cross and pays no `empty_cell_penalty`. A gap-2
+  link runs along the edge between two cells that may both be blank, so it can pay `empty_cell_penalty`; that is
+  expected.
+- A chain is worked from either end. It may be entered at the lemma's corner or at the first cell's other under
+  corner, and left at the lemma's corner or at the last cell's other over corner; all of these keep every move one
+  orthogonal step.
+
 **Kinks and port constraints.** At a turn or a junction between a diagonal chain and another structure, a cell may need a different entry/exit port pair. Each block exposes valid `(entry_hole, exit_hole)` pairs. Joining two blocks is allowed only if `exit(A)` to `entry(B)` is exactly one orthogonal step. If no valid port pair exists, split the block or fall back to the weighted travel graph with a diagnostic warning. Never silently emit a diagonal backside move.
 
 ### 5.4 Mixed connectivity and port-constrained blocks
@@ -290,11 +353,16 @@ A **block** is any of:
 - a single full-cross cell;
 - an ornament (one segment).
 
-Each block exposes a set of valid `(entry_hole, exit_hole)` pairs. For a single full cross with `over_diagonal == "backslash"`, valid port pairs include `(SW, SE)`, `(SW, NW)`, `(NE, SE)`, `(NE, NW)` — entry at an under-diagonal endpoint and exit at an over-diagonal endpoint, with a unit-orthogonal backside step between under and over.
+Each block exposes a set of valid `(entry_hole, exit_hole)` pairs. A 4-connected block (and a single cell) exposes
+up to four: entry at an under corner and exit at an over corner of its **canonical root**, the first cell in
+row-major order. All four are perfect by Lemma 3. For a single full cross with `over_diagonal == "backslash"`, valid port pairs include `(SW, SE)`, `(SW, NW)`, `(NE, SE)`, `(NE, NW)` — entry at an under-diagonal endpoint and exit at an over-diagonal endpoint, with a unit-orthogonal backside step between under and over.
 
 Block joining:
 
-- Prefer a direct one-orthogonal connection between `exit(A)` and `entry(B)`.
+- Prefer a direct one-orthogonal connection between `exit(A)` and `entry(B)`. This is possible only when the next
+  block's root (or first chain cell) has the same parity as the cell where the previous block ends: an exit hole and
+  an entry hole one step apart have opposite hole parity. Otherwise the connection uses weighted travel or a thread
+  break; it is not a `perfect_fallback`.
 - Otherwise use the weighted travel graph and pay the travel cost.
 - If the best travel cost exceeds `thread_break_cost`, end the thread and start a new one.
 
@@ -310,6 +378,18 @@ For each colour:
 4. Improve block order with deterministic 2-opt over the block order only. Do not alter internal block routes. Tie-break by block ID and port coordinates.
 5. Connect blocks in order. If the connection cost exceeds `thread_break_cost`, split the thread path.
 
+Milestone 2 details:
+
+- The connection cost used for ordering is the cheapest weighted travel from an exit of one block to an entry of
+  the next, counted as `thread_break_cost` when a thread break replaces it. Nearest neighbour starts at the first
+  block in canonical order. Ties: no break first, then the entry hole `(y, x)`, port index, block key `(y, x)` of
+  the block's first cell, block kind and block ID.
+- 2-opt reverses a run of blocks only when that strictly lowers the total connection cost, with every block's
+  ports fixed. The scan order is deterministic, and passes stop when one improves nothing (at most 100 passes).
+- A new thread starts when the cheapest travel costs strictly more than `thread_break_cost`, is longer than
+  `max_travel_length`, or would have zero length. Each break is reported as an info diagnostic `thread_break`.
+- One colour per thread; `Thread.items` alternate segments and backside moves.
+
 ### 5.6 Multi-colour ordering
 
 For MVP, route one colour at a time. Do not interleave colours by default; interleaving causes colour changes and messy backs.
@@ -319,6 +399,9 @@ For MVP, route one colour at a time. Do not interleave colours by default; inter
 3. Cost between colour blocks is the best port-to-port travel cost between their boundary ports plus `colour_change_cost`.
 4. Emit one or more `Thread` objects. Each thread is one continuous physical thread of one colour.
 
+Milestone 2 routes projects with one colour in use (palette colours with no stitches do not count). A project with
+more than one colour in use is refused with the error `multi_colour_not_supported`.
+
 ### 5.7 Travel cost model
 
 All costs are integers.
@@ -327,14 +410,17 @@ For a backside travel path on the hole grid with `L` grid steps:
 
 - Each grid step: `1`.
 - If the step is diagonal: add `diagonal_penalty` (default `4`; diagonal step total `5`).
-- Blank fabric: add `empty_cell_penalty` (default `1`) when the step runs over blank cells. A blank cell has neither a full cross nor an ornament.
+- Blank fabric: add `empty_cell_penalty` (default `1`) when the step runs over blank cells. A cell is non-blank iff it contains a full cross or a diagonal ornament. An orthogonal ornament is an edge ornament: it does not make the two cells beside it non-blank.
   - A diagonal step between `(x, y)` and `(x ± 1, y ± 1)` crosses one cell: add the penalty if that cell is blank.
   - An orthogonal step lies along the edge between two cells: add the penalty if both of them are blank. For a horizontal step these are the cells above and below the edge; for a vertical step, the cells left and right of it.
 - Long jump: for each step after the first, add `long_jump_penalty` (default `1`). Equivalently, a move of length `L` costs `L + (L − 1) * long_jump_penalty` before other penalties.
 - Thread break: compare the best travel cost to `thread_break_cost` (default `10`). If `travel_cost > thread_break_cost`, split the thread. If equal, prefer continuing the thread (no break).
 - If `max_travel_length` is set and the best travel length exceeds it, split the thread. There is no hard maximum unless it is set; the default is `None`.
+- Travel between the full-cross blocks of a colour counts only full crosses as non-blank: the ornaments are not stitched yet, and removing them cannot change the full-cross route (invariant 5). Ornament connections also count diagonal ornaments.
 
 Implement travel with Dijkstra/A* on the hole grid. The state may include whether a step has already been taken, so the long-jump penalty is applied per step after the first. Do not use floats.
+
+The implementation adds `long_jump_penalty` to every edge weight and subtracts it once from a path's total, so a plain multi-source Dijkstra applies the penalty to every step after the first. Ties between equal paths are broken by `(y, x)`. A travel always has at least one step.
 
 ### 5.8 Ornament routing
 
@@ -345,6 +431,8 @@ Each ornament is a one-segment block with two possible traversal directions.
 - Otherwise use the weighted travel graph.
 - If the best connection is too costly, start a new thread.
 - Ornaments may be inserted between full-cross segments only if both connections are one orthogonal step and no diagonal move is introduced. Otherwise append them.
+
+Milestone 2 always appends: the ornaments are sequenced after the last full-cross exit, with a single orthogonal step preferred to any other connection, then 2-opt with fixed ports.
 
 ### 5.9 Compilation to replay steps
 
@@ -364,6 +452,10 @@ Each step should carry:
 - from-hole and to-hole;
 - cost;
 - flags such as `diagonal_backside`, `long_jump`, `thread_break`, `colour_change`, `ornament`.
+
+Compilation lives in `routing/compile.py` (`compile_steps`, `compile_route`; `check_compiled` reports steps that are not exactly what the threads compile to). Per thread: `thread_start` at the first segment's `p1`, one `front_stitch` per segment, one `travel` step per unit step of each backside move carrying that step's cost, `thread_end` at the last segment's `p2`. Flags: `diagonal_backside` on a diagonal unit travel step; `long_jump` on every unit step of a move longer than one step; `ornament` on an ornament's front stitch; `thread_break` on a `thread_start` that follows a thread of the same colour, `colour_change` on one that follows a different colour. Flags are listed sorted by value, without repeats. The step count is front segments + travel unit steps + 2 × threads.
+
+Diagnostics: `perfect_fallback` (warning: a chain move that was not one orthogonal step was replaced by weighted travel), `thread_break` (info), `nothing_to_route` (info: the project has no stitches). Routing errors (`RoutingError`, with a code): `multi_colour_not_supported`, `perfect_construction_failed`, `no_travel`.
 
 ---
 
@@ -576,7 +668,9 @@ python -m stitchroute.cli export-pdf project.json route.json -o out.pdf
 
 All commands must be deterministic.
 
-Milestone 1 implements `validate` (exit status 0 valid, 1 invalid, 2 unreadable file or usage error). `route` and `export-pdf` come in later milestones.
+`validate`: exit status 0 valid, 1 invalid, 2 unreadable file or usage error.
+
+`route` (milestone 2): validates the project first, routes it (one colour only), checks the route with `validate_route` and `check_compiled`, and writes the route JSON (3.1). Exit status 0 on success; 1 for an invalid project, a project that cannot be routed (for example more than one colour) or a route that breaks an invariant (nothing is written); 2 for read or write errors and usage errors. Warnings go to stderr and do not change the exit status. `export-pdf` comes in a later milestone.
 
 ---
 
@@ -587,19 +681,21 @@ src/stitchroute/
   core/                 # headless, standard library only
     geometry.py         # holes, hole pairs, corners and port order, unit steps
     model.py            # Project, Colour, Cell, Ornament, RouteSettings, Segment, SymmetryInfo
-    route.py            # Thread, BacksideMove, CostBreakdown, NeedleStep, Route; compile to NeedleSteps
+    route.py            # Thread, BacksideMove, CostBreakdown, NeedleStep, Route, Diagnostic
     invariants.py       # validate_route and the route invariants
-    serialization.py    # project JSON load and save, schema_version
+    serialization.py    # project JSON load and save, schema_version; route JSON
     determinism.py      # canonical ordering, integer costs, no RNG
-    errors.py           # ModelError, ProjectFormatError, ...
+    errors.py           # ModelError, ProjectFormatError, RoutingError, ...
     samples.py          # demo project
-  routing/              # later
-    segments.py         # atomic front segments and block construction
-    perfect.py          # 4-connected perfect route and diagonal-chain lemma
-    travel.py           # weighted hole-grid travel (Dijkstra/A*)
-    blocks.py           # block sequencing, 2-opt, thread splitting
-    colours.py          # colour ordering and thread paths
-    symmetry.py         # band decomposition, generators, orientation signs
+  routing/              # milestone 2: one colour
+    segments.py         # atomic front segments
+    perfect.py          # Lemma 3 (4-connected regions) and Lemma 2 (chains)
+    travel.py           # weighted hole-grid travel (Dijkstra)
+    blocks.py           # block construction and ports, sequencing, 2-opt, thread splitting
+    compile.py          # NeedleStep compilation and check_compiled
+    engine.py           # route_project
+    colours.py          # later: colour ordering and thread paths
+    symmetry.py         # later: band decomposition, generators, orientation signs
   export/               # later
     chart_pdf.py
     route_pdf.py
@@ -612,11 +708,11 @@ src/stitchroute/
     route_panel.py      # later
     replay_panel.py     # later
     replay_model.py     # later
-  cli.py                # validate now; route and export-pdf later
+  cli.py                # validate and route; export-pdf later
 tests/
 ```
 
-`core/` stays named `core/`: the behaviour matters, not the directory name. Only `gui/` imports PySide6. Project JSON lives in `core/serialization.py` and NeedleStep compilation in `core/route.py`.
+`core/` stays named `core/`: the behaviour matters, not the directory name. Only `gui/` imports PySide6. Project and route JSON live in `core/serialization.py`, NeedleStep compilation in `routing/compile.py`.
 
 Dependencies:
 
@@ -654,6 +750,14 @@ hypothesis
 14. **Mixed connectivity:** a 4-connected block joined at one corner to a diagonal chain; assert the perfect route inside the block and the X-by-X chain connect through a one-orthogonal boundary port.
 15. **Hollow ring motif:** backside route goes around the perimeter rather than through the hollow cell when `empty_cell_penalty > 0`.
 
+Perfect-construction tests (amendment 2):
+
+- Every 4-connected fixture (single cell, 2×2, L, U, ring, small generated regions): zero diagonal moves, every move one orthogonal step, under before over, and `perfect_fallback` never fires.
+- All four `(entry, exit)` pairs at the canonical root give perfect routes.
+- The first and last stitch have the same parity (Theorem 6).
+- A straight diagonal chain of 5 is stitched X-by-X with unit orthogonal moves only.
+- A horizontal gap-2 chain of 2 cells is joined by one orthogonal step that pays `empty_cell_penalty`.
+
 ### Symmetry tests
 
 16. **Front-front chiral repeat:** 2-colour fixture with oriented Y-branch, hollow ring, and blue lattice; horizontal translation detected with sign `+1`; route copied across periods; zero seam violations.
@@ -689,6 +793,8 @@ Hypothesis runs derandomised globally: `settings(derandomize=True, database=None
 - Default costs: `diagonal_penalty = 4`, `long_jump_penalty = 1`, `empty_cell_penalty = 1`, `thread_break_cost = 10`, `colour_change_cost = 2`.
 - Thread break is chosen only when travel cost is strictly greater than break cost; if equal, prefer continuing the thread.
 - Ornaments are one cell step, separate blocks, not part of the full-cross region graph.
+- A cell is non-blank iff it contains a full cross or a diagonal ornament; orthogonal ornaments are edge ornaments.
+- 4-connected regions follow Lemma 3 exactly; a move that is not one orthogonal step inside such a region is an error, never a fallback.
 - Route copying is allowed only across orientation-preserving (`+1`) generators; orientation-reversing (`−1`) generators require deterministic re-solving.
 - Front-back pairs: solve the pair’s members independently, then copy the solved pair across composite `+1` translations.
 - Symmetry detection runs per band and per colour layer.
@@ -724,7 +830,7 @@ Also from the rulings: `RouteSettings` exactly as in section 3 (thread break onl
 valid; geometry's hole pair is `HolePair`, and `Segment` names the front-stitch object; `Project.symmetry` is
 reserved; chart symbols are shape names; `validate` is the only CLI command in milestone 1.
 
-Implementation choices made in milestone 1 that the rulings did not cover (to confirm):
+Implementation choices made in milestone 1 that the rulings did not cover (all confirmed in amendment 2):
 
 - `BacksideMove` stores `path` and `step_costs`; `p1`, `p2`, `length`, `diagonal` and `cost` are derived from them.
   Without the path, a multi-step travel cannot be expanded into unit `travel` steps, nor given a cost per step.
@@ -737,4 +843,37 @@ Implementation choices made in milestone 1 that the rulings did not cover (to co
 - `Project.symmetry` is derived data: it is cleared on every pattern edit and is written as `null`.
 
 Open question for the routing milestone: does an orthogonal ornament make the two cells beside its edge non-blank for
-`empty_cell_penalty`?
+`empty_cell_penalty`? (Answered in amendment 2: no.)
+
+### Amendment 2: milestone 2, single-colour routing
+
+Rulings applied to this specification:
+
+1. An orthogonal ornament is an edge ornament and does not make the two cells beside it non-blank. A cell is
+   non-blank iff it contains a full cross or a diagonal ornament. A diagonal backside step pays
+   `empty_cell_penalty` iff the cell it crosses is blank; an orthogonal step iff both cells beside its edge are
+   blank (5.7).
+2. The milestone 1 choices are confirmed: `BacksideMove` stores `path` and `step_costs` and `validate_route` checks
+   them (section 3); the field names; `diagonal_penalty >= 1`; route objects check only types and
+   `validate_route` reports every problem; the `colour_change` flag. Flags are kept in sorted order.
+3. 4-connected regions follow Lemma 3 exactly as given in 5.2, with ports only at the canonical root (5.4). There is
+   no fallback inside a 4-connected region.
+4. Chains follow Lemma 2: same-parity cells at Manhattan distance 2, X-by-X, including straight horizontal and
+   vertical gap-2 chains (5.3). No Hamiltonian-path solver.
+5. A unit move between blocks needs roots of the same parity; otherwise weighted travel or a thread break (5.4).
+6. Milestone 2 routes one colour; more colours are refused (5.6). No symmetry, multi-colour ordering, PDF, GUI
+   replay or `cross_first` yet.
+7. `route` CLI command and route JSON (3.1, 9).
+
+Implementation choices made in milestone 2 that the rulings did not cover (to confirm):
+
+- Phase occupancy (5.7): while full-cross blocks are joined, only full crosses count as non-blank; ornament
+  connections also count diagonal ornaments. This keeps the blank-cell rule and invariant 5 both true: a diagonal
+  ornament in a gap would otherwise lower the cost of travel through that gap and could change the full-cross
+  route.
+- Chain blocks are straight runs only, longest first (5.3). Ornaments are always appended after the full crosses,
+  never inserted between them (5.8).
+- When nothing decides otherwise, a region is entered at its root's under corner that comes first in `(y, x)` and,
+  when nothing follows it, left at its root's first over corner in port order.
+- Zero-length travel between blocks starts a new thread (5.5). Routing errors carry a code (5.9), which the CLI
+  prints.

@@ -8,10 +8,11 @@ from hypothesis import strategies as st
 from stitchroute.core import serialization
 from stitchroute.core.determinism import pick_best, port_key
 from stitchroute.core.errors import ModelError
-from stitchroute.core.geometry import Corner, Diagonal, Hole, HolePair
+from stitchroute.core.geometry import Corner, Diagonal, Hole, HolePair, StepKind, step_kind
 from stitchroute.core.invariants import IssueCode, validate_route
 from stitchroute.core.model import Ornament, OrnamentKind, Project, RouteSettings, SegmentRole
-from stitchroute.core.route import Route
+from stitchroute.routing import route_project
+from stitchroute.routing.compile import check_compiled, compile_route
 from support import BLUE, GOLD, RED, connect, move, thread
 
 DIAG, ORTHO = OrnamentKind.DIAGONAL, OrnamentKind.ORTHOGONAL
@@ -151,7 +152,7 @@ def test_over_before_under_is_reported_exactly_where_it_happens(cells, order, ov
         mine = [s for s in ordered if s.colour_id == colour.id]
         if mine:
             threads.append(connect(colour.id, mine))
-    route = Route.of(threads)
+    route = compile_route(threads)
 
     position = {s.holes: i for i, s in enumerate(s for t in threads for s in t.segments)}
     expected = sorted(
@@ -181,7 +182,7 @@ def test_alternation_issues_match_the_item_shape(shape):
         project.add_ornament(Ornament(f"o{x}", ORTHO, "red", Hole(x, 0), Hole(x + 1, 0)))
     segments = iter(project.segments())
     items = [next(segments) if is_segment else move(Hole(0, 1), Hole(1, 1)) for is_segment in shape]
-    issues = validate_route(project, Route.of([thread("red", items)]), require_complete=False)
+    issues = validate_route(project, compile_route([thread("red", items)]), require_complete=False)
     found = [i.code for i in issues]
     adjacent_same = sum(a == b for a, b in itertools.pairwise(shape))
     assert found.count(IssueCode.ITEMS_NOT_ALTERNATING) == adjacent_same
@@ -200,3 +201,39 @@ PORTS = [((x, y), corner) for y in range(2) for x in range(2) for corner in Corn
 def test_tie_break_ignores_input_order(order):
     best = pick_best(order, cost=lambda p: abs(p[0][0] - 1) + p[0][1], key=lambda p: port_key(*p))
     assert best == ((1, 0), Corner.NW)
+
+
+# -- routing ---------------------------------------------------------------------------
+
+GROW = st.lists(st.tuples(st.integers(0, 63), st.integers(0, 3)), max_size=24)
+RING = [(0, 0), (1, 0), (2, 1), (3, 1), (4, 2), (5, 2), (6, 3)]  # grows the 3x3 ring from (1, 1)
+
+
+def grow_region(steps, size=8):
+    """A 4-connected region: each step adds a 4-neighbour of an existing cell, clamped to the grid."""
+    cells = [(1, 1)]
+    for index, direction in steps:
+        x, y = cells[index % len(cells)]
+        dx, dy = ((1, 0), (0, 1), (-1, 0), (0, -1))[direction]
+        cell = (min(max(x + dx, 0), size - 1), min(max(y + dy, 0), size - 1))
+        if cell not in cells:
+            cells.append(cell)
+    return cells
+
+
+@given(steps=GROW, over=st.sampled_from(list(Diagonal)))
+@example(steps=[], over=Diagonal.BACKSLASH)
+@example(steps=RING, over=Diagonal.BACKSLASH)
+@example(steps=RING, over=Diagonal.SLASH)
+def test_every_4_connected_region_routes_perfectly(steps, over):
+    cells = grow_region(steps)
+    project = Project(8, 8, colours=[RED], route_settings=RouteSettings(over_diagonal=over))
+    for x, y in cells:
+        project.set_cell(x, y, "red")
+    route = route_project(project)
+    assert validate_route(project, route) == () and check_compiled(route) == ()
+    assert len(route.threads) == 1 and route.diagnostics == ()  # never a perfect_fallback
+    moves = route.threads[0].backside_moves
+    assert all(m.length == 1 and step_kind(m.p1, m.p2) is StepKind.ORTHOGONAL for m in moves)
+    first, last = route.threads[0].items[0], route.threads[0].items[-1]
+    assert (first.cell[0] + first.cell[1]) % 2 == (last.cell[0] + last.cell[1]) % 2  # Theorem 6
