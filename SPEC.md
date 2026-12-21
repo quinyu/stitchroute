@@ -164,7 +164,7 @@ JSON serialization must be deterministic: stable key order, stable list order, n
 
 **Route JSON** (`core/serialization.py`, written by `route`): `format: "stitchroute.route"`, `schema_version: 1`, then
 `summary` (threads, front_segments, backside_moves, travel_steps, steps, backside_cost, present_colours,
-colour_changes, colour_change_cost, colour_change_cost_total), `threads` (each with
+colour_changes, colour_change_cost, colour_change_cost_total), `symmetry` (amendment 4), `threads` (each with
 `colour`, `cost_breakdown` including `total`, and `items`: `segment` items, and `backside_move` items with p1, p2,
 length, diagonal, cost, path and step_costs), `steps` (kind, colour, p1, p2, the segment as `{thread, item}` or
 `null`, cost, flags) and `diagnostics` (severity, code, message).
@@ -928,8 +928,109 @@ Rulings applied to this specification:
 5. `route` accepts multi-colour projects; exit codes unchanged (9).
 6. Not yet: symmetry detection, PDF export, GUI replay, `cross_first`.
 
-Implementation choices made in milestone 3 that the rulings did not cover (to confirm):
+Implementation choices made in milestone 3 that the rulings did not cover (all confirmed in amendment 4):
 
 - `Route` stores the `colour_change_cost` it was built with, so `colour_change_cost_total` is derived from the route
   alone; `present_colours` is listed by colour id in the JSON summary.
 - `thread_break` diagnostics number threads across the whole route and name the colour.
+
+### Amendment 4: milestone 4, symmetry detection and safe route copying
+
+Rulings applied to this specification:
+
+1. The milestone 3 choices are confirmed: `Route` stores the `colour_change_cost` it was built with;
+   `present_colours` is a list of colour ids in canonical palette order; `thread_break` messages number threads
+   across the whole route and name the colour.
+2. Data model (6.3): `SymmetryInfo{bands, global_generators}`; `BandSymmetry{band_id, y_range [y0, y1),
+   primitive_generators, composite_translation, motif_repeat_type, route_copy_generators (+1), re_solve_generators
+   (-1), self_symmetric_components}`; `Generator{id, kind, vector, axis, orientation_sign, preserves_all_colours,
+   colour_id}`. Stable generator ids, sorted lists. `Project.symmetry` stays reserved; the route carries the
+   detected `SymmetryInfo`, and routing changes neither the project nor its JSON.
+3. Exact token grids (6.6): cell tokens are full crosses (colour) and diagonal ornaments (colour, orientation,
+   canonical endpoints); edge tokens are orthogonal ornaments on canonical edges. A generator transforms cell and
+   edge tokens and keeps their kinds. No floats.
+4. Bands (6.2): a row is empty if it has no full cross and no ornament endpoint or segment; bands are the maximal
+   runs of non-empty rows, top to bottom, with ids `band_0`, `band_1`, .... Clustering connected components into
+   bands is a later refinement.
+5. Detection per band, colour layer and whole pattern: the minimal translation `(tx, ty)`, `tx, ty >= 0`, not both
+   0, in the order `tx + ty`, then `ty`, then `tx`, by overlap comparison with at least one repeated token pair
+   (trailing partial periods allowed); mirrors `mirror_v`, `mirror_h`, `mirror_diag_bs` (`x - y = c`),
+   `mirror_diag_fs` (`x + y = c`) and rotations `rot180`, `rot90`, `rot270` about integer or half-integer centres
+   by exact set equality. Signs from 6.1; `route_copy_generators` are the `+1` ones, `re_solve_generators` the
+   `-1` ones. Routing never uses `motif_repeat_type`.
+6. Colour permutations (6.6 step 4) are deferred.
+7. Per-colour layers (6.4): a generator only a colour layer has carries `colour_id` and
+   `preserves_all_colours: false`. Routing a colour uses the band's generators plus that colour layer's,
+   deduplicated by kind and vector or axis (the all-colour generator kept), in deterministic order.
+8. Copying (6.1, 6.3, 6.5): full-cross blocks that `+1` generators map exactly onto other blocks of the same
+   colour form orbits; the representative is the orbit's first block in canonical `(y, x)` order, solved with its
+   canonical port pair; its internal route (segments, backside paths, costs) is transformed to the other blocks,
+   whose ports are fixed to the transformed ports. Blocks outside `+1` orbits, `-1` orbits included, are solved
+   normally; a block a `-1` generator maps onto itself is solved once and listed in `self_symmetric_components`.
+   Nothing is copied across a `-1` generator, and ornaments and thread-level connections are never copied. The
+   perfect-region algorithm is unchanged.
+9. A copy keeps roles, the global over-diagonal, move lengths and classification and integer costs, and must pass
+   every route invariant; otherwise routing fails with a clear diagnostic and emits no route.
+10. Seams: a translated copy's entry and exit must be valid ports of its block; a non-unit connection at a seam is
+    reported; no diagonal move inside a perfect region.
+11. Route JSON gains `symmetry: {bands, global_generators, copied_blocks, re_solved_blocks,
+    self_symmetric_components}`; diagnostics `symmetry_copied` (info), `symmetry_resolved` (info),
+    `symmetry_copy_invalid` (error), `symmetry_seam_nonunit` (warning). The CLI and its exit codes are unchanged;
+    detection is automatic.
+12. Not yet: PDF export, GUI replay, `cross_first`.
+
+Implementation choices made in milestone 4 that the rulings did not cover (to confirm):
+
+- Axes and ids: a mirror is the line `a*x + b*y = c` in hole coordinates and a rotation the centre `(a/c, b/c)`,
+  integers in lowest terms (for a line the first non-zero of `a`, `b` is positive). Ids are the kind and the
+  numbers, e.g. `translate_6_0`, `mirror_v_2_0_17` (`x = 8.5`), `rot180_15_2_2` (centre `(7.5, 1)`), with
+  `@colour` appended for a colour-layer generator. `rot90` is a quarter turn clockwise on screen (y downward).
+- Band rows: a full cross or a diagonal ornament marks its row; a vertical edge ornament marks the row it runs
+  along; a horizontal edge ornament on hole row `k` marks rows `k - 1` and `k` (inside the grid). A token belongs
+  to the band of its first marked row.
+- Mirrors and rotations: set equality forces the token bounding box onto itself, so only the axis or centre through
+  the middle of the box can work, and the diagonal mirrors and quarter turns only on a square box. One candidate
+  per kind is tested, which is the same as testing every axis and centre (a test checks this).
+- Translation search: candidates are pruned with two anchor tokens and checked on per-class integer bitmaps; the
+  result is the same as checking every `(tx, ty)` in order (a test checks this against brute force). With one
+  repeated pair enough, a pattern with no real repeat can still report a translation: the demo's single 8x8 motif
+  reports `translate_7_0`, because its border column repeats. This cannot cause a wrong copy, which needs a block
+  mapped exactly onto another block. Only one translation is reported, so a band periodic in two directions
+  reports the first in search order (a band of solid two-row blocks reports `(0, 1)`).
+- Primitive generators: the minimal translation plus the mirrors and rotations not generated by those already
+  chosen, tried in the order `rot90`, `rot270`, `mirror_v`, `mirror_h`, `mirror_diag_bs`, `mirror_diag_fs`,
+  `rot180` (they all fix the box centre). The minimal translation `T` is the `composite_translation` when `T`
+  after some detected involution `g` (`rot180` or a mirror) is again a symmetry of `g`'s kind: `T` is then the
+  product of two point symmetries, and its fundamental domain holds a motif and its image under `g`.
+  `motif_repeat_type` is `front_back` when such a `g` has sign `-1`, otherwise `front_front` (also without any
+  translation). A repeated mirror-symmetric motif therefore counts as `front_back`.
+- `global_generators` are detected on the whole pattern's tokens and also apply when routing. A block is listed in
+  `self_symmetric_components` (of the band of its first cell, in canonical order) when a detected `-1` generator
+  that applies to it maps it onto itself; a motif symmetric only under a mirror generated by `T` and a detected
+  mirror is not listed.
+- Orbits: breadth-first from the representative over each applicable `+1` generator and the inverse of each
+  translation, in canonical generator order; each block is copied by the composed isometry of the path that first
+  reaches it. The representative gets fixed ports too, with its first entry and that entry's default exit. If the
+  representative needs a `perfect_fallback` (chains only), its orbit is not copied.
+- A copy maps segments through their holes and backside paths hole by hole, with step costs recomputed on the
+  full-cross layer. It must cover its block's cells, two diagonals each, keep roles, orientation, move lengths,
+  step kinds and step costs, and pass `validate_route`. A copy by a half turn or diagonal mirror can be entered
+  away from its block's canonical root: these are fixed ports, not flexible exits.
+- Re-solved blocks: `-1` relations between orbits are joined into classes, and every orbit after the first of its
+  class (canonical order) is re-solved. `re_solved_blocks` counts their first blocks, each with one
+  `symmetry_resolved` info; each copied orbit gets one `symmetry_copied` info that names every copy and its
+  generator path.
+- `symmetry_copy_invalid` is a `RoutingError` (CLI exit 1) rather than a diagnostic in an emitted route.
+- `symmetry_seam_nonunit` warns when a connection or thread break between two full-cross blocks, at least one with
+  fixed ports, is not one orthogonal step, although the ports the blocks have without symmetry include an exit and
+  an entry one orthogonal step apart.
+- When a colour has blocks with fixed ports, nearest-neighbour sequencing also starts from its last block, and that
+  order is kept if its total connection cost is strictly lower: fixed ports make the direction of a repeat matter,
+  and a frieze worked right to left otherwise breaks into several threads. Colours without fixed ports are
+  sequenced as before.
+- Route JSON: `symmetry` follows `summary`; generators are objects with `id`, `kind`, `vector`, `axis`,
+  `orientation_sign`, `preserves_all_colours` and `colour_id`; `copied_blocks` and `re_solved_blocks` are counts.
+  The route schema version stays 1: the addition is backward compatible, and there is no route reader yet.
+- Older tests whose fixtures are symmetric now see fixed ports: the parity-join test expects the copy's join and
+  has a twin on a non-symmetric variant; the thread-break tests use a single cross and a domino instead of two
+  single crosses (any two single crosses are related by a translation or a half turn).

@@ -1,0 +1,989 @@
+"""Symmetry detection on exact token grids, and safe copying of block routes.
+
+Detection (no floats, no tolerances):
+
+* The pattern is a set of *tokens*: a full cross ``("cross", x, y, colour)``,
+  a diagonal ornament ``("diagonal", x, y, colour, orientation)`` (its cell
+  and which diagonal it is) and an orthogonal ornament
+  ``("orthogonal", ax, ay, bx, by, colour)`` on its canonical edge. Ornament
+  ids are not compared. A generator maps tokens to tokens through their holes,
+  so kinds are preserved and a diagonal changes orientation exactly when the
+  generator's orientation sign is -1.
+* :func:`split_into_bands`: a cell row is non-empty if it holds a full cross,
+  a diagonal ornament or a vertical edge ornament; a horizontal edge ornament
+  on hole row ``k`` marks rows ``k - 1`` and ``k`` (both cells it borders,
+  inside the grid). Bands are the maximal runs of non-empty rows, top to
+  bottom, named ``band_0``, ``band_1``, ...
+* Translations: the minimal ``(tx, ty)`` with ``tx, ty >= 0``, not both 0,
+  in the order ``tx + ty``, then ``ty``, then ``tx``, that agrees with the
+  pattern wherever the shifted pattern overlaps the token bounding box (in
+  both directions) and repeats at least one token. Overlap comparison allows a
+  trailing partial period.
+* Mirrors and rotations: exact set equality of the transformed tokens with
+  the tokens. Set equality forces the token bounding box onto itself, so only
+  the axis or centre through the middle of the box can work, and only on a
+  square box for the diagonal mirrors and quarter turns: testing that one
+  candidate per kind is the same as testing every axis and centre.
+
+Routing (:func:`plan_colour`): full-cross blocks of one colour that +1
+generators map exactly onto each other form *orbits*. The representative is
+the orbit's first block in canonical order; it is solved with its canonical
+ports and its route is copied, through the isometry, to every other block of
+the orbit, whose ports are then fixed to the copied ones. Copies are checked
+against every route invariant. Nothing is copied across a -1 generator, and
+ornaments and thread-level connections are never copied.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from math import gcd
+
+from stitchroute.core.errors import RoutingError
+from stitchroute.core.geometry import Diagonal, Hole, HolePair, StepKind, step_kind
+from stitchroute.core.invariants import validate_route
+from stitchroute.core.model import (
+    BandSymmetry,
+    Generator,
+    GeneratorKind,
+    MotifRepeatType,
+    OrnamentKind,
+    Project,
+    Segment,
+    SymmetryInfo,
+    orientation_sign,
+)
+from stitchroute.core.route import BacksideMove, CostBreakdown, Diagnostic, Route, Severity, Thread
+
+from .blocks import Block, BlockPorts, block_items, block_ports, decompose, fixed_ports
+from .segments import colours_in_use
+from .travel import TravelGrid
+
+Cell = tuple[int, int]
+Token = tuple
+Box = tuple[int, int, int, int]  # hole bounding box (x0, y0, x1, y1)
+
+_KIND_INDEX = {kind: i for i, kind in enumerate(GeneratorKind)}
+
+
+# -- isometries ---------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Isometry:
+    """``(x, y) -> (a*x + b*y + e, c*x + d*y + f)`` on holes; ``(a, b, c, d)`` is a signed permutation."""
+
+    a: int
+    b: int
+    c: int
+    d: int
+    e: int
+    f: int
+
+    @property
+    def linear(self) -> tuple[int, int, int, int]:
+        return (self.a, self.b, self.c, self.d)
+
+    @property
+    def sign(self) -> int:
+        """+1 if ``\\`` stays ``\\`` (the image of direction (1, 1) is diagonal), else -1."""
+        return 1 if self.a + self.b == self.c + self.d else -1
+
+    def point(self, x: int, y: int) -> tuple[int, int]:
+        return (self.a * x + self.b * y + self.e, self.c * x + self.d * y + self.f)
+
+    def hole(self, hole: Hole) -> Hole:
+        return Hole(*self.point(hole.x, hole.y))
+
+    def cell(self, cell: Cell) -> Cell:
+        """The image of a cell: the top-left corner of the images of its corners."""
+        x0, y0 = self.point(cell[0], cell[1])
+        x1, y1 = self.point(cell[0] + 1, cell[1] + 1)
+        return (min(x0, x1), min(y0, y1))
+
+    def inverse(self) -> Isometry:
+        a, b, c, d = self.a, self.c, self.b, self.d  # a signed permutation's inverse is its transpose
+        return Isometry(a, b, c, d, -(a * self.e + b * self.f), -(c * self.e + d * self.f))
+
+
+def compose(outer: Isometry, inner: Isometry) -> Isometry:
+    """``outer`` after ``inner``."""
+    a1, b1, c1, d1 = outer.linear
+    a2, b2, c2, d2 = inner.linear
+    return Isometry(
+        a1 * a2 + b1 * c2, a1 * b2 + b1 * d2, c1 * a2 + d1 * c2, c1 * b2 + d1 * d2,
+        a1 * inner.e + b1 * inner.f + outer.e, c1 * inner.e + d1 * inner.f + outer.f,
+    )
+
+
+IDENTITY = Isometry(1, 0, 0, 1, 0, 0)
+
+
+def translate(dx: int, dy: int) -> Isometry:
+    return Isometry(1, 0, 0, 1, dx, dy)
+
+
+def mirror_v(s: int) -> Isometry:
+    """``x -> s - x``: the axis ``x = s / 2``."""
+    return Isometry(-1, 0, 0, 1, s, 0)
+
+
+def mirror_h(s: int) -> Isometry:
+    """``y -> s - y``: the axis ``y = s / 2``."""
+    return Isometry(1, 0, 0, -1, 0, s)
+
+
+def mirror_diag_bs(c: int) -> Isometry:
+    """The axis ``x - y = c`` (along ``\\``)."""
+    return Isometry(0, 1, 1, 0, c, -c)
+
+
+def mirror_diag_fs(c: int) -> Isometry:
+    """The axis ``x + y = c`` (along ``/``)."""
+    return Isometry(0, -1, -1, 0, c, c)
+
+
+def rot180(sx: int, sy: int) -> Isometry:
+    """A half turn about ``(sx / 2, sy / 2)``."""
+    return Isometry(-1, 0, 0, -1, sx, sy)
+
+
+def rot90(sx: int, sy: int) -> Isometry:
+    """A quarter turn clockwise on screen (y downward) about ``(sx / 2, sy / 2)``; ``sx = sy`` mod 2."""
+    return Isometry(0, -1, 1, 0, (sx + sy) // 2, (sy - sx) // 2)
+
+
+def rot270(sx: int, sy: int) -> Isometry:
+    """A quarter turn anticlockwise on screen about ``(sx / 2, sy / 2)``; ``sx = sy`` mod 2."""
+    return Isometry(0, 1, -1, 0, (sx - sy) // 2, (sx + sy) // 2)
+
+
+_LINEAR_KIND = {
+    (1, 0, 0, 1): GeneratorKind.TRANSLATE,
+    (-1, 0, 0, -1): GeneratorKind.ROT180,
+    (0, -1, 1, 0): GeneratorKind.ROT90,
+    (0, 1, -1, 0): GeneratorKind.ROT270,
+    (-1, 0, 0, 1): GeneratorKind.MIRROR_V,
+    (1, 0, 0, -1): GeneratorKind.MIRROR_H,
+    (0, 1, 1, 0): GeneratorKind.MIRROR_DIAG_BS,
+    (0, -1, -1, 0): GeneratorKind.MIRROR_DIAG_FS,
+}
+
+
+def kind_of(iso: Isometry) -> GeneratorKind | None:
+    """The generator kind of ``iso``; ``None`` for the identity and for glide reflections."""
+    kind = _LINEAR_KIND[iso.linear]
+    e, f = iso.e, iso.f
+    glide = {
+        GeneratorKind.TRANSLATE: e == 0 and f == 0,  # the identity
+        GeneratorKind.MIRROR_V: f != 0,
+        GeneratorKind.MIRROR_H: e != 0,
+        GeneratorKind.MIRROR_DIAG_BS: f != -e,
+        GeneratorKind.MIRROR_DIAG_FS: f != e,
+    }.get(kind, False)
+    return None if glide else kind
+
+
+def _lowest_terms(values: tuple[int, int, int], *, line: bool) -> tuple[int, int, int]:
+    g = gcd(gcd(abs(values[0]), abs(values[1])), abs(values[2])) or 1
+    a, b, c = (v // g for v in values)
+    if line and (a < 0 or (a == 0 and b < 0)):
+        a, b, c = -a, -b, -c
+    return (a, b, c)
+
+
+def _axis(iso: Isometry, kind: GeneratorKind) -> tuple[int, int, int]:
+    e, f = iso.e, iso.f
+    if kind is GeneratorKind.MIRROR_V:
+        return _lowest_terms((2, 0, e), line=True)
+    if kind is GeneratorKind.MIRROR_H:
+        return _lowest_terms((0, 2, f), line=True)
+    if kind is GeneratorKind.MIRROR_DIAG_BS:
+        return _lowest_terms((1, -1, e), line=True)
+    if kind is GeneratorKind.MIRROR_DIAG_FS:
+        return _lowest_terms((1, 1, e), line=True)
+    if kind is GeneratorKind.ROT180:
+        return _lowest_terms((e, f, 2), line=False)
+    if kind is GeneratorKind.ROT90:
+        return _lowest_terms((e - f, e + f, 2), line=False)
+    return _lowest_terms((e + f, f - e, 2), line=False)  # ROT270
+
+
+def make_generator(iso: Isometry, colour_id: str | None = None) -> Generator:
+    """The :class:`Generator` for ``iso``, with its stable id (``@colour`` for a colour-layer one)."""
+    kind = kind_of(iso)
+    if kind is None:
+        raise ValueError(f"{iso} is not a generator kind")
+    vector = (iso.e, iso.f) if kind is GeneratorKind.TRANSLATE else None
+    axis = None if vector is not None else _axis(iso, kind)
+    name = f"{kind.value}_" + "_".join(str(v) for v in (vector or axis))  # type: ignore[union-attr]
+    if colour_id is not None:
+        name += f"@{colour_id}"
+    return Generator(
+        name, kind, vector, axis, orientation_sign(kind),
+        preserves_all_colours=colour_id is None, colour_id=colour_id,
+    )
+
+
+def generator_isometry(generator: Generator) -> Isometry:
+    """The isometry a :class:`Generator` describes."""
+    kind = generator.kind
+    if kind is GeneratorKind.TRANSLATE:
+        assert generator.vector is not None
+        return translate(*generator.vector)
+    assert generator.axis is not None
+    p, q, r = generator.axis
+    if kind is GeneratorKind.MIRROR_V:
+        return mirror_v(2 * r // p)
+    if kind is GeneratorKind.MIRROR_H:
+        return mirror_h(2 * r // q)
+    if kind is GeneratorKind.MIRROR_DIAG_BS:
+        return mirror_diag_bs(r)
+    if kind is GeneratorKind.MIRROR_DIAG_FS:
+        return mirror_diag_fs(r)
+    sx, sy = 2 * p // r, 2 * q // r  # twice the centre
+    if kind is GeneratorKind.ROT180:
+        return rot180(sx, sy)
+    if kind is GeneratorKind.ROT90:
+        return rot90(sx, sy)
+    return rot270(sx, sy)
+
+
+def generator_order(generator: Generator, palette: Sequence[str] = ()) -> tuple:
+    """Canonical order: all-colour generators first, then by colour (palette order), kind, vector, axis."""
+    colour = generator.colour_id
+    colour_rank = (0, 0, "") if colour is None else (1, palette.index(colour) if colour in palette else len(palette), colour)
+    return (colour_rank, _KIND_INDEX[generator.kind], generator.vector or (), generator.axis or ())
+
+
+# -- tokens -------------------------------------------------------------------
+
+
+def pattern_tokens(project: Project) -> tuple[Token, ...]:
+    """Every token of the pattern, sorted."""
+    tokens: list[Token] = [("cross", c.x, c.y, c.colour_id) for c in project.cells]
+    for o in project.ornaments:
+        if o.kind is OrnamentKind.DIAGONAL:
+            (x, y), orientation = o.holes.diagonal_cell()
+            tokens.append(("diagonal", x, y, o.colour_id, orientation.value))
+        else:
+            tokens.append(("orthogonal", o.p1.x, o.p1.y, o.p2.x, o.p2.y, o.colour_id))
+    return tuple(sorted(tokens))
+
+
+def token_colour(token: Token) -> str:
+    return token[5] if token[0] == "orthogonal" else token[3]
+
+
+def _token_holes(token: Token) -> tuple[tuple[int, int], tuple[int, int]]:
+    if token[0] == "orthogonal":
+        return (token[1], token[2]), (token[3], token[4])
+    return (token[1], token[2]), (token[1] + 1, token[2] + 1)
+
+
+def transform_token(iso: Isometry, token: Token) -> Token:
+    """The image of a token: same kind and colour, mapped through its holes."""
+    if token[0] == "cross":
+        x, y = iso.cell((token[1], token[2]))
+        return ("cross", x, y, token[3])
+    if token[0] == "diagonal":
+        pair = Diagonal(token[4]).hole_pair(token[1], token[2])
+        (x, y), orientation = HolePair(iso.hole(pair.a), iso.hole(pair.b)).diagonal_cell()
+        return ("diagonal", x, y, token[3], orientation.value)
+    a = iso.point(token[1], token[2])
+    b = iso.point(token[3], token[4])
+    if (b[1], b[0]) < (a[1], a[0]):
+        a, b = b, a
+    return ("orthogonal", a[0], a[1], b[0], b[1], token[5])
+
+
+def token_rows(token: Token, height: int) -> tuple[int, ...]:
+    """The cell rows a token makes non-empty (see :func:`split_into_bands`)."""
+    if token[0] != "orthogonal":
+        return (token[2],)
+    if token[1] == token[3]:  # vertical edge: the row it runs along
+        return (min(token[2], token[4]),)
+    k = token[2]  # horizontal edge on hole row k: both cells it borders
+    return tuple(r for r in (k - 1, k) if 0 <= r < height)
+
+
+def _box(tokens: Iterable[Token]) -> Box:
+    xs: list[int] = []
+    ys: list[int] = []
+    for token in tokens:
+        for x, y in _token_holes(token):
+            xs.append(x)
+            ys.append(y)
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _inside(token: Token, box: Box) -> bool:
+    x0, y0, x1, y1 = box
+    return all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in _token_holes(token))
+
+
+def _probe_order(n: int) -> list[int]:
+    """Indices ``0..n-1`` in bit-reversed order: spread out, so a mismatch is usually found early."""
+    bits = max(n - 1, 1).bit_length()
+    return sorted(range(n), key=lambda i: int(format(i, f"0{bits}b")[::-1], 2))
+
+
+def _extent(token: Token) -> Box:
+    """The token's hole box (canonical orthogonal endpoints are already in order)."""
+    if token[0] == "orthogonal":
+        return (token[1], token[2], token[3], token[4])
+    return (token[1], token[2], token[1] + 1, token[2] + 1)
+
+
+def _token_class(token: Token) -> tuple:
+    """Tokens a translation can map onto each other: same kind, colour and direction."""
+    if token[0] == "orthogonal":
+        return ("orthogonal", token[5], token[2] == token[4])
+    return token[:1] + token[3:]
+
+
+@dataclass(frozen=True, slots=True)
+class _Bitmap:
+    """The tokens of one class as an integer: bit ``py * stride + px`` for position ``(px, py)`` in the box."""
+
+    bits: int
+    max_x: int  # positions 0 <= px <= max_x, 0 <= py <= max_y
+    max_y: int
+
+
+@dataclass(frozen=True, slots=True)
+class TokenSet:
+    """A finite set of tokens with its hole bounding box."""
+
+    tokens: tuple[Token, ...]
+    members: frozenset[Token]
+    box: Box
+    probes: tuple[Token, ...]
+    #: One bitmap per token class (see :meth:`translation_holds`), in class order.
+    bitmaps: tuple[_Bitmap, ...]
+    stride: int
+    comb: int  # bit 0 of every row: sum of 1 << (row * stride)
+
+    @classmethod
+    def of(cls, tokens: Iterable[Token]) -> TokenSet | None:
+        ordered = tuple(sorted(set(tokens)))
+        if not ordered:
+            return None
+        probes = tuple(ordered[i] for i in _probe_order(len(ordered)))
+        box = _box(ordered)
+        x0, y0, x1, y1 = box
+        width, height = x1 - x0, y1 - y0
+        stride = width + 2  # a spare column: a shifted row never reaches into the next row's window
+        classes: dict[tuple, int] = {}
+        for token in ordered:
+            ex0, ey0, _, _ = _extent(token)
+            classes[_token_class(token)] = classes.get(_token_class(token), 0) | 1 << ((ey0 - y0) * stride + ex0 - x0)
+        bitmaps = []
+        for key in sorted(classes):
+            if key[0] == "orthogonal":
+                max_x, max_y = (width - 1, height) if key[2] else (width, height - 1)
+            else:
+                max_x, max_y = width - 1, height - 1
+            bitmaps.append(_Bitmap(classes[key], max_x, max_y))
+        comb = 0
+        for row in range(height + 1):
+            comb |= 1 << (row * stride)
+        return cls(ordered, frozenset(ordered), box, probes, tuple(bitmaps), stride, comb)
+
+    def holds_exactly(self, iso: Isometry) -> bool:
+        """Exact set equality: ``iso`` maps the tokens onto themselves."""
+        return all(transform_token(iso, t) in self.members for t in self.probes)
+
+    def holds_on_overlap(self, iso: Isometry) -> bool:
+        """``iso`` and its inverse agree with the tokens wherever their images stay in the box; one pair at least."""
+        inverse = iso.inverse()
+        pairs = 0
+        for token in self.probes:
+            image = transform_token(iso, token)
+            if _inside(image, self.box):
+                if image not in self.members:
+                    return False
+                pairs += 1
+            before = transform_token(inverse, token)
+            if _inside(before, self.box) and before not in self.members:
+                return False
+        return pairs > 0
+
+    def translation_holds(self, tx: int, ty: int) -> bool:
+        """:meth:`holds_on_overlap` for ``translate(tx, ty)`` with ``tx, ty >= 0``, on the bitmaps.
+
+        A token at position ``p`` stays in the box when shifted iff ``p + T``
+        is a valid position of its class, so both directions of the overlap
+        comparison say: the bitmap shifted by ``T`` equals the bitmap on the
+        window ``T <= q <= (max_x, max_y)``.
+        """
+        stride = self.stride
+        shift = ty * stride + tx
+        pairs = False
+        for bitmap in self.bitmaps:
+            if tx > bitmap.max_x or ty > bitmap.max_y:
+                continue  # no token of this class stays in the box
+            rows = ((self.comb >> (ty * stride)) << (ty * stride)) & ((1 << ((bitmap.max_y + 1) * stride)) - 1)
+            window = rows * ((1 << (bitmap.max_x + 1)) - (1 << tx))
+            shifted = bitmap.bits << shift
+            if (shifted ^ bitmap.bits) & window:
+                return False
+            if not pairs and shifted & bitmap.bits & window:
+                pairs = True
+        return pairs
+
+
+def minimal_translation(tokens: TokenSet) -> tuple[int, int] | None:
+    """The first translation that holds on the overlap, by ``tx + ty``, then ``ty``, then ``tx``.
+
+    Exactly the same result as trying every ``(tx, ty)`` in that order, but
+    candidates are pruned first with two anchor tokens: if anchor ``a`` shifted
+    by ``T`` lies in the box, it must land on a token of its class, so ``T``
+    is one of the offsets from ``a`` to those tokens; likewise backwards for
+    anchor ``b``. Only translations no anchor rules out are checked in full.
+    """
+    x0, y0, x1, y1 = tokens.box
+    width, height = x1 - x0, y1 - y0
+    extents = {t: _extent(t) for t in tokens.tokens}
+    # Forward anchor: the token whose shift stays in the box for the most T.
+    a = max(tokens.tokens, key=lambda t: ((x1 - extents[t][2] + 1) * (y1 - extents[t][3] + 1), t))
+    b = max(tokens.tokens, key=lambda t: ((extents[t][0] - x0 + 1) * (extents[t][1] - y0 + 1), t))
+    fx, fy = x1 - extents[a][2], y1 - extents[a][3]  # a + T stays inside iff tx <= fx and ty <= fy
+    bx, by = extents[b][0] - x0, extents[b][1] - y0  # b - T stays inside iff tx <= bx and ty <= by
+    ca, cb = _token_class(a), _token_class(b)
+    forward = {
+        (extents[t][0] - extents[a][0], extents[t][1] - extents[a][1]) for t in tokens.tokens if _token_class(t) == ca
+    }
+    backward = {
+        (extents[b][0] - extents[t][0], extents[b][1] - extents[t][1]) for t in tokens.tokens if _token_class(t) == cb
+    }
+
+    def allowed(t: tuple[int, int]) -> bool:
+        tx, ty = t
+        if not (0 <= tx <= width and 0 <= ty <= height) or t == (0, 0):
+            return False
+        if tx <= fx and ty <= fy and t not in forward:
+            return False
+        return not (tx <= bx and ty <= by and t not in backward)
+
+    candidates = {t for t in forward | backward if allowed(t)}
+    for ty in range(height + 1):  # translations neither anchor constrains
+        for tx in range(width + 1):
+            if (tx > fx or ty > fy) and (tx > bx or ty > by) and allowed((tx, ty)):
+                candidates.add((tx, ty))
+    for tx, ty in sorted(candidates, key=lambda t: (t[0] + t[1], t[1], t[0])):
+        if tokens.translation_holds(tx, ty):
+            return (tx, ty)
+    return None
+
+
+def point_candidates(box: Box) -> list[Isometry]:
+    """The only mirror and rotation of each kind that can map a set with this box onto itself."""
+    x0, y0, x1, y1 = box
+    sx, sy = x0 + x1, y0 + y1
+    square = x1 - x0 == y1 - y0
+    candidates = [rot180(sx, sy)]
+    if square:
+        candidates += [rot90(sx, sy), rot270(sx, sy)]
+    candidates += [mirror_v(sx), mirror_h(sy)]
+    if square:
+        candidates += [mirror_diag_bs(x0 - y0), mirror_diag_fs(x0 + y1)]
+    return candidates
+
+
+@dataclass(frozen=True, slots=True)
+class Detected:
+    """What detection found on one token set."""
+
+    translation: Isometry | None
+    points: tuple[Isometry, ...]  # mirrors and rotations, in kind order
+
+    @property
+    def all(self) -> tuple[Isometry, ...]:
+        return ((self.translation,) if self.translation is not None else ()) + self.points
+
+
+def detect(tokens: TokenSet | None) -> Detected:
+    if tokens is None:
+        return Detected(None, ())
+    t = minimal_translation(tokens)
+    points = tuple(g for g in point_candidates(tokens.box) if tokens.holds_exactly(g))
+    return Detected(translate(*t) if t is not None else None, points)
+
+
+def _linear_closure(linears: Iterable[tuple[int, int, int, int]]) -> set[tuple[int, int, int, int]]:
+    def mul(p: tuple[int, int, int, int], q: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+        return compose(Isometry(*p, 0, 0), Isometry(*q, 0, 0)).linear
+
+    group = {IDENTITY.linear}
+    frontier = list(group)
+    gens = list(linears)
+    while frontier:
+        nxt = []
+        for p in frontier:
+            for g in gens:
+                q = mul(p, g)
+                if q not in group:
+                    group.add(q)
+                    nxt.append(q)
+        frontier = nxt
+    return group
+
+
+#: Order in which point generators are tried as primitive: a quarter turn
+#: generates the half turn, two mirrors generate the half turn.
+_PRIMITIVE_ORDER = (
+    GeneratorKind.ROT90, GeneratorKind.ROT270, GeneratorKind.MIRROR_V, GeneratorKind.MIRROR_H,
+    GeneratorKind.MIRROR_DIAG_BS, GeneratorKind.MIRROR_DIAG_FS, GeneratorKind.ROT180,
+)
+
+
+def primitive_points(points: Sequence[Isometry]) -> list[Isometry]:
+    """The mirrors and rotations not generated by the others (they all fix the box centre)."""
+    by_kind = {kind_of(g): g for g in points}
+    accepted: list[Isometry] = []
+    for kind in _PRIMITIVE_ORDER:
+        g = by_kind.get(kind)
+        if g is not None and g.linear not in _linear_closure(a.linear for a in accepted):
+            accepted.append(g)
+    return sorted(accepted, key=lambda g: _KIND_INDEX[kind_of(g)])  # type: ignore[index]
+
+
+_INVOLUTIONS = (
+    GeneratorKind.ROT180, GeneratorKind.MIRROR_V, GeneratorKind.MIRROR_H,
+    GeneratorKind.MIRROR_DIAG_BS, GeneratorKind.MIRROR_DIAG_FS,
+)
+
+
+def composite_partners(tokens: TokenSet, found: Detected) -> list[Isometry]:
+    """The involutions ``g`` for which ``T`` after ``g`` is again a symmetry of ``g``'s kind.
+
+    Then ``T`` is the product of two point symmetries, and its fundamental
+    domain holds a motif and its image under ``g``: more than one primitive motif.
+    """
+    t = found.translation
+    if t is None:
+        return []
+    partners = []
+    for g in found.points:
+        kind = kind_of(g)
+        if kind in _INVOLUTIONS:
+            h = compose(t, g)
+            if kind_of(h) is kind and tokens.holds_on_overlap(h):
+                partners.append(g)
+    return partners
+
+
+# -- bands --------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Band:
+    band_id: str
+    y_range: tuple[int, int]  # cell rows y0 <= y < y1
+    tokens: tuple[Token, ...]
+
+    def contains_row(self, y: int) -> bool:
+        return self.y_range[0] <= y < self.y_range[1]
+
+
+def split_into_bands(project: Project) -> tuple[Band, ...]:
+    """Maximal runs of non-empty rows, top to bottom; each token goes to the band of its first row.
+
+    Bands are not split further into connected components (a later refinement).
+    """
+    tokens = pattern_tokens(project)
+    marked: set[int] = set()
+    for token in tokens:
+        marked.update(token_rows(token, project.height))
+    runs: list[tuple[int, int]] = []
+    for row in sorted(marked):
+        if runs and runs[-1][1] == row:
+            runs[-1] = (runs[-1][0], row + 1)
+        else:
+            runs.append((row, row + 1))
+    members: list[list[Token]] = [[] for _ in runs]
+    for token in tokens:
+        row = min(token_rows(token, project.height))
+        members[next(i for i, (y0, y1) in enumerate(runs) if y0 <= row < y1)].append(token)
+    return tuple(Band(f"band_{i}", run, tuple(m)) for i, (run, m) in enumerate(zip(runs, members)))
+
+
+# -- the whole analysis -------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class SymmetryAnalysis:
+    """Detected symmetry with what routing needs: the generators per band and colour."""
+
+    info: SymmetryInfo
+    bands: tuple[Band, ...]
+    #: Per band: the generators of all its colours together.
+    band_generators: tuple[tuple[Generator, ...], ...]
+    #: Per band: for each colour, the generators only that colour layer has.
+    layer_generators: tuple[dict[str, tuple[Generator, ...]], ...]
+
+    def band_index(self, row: int) -> int | None:
+        return next((i for i, band in enumerate(self.bands) if band.contains_row(row)), None)
+
+    def applicable(self, row: int, colour_id: str) -> tuple[Generator, ...]:
+        """Generators for routing a block of ``colour_id`` whose first cell is in ``row``.
+
+        The band's all-colour generators, the whole pattern's and the colour
+        layer's, each geometry once (the all-colour one kept), in canonical order.
+        """
+        i = self.band_index(row)
+        candidates: list[Generator] = []
+        if i is not None:
+            candidates += self.band_generators[i]
+        candidates += self.info.global_generators
+        if i is not None:
+            candidates += self.layer_generators[i].get(colour_id, ())
+        seen: set = set()
+        chosen: list[Generator] = []
+        for g in candidates:
+            if g.geometry not in seen:
+                seen.add(g.geometry)
+                chosen.append(g)
+        return tuple(sorted(chosen, key=lambda g: (_KIND_INDEX[g.kind], g.vector or (), g.axis or (), g.id)))
+
+
+def _generators(found: Detected, colour_id: str | None = None) -> tuple[Generator, ...]:
+    return tuple(make_generator(g, colour_id) for g in found.all)
+
+
+def _cells_image(iso: Isometry, cells: Iterable[Cell]) -> frozenset[Cell]:
+    return frozenset(iso.cell(c) for c in cells)
+
+
+def analyse_symmetry(project: Project) -> SymmetryAnalysis:
+    """Detect the symmetry of every band, colour layer and the whole pattern."""
+    palette = [c.id for c in project.colours]
+    bands = split_into_bands(project)
+    global_found = detect(TokenSet.of(pattern_tokens(project)))
+    global_generators = _generators(global_found)
+
+    band_generators: list[tuple[Generator, ...]] = []
+    layer_generators: list[dict[str, tuple[Generator, ...]]] = []
+    partial: list[dict] = []
+    for band in bands:
+        tokens = TokenSet.of(band.tokens)
+        assert tokens is not None
+        found = detect(tokens)
+        own = _generators(found)
+        geometries = {g.geometry for g in own}
+        layers: dict[str, tuple[Generator, ...]] = {}
+        for colour_id in palette:
+            layer = TokenSet.of(t for t in band.tokens if token_colour(t) == colour_id)
+            if layer is None:
+                continue
+            extra = tuple(g for g in _generators(detect(layer), colour_id) if g.geometry not in geometries)
+            if extra:
+                layers[colour_id] = extra
+        band_generators.append(own)
+        layer_generators.append(layers)
+
+        t = found.translation
+        partners = composite_partners(tokens, found)
+        layer_all = [g for gs in layers.values() for g in gs]
+        detected = sorted(list(own) + layer_all, key=lambda g: generator_order(g, palette))
+        partial.append(
+            dict(
+                band_id=band.band_id,
+                y_range=band.y_range,
+                primitive_generators=_generators(Detected(t, tuple(primitive_points(found.points)))),
+                composite_translation=make_generator(t) if t is not None and partners else None,
+                motif_repeat_type=(
+                    MotifRepeatType.FRONT_BACK if any(g.sign == -1 for g in partners) else MotifRepeatType.FRONT_FRONT
+                ),
+                route_copy_generators=tuple(g for g in detected if g.orientation_sign == 1),
+                re_solve_generators=tuple(g for g in detected if g.orientation_sign == -1),
+            )
+        )
+
+    analysis = SymmetryAnalysis(
+        SymmetryInfo((), global_generators), bands, tuple(band_generators), tuple(layer_generators)
+    )
+    self_symmetric: list[list[Block]] = [[] for _ in bands]
+    for colour_id in colours_in_use(project):
+        cross_blocks, _ = decompose(project, colour_id)
+        for block in cross_blocks:
+            row = block.cells[0][1]
+            i = analysis.band_index(row)
+            if i is None:
+                continue
+            cells = frozenset(block.cells)
+            for g in analysis.applicable(row, colour_id):
+                if g.orientation_sign == -1 and _cells_image(generator_isometry(g), cells) == cells:
+                    self_symmetric[i].append(block)
+                    break
+    band_infos = tuple(
+        BandSymmetry(
+            **fields,
+            self_symmetric_components=tuple(b.id for b in sorted(blocks, key=lambda b: b.key)),
+        )
+        for fields, blocks in zip(partial, self_symmetric)
+    )
+    return dataclasses.replace(analysis, info=SymmetryInfo(band_infos, global_generators))
+
+
+def detect_symmetry(project: Project) -> SymmetryInfo:
+    """The symmetry of the pattern, per band and of the whole; the project is not changed."""
+    return analyse_symmetry(project).info
+
+
+# -- route copying ------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class ColourPlan:
+    """What symmetry decides for one colour before sequencing."""
+
+    #: Fixed ports (one entry, one exit, a fixed route) by block id.
+    ports: dict[str, BlockPorts]
+    diagnostics: list[Diagnostic]
+    copied: list[str]
+    re_solved: list[str]
+
+
+def transform_segment(segment: Segment, iso: Isometry) -> Segment:
+    p1, p2 = iso.hole(segment.p1), iso.hole(segment.p2)
+    cell, orientation = HolePair(p1, p2).diagonal_cell()
+    return dataclasses.replace(segment, cell=cell, p1=p1, p2=p2, orientation=orientation)
+
+
+def transform_items(
+    items: Sequence[Segment | BacksideMove], iso: Isometry, grid: TravelGrid
+) -> list[Segment | BacksideMove]:
+    """A block route mapped through ``iso``; backside costs are recomputed on ``grid``."""
+    return [
+        transform_segment(item, iso) if isinstance(item, Segment) else grid.move(iso.hole(h) for h in item.path)
+        for item in items
+    ]
+
+
+def _signature(items: Sequence[Segment | BacksideMove]) -> list[tuple]:
+    out: list[tuple] = []
+    for item in items:
+        if isinstance(item, Segment):
+            out.append(("segment", item.kind, item.role, item.orientation, item.colour_id))
+        else:
+            kinds = tuple(step_kind(a, b) for a, b in zip(item.path, item.path[1:]))
+            out.append(("move", kinds, item.step_costs))
+    return out
+
+
+def _copy_problems(
+    target: Block, original: Sequence[Segment | BacksideMove], copy: Sequence[Segment | BacksideMove]
+) -> list[str]:
+    problems: list[str] = []
+    cells = [item.cell for item in copy if isinstance(item, Segment)]
+    if sorted(set(cells)) != sorted(target.cells) or len(cells) != 2 * len(target.cells):
+        problems.append("the copied segments do not cover the block's cells, two diagonals each")
+    if _signature(copy) != _signature(original):
+        problems.append(
+            "roles, over-diagonal, move lengths, move kinds or integer costs differ from the representative's"
+        )
+    return problems
+
+
+def _describe_path(path: Sequence[Generator]) -> str:
+    return " then ".join(g.id for g in path) if path else "identity"
+
+
+def plan_colour(project: Project, colour_id: str, analysis: SymmetryAnalysis, grid: TravelGrid) -> ColourPlan:
+    """Orbits of this colour's full-cross blocks under +1 generators, their copied routes, and -1 relations."""
+    over = project.route_settings.over_diagonal
+    blocks, _ = decompose(project, colour_id)
+    by_cells = {frozenset(b.cells): b for b in blocks}
+    generators = {b.id: analysis.applicable(b.cells[0][1], colour_id) for b in blocks}
+    isometries = {g.id: generator_isometry(g) for gs in generators.values() for g in gs}
+
+    def images(block: Block, sign: int):
+        """(generator path step, isometry, image block) for each applicable generator of this sign."""
+        for g in generators[block.id]:
+            if g.orientation_sign != sign:
+                continue
+            iso = isometries[g.id]
+            steps = [(g, iso)]
+            if g.kind is GeneratorKind.TRANSLATE:
+                steps.append((g, iso.inverse()))
+            for gen, step in steps:
+                target = by_cells.get(_cells_image(step, block.cells))
+                if target is not None and target.id != block.id:
+                    yield gen, step, target
+
+    # +1 orbits by breadth-first search from the first block in canonical order.
+    orbit_of: dict[str, int] = {}
+    orbits: list[list[tuple[Block, Isometry, tuple[Generator, ...]]]] = []
+    for block in blocks:
+        if block.id in orbit_of:
+            continue
+        orbit_of[block.id] = len(orbits)
+        members = [(block, IDENTITY, ())]
+        i = 0
+        while i < len(members):
+            current, to_current, path = members[i]
+            for g, step, target in images(current, 1):
+                if target.id not in orbit_of:
+                    orbit_of[target.id] = len(orbits)
+                    members.append((target, compose(step, to_current), path + (g,)))
+            i += 1
+        orbits.append(members)
+
+    plan = ColourPlan({}, [], [], [])
+    pending: list[tuple[Block, Block, Isometry, list[Segment | BacksideMove], list[Segment | BacksideMove]]] = []
+    for members in orbits:
+        if len(members) < 2:
+            continue
+        rep = members[0][0]
+        rep_ports = block_ports(rep, over)
+        entry = rep_ports.first_entry
+        items, problems = block_items(rep_ports, entry, entry.default_exit, grid)
+        if problems:
+            continue  # a chain that needed weighted travel: no exact route to copy
+        plan.ports[rep.id] = fixed_ports(rep, over, items)
+        described = []
+        for target, iso, path in members[1:]:
+            copy = transform_items(items, iso, grid)
+            problems_found = _copy_problems(target, items, copy)
+            if kind_of(iso) is GeneratorKind.TRANSLATE:
+                free = block_ports(target, over)
+                first, last = copy[0], copy[-1]
+                ok = any(e.hole == first.p1 and last.p2 in e.exits for e in free.entries)
+                if not ok:
+                    problems_found.append(
+                        f"the translated entry {first.p1} and exit {last.p2} are not ports of the block"
+                    )
+            if problems_found:
+                raise RoutingError(
+                    "symmetry_copy_invalid",
+                    f"copying block {rep.id} to block {target.id} by {_describe_path(path)}: "
+                    + "; ".join(problems_found),
+                )
+            pending.append((rep, target, iso, items, copy))
+            plan.ports[target.id] = fixed_ports(target, over, copy)
+            plan.copied.append(target.id)
+            described.append(f"{target.id} by {_describe_path(path)}")
+        plan.diagnostics.append(
+            Diagnostic(
+                Severity.INFO,
+                "symmetry_copied",
+                f"block {rep.id} ({colour_id}): route copied to {len(described)} block(s): {', '.join(described)}",
+            )
+        )
+
+    if pending:
+        _validate_copies(project, colour_id, pending, grid)
+
+    # -1 relations between different orbits: every orbit after the first of a class is re-solved.
+    parent = list(range(len(orbits)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    relation: dict[int, tuple[str, Generator]] = {}
+    for block in blocks:
+        for g, _, target in images(block, -1):
+            a, b = orbit_of[block.id], orbit_of[target.id]
+            if a == b:
+                continue
+            relation.setdefault(a, (target.id, g))
+            relation.setdefault(b, (block.id, g))
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                parent[max(ra, rb)] = min(ra, rb)
+    for index, members in enumerate(orbits):
+        if index not in relation or find(index) == index:
+            continue
+        rep = members[0][0]
+        other, g = relation[index]
+        plan.re_solved.append(rep.id)
+        plan.diagnostics.append(
+            Diagnostic(
+                Severity.INFO,
+                "symmetry_resolved",
+                f"block {rep.id} ({colour_id}) is related to block {other} by {g.id} (orientation sign -1):"
+                " solved on its own, not copied",
+            )
+        )
+    return plan
+
+
+def _validate_copies(project: Project, colour_id: str, pending, grid: TravelGrid) -> None:
+    """Every copied block route, checked against every route invariant (one thread each)."""
+    threads = []
+    for _, _, _, _, copy in pending:
+        moves = [m for m in copy if isinstance(m, BacksideMove)]
+        breakdown = sum((grid.breakdown(m.path) for m in moves), CostBreakdown())
+        threads.append(Thread(colour_id, tuple(copy), breakdown))
+    issues = validate_route(project, Route(tuple(threads)), require_complete=False)
+    if issues:
+        issue = issues[0]
+        rep, target = pending[issue.thread_index or 0][0], pending[issue.thread_index or 0][1]
+        raise RoutingError(
+            "symmetry_copy_invalid",
+            f"copying block {rep.id} to block {target.id} gives an invalid route: {issue.message}",
+        )
+
+
+def seam_diagnostic(
+    previous: Block, previous_exit: Hole, block: Block, entry: Hole, path: Sequence[Hole] | None, over: Diagonal
+) -> Diagnostic | None:
+    """A ``symmetry_seam_nonunit`` warning when a symmetry-fixed seam is not one orthogonal step but could be.
+
+    ``path`` is the travel used (``None`` for a thread break).
+    """
+    if path is not None and len(path) == 2 and step_kind(path[0], path[1]) is StepKind.ORTHOGONAL:
+        return None
+    exits = block_ports(previous, over).all_exits
+    entries = [e.hole for e in block_ports(block, over).entries]
+    if not any(step_kind(x, e) is StepKind.ORTHOGONAL for x in exits for e in entries):
+        return None
+    how = "a thread break" if path is None else f"{len(path) - 1} travel step(s)"
+    return Diagnostic(
+        Severity.WARNING,
+        "symmetry_seam_nonunit",
+        f"seam from block {previous.id} to block {block.id}: symmetry fixed their ports, and {previous_exit}"
+        f" to {entry} takes {how} where the free ports allow one orthogonal step",
+    )
+
+
+__all__ = [
+    "Band",
+    "ColourPlan",
+    "IDENTITY",
+    "Isometry",
+    "SymmetryAnalysis",
+    "TokenSet",
+    "analyse_symmetry",
+    "compose",
+    "detect",
+    "detect_symmetry",
+    "generator_isometry",
+    "kind_of",
+    "make_generator",
+    "minimal_translation",
+    "mirror_diag_bs",
+    "mirror_diag_fs",
+    "mirror_h",
+    "mirror_v",
+    "pattern_tokens",
+    "plan_colour",
+    "point_candidates",
+    "primitive_points",
+    "rot180",
+    "rot270",
+    "rot90",
+    "seam_diagnostic",
+    "split_into_bands",
+    "token_rows",
+    "transform_items",
+    "transform_token",
+    "translate",
+]

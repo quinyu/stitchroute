@@ -22,7 +22,7 @@ from collections.abc import Iterable
 from stitchroute.core.geometry import StepKind, step_kind
 from stitchroute.core.invariants import IssueCode, RouteIssue
 from stitchroute.core.model import Segment, SegmentKind
-from stitchroute.core.route import Diagnostic, NeedleStep, NeedleStepKind, Route, StepFlag, Thread
+from stitchroute.core.route import Diagnostic, NeedleStep, NeedleStepKind, Route, RouteSymmetry, StepFlag, Thread
 
 
 def compile_steps(threads: Iterable[Thread]) -> tuple[NeedleStep, ...]:
@@ -57,11 +57,15 @@ def compile_steps(threads: Iterable[Thread]) -> tuple[NeedleStep, ...]:
 
 
 def compile_route(
-    threads: Iterable[Thread], diagnostics: Iterable[Diagnostic] = (), *, colour_change_cost: int = 0
+    threads: Iterable[Thread],
+    diagnostics: Iterable[Diagnostic] = (),
+    *,
+    colour_change_cost: int = 0,
+    symmetry: RouteSymmetry | None = None,
 ) -> Route:
     """A :class:`Route` of ``threads`` with its steps compiled."""
     threads = tuple(threads)
-    return Route(threads, compile_steps(threads), tuple(diagnostics), colour_change_cost)
+    return Route(threads, compile_steps(threads), tuple(diagnostics), colour_change_cost, symmetry)
 
 
 def check_compiled(route: Route) -> tuple[RouteIssue, ...]:

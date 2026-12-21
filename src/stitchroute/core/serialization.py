@@ -28,8 +28,8 @@ from typing import Any
 
 from .errors import ModelError, ProjectFormatError
 from .geometry import Diagonal, Hole
-from .model import Colour, Ornament, OrnamentKind, Project, RouteSettings, RoutingMode, Segment
-from .route import BacksideMove, NeedleStepKind, Route
+from .model import Colour, Generator, Ornament, OrnamentKind, Project, RouteSettings, RoutingMode, Segment
+from .route import BacksideMove, NeedleStepKind, Route, RouteSymmetry
 
 FORMAT_ID = "stitchroute.project"
 SCHEMA_VERSION = 2
@@ -141,6 +141,45 @@ def _move_doc(move: BacksideMove) -> dict[str, Any]:
     }
 
 
+def _generator_doc(generator: Generator) -> dict[str, Any]:
+    return {
+        "id": generator.id,
+        "kind": generator.kind.value,
+        "vector": None if generator.vector is None else list(generator.vector),
+        "axis": None if generator.axis is None else list(generator.axis),
+        "orientation_sign": generator.orientation_sign,
+        "preserves_all_colours": generator.preserves_all_colours,
+        "colour_id": generator.colour_id,
+    }
+
+
+def _symmetry_doc(symmetry: RouteSymmetry | None) -> dict[str, Any] | None:
+    if symmetry is None:
+        return None
+    bands = [
+        {
+            "band_id": band.band_id,
+            "y_range": list(band.y_range),
+            "primitive_generators": [_generator_doc(g) for g in band.primitive_generators],
+            "composite_translation": (
+                None if band.composite_translation is None else _generator_doc(band.composite_translation)
+            ),
+            "motif_repeat_type": band.motif_repeat_type.value,
+            "route_copy_generators": [_generator_doc(g) for g in band.route_copy_generators],
+            "re_solve_generators": [_generator_doc(g) for g in band.re_solve_generators],
+            "self_symmetric_components": list(band.self_symmetric_components),
+        }
+        for band in symmetry.info.bands
+    ]
+    return {
+        "bands": bands,
+        "global_generators": [_generator_doc(g) for g in symmetry.info.global_generators],
+        "copied_blocks": len(symmetry.copied_blocks),
+        "re_solved_blocks": len(symmetry.re_solved_blocks),
+        "self_symmetric_components": list(symmetry.self_symmetric_components),
+    }
+
+
 def route_to_dict(route: Route) -> dict[str, Any]:
     """The route as plain data. A step's ``segment`` names the thread and item it stitches."""
     refs: list[dict[str, int] | None] = []
@@ -201,6 +240,7 @@ def route_to_dict(route: Route) -> dict[str, Any]:
             "colour_change_cost": route.colour_change_cost,
             "colour_change_cost_total": route.colour_change_cost_total,
         },
+        "symmetry": _symmetry_doc(route.symmetry),
         "threads": threads,
         "steps": steps,
         "diagnostics": [{"severity": d.severity.value, "code": d.code, "message": d.message} for d in route.diagnostics],
@@ -217,11 +257,34 @@ def _format_route(value: Any, depth: int) -> str:
                 body = "[]" if not item else (
                     "[\n" + ",\n".join(_format_thread(t, depth + 2) for t in item) + "\n" + pad + "  ]"
                 )
+            elif key == "symmetry" and item is not None:
+                body = _format_symmetry(item, depth + 1)
             else:
                 body = _format(item, depth + 1)
             lines.append(f"{pad}  {_compact(key)}: {body}")
         return "{\n" + ",\n".join(lines) + "\n" + pad + "}"
     return _format(value, depth)
+
+
+def _format_symmetry(symmetry: dict[str, Any], depth: int) -> str:
+    # Each band is an object with one key per line; generator lists hold one generator per line.
+    pad = "  " * depth
+    lines = []
+    for key, item in symmetry.items():
+        if key == "bands" and item:
+            bands = []
+            for band in item:
+                band_pad = pad + "    "
+                fields = [
+                    f"{band_pad}  {_compact(k)}: {_compact(v) if not isinstance(v, list) else _format(v, depth + 3)}"
+                    for k, v in band.items()
+                ]
+                bands.append(band_pad + "{\n" + ",\n".join(fields) + "\n" + band_pad + "}")
+            body = "[\n" + ",\n".join(bands) + "\n" + pad + "  ]"
+        else:
+            body = _format(item, depth + 1)
+        lines.append(f"{pad}  {_compact(key)}: {body}")
+    return "{\n" + ",\n".join(lines) + "\n" + pad + "}"
 
 
 def _format_thread(thread: dict[str, Any], depth: int) -> str:

@@ -336,16 +336,141 @@ class Segment:
         return dataclasses.replace(self, p1=self.p2, p2=self.p1)
 
 
-@dataclass(frozen=True, slots=True)
-class SymmetryInfo:
-    """Reserved for the symmetry milestone: detected generators and bands.
+class GeneratorKind(Enum):
+    """A symmetry of the cell grid. Values are the JSON names; the order is canonical."""
 
-    Symmetry is derived from the pattern. It is cleared whenever the pattern
-    changes and is not stored in project files.
+    TRANSLATE = "translate"
+    ROT180 = "rot180"
+    ROT90 = "rot90"  # clockwise on screen (y downward)
+    ROT270 = "rot270"
+    MIRROR_V = "mirror_v"  # a vertical axis x = c
+    MIRROR_H = "mirror_h"  # a horizontal axis y = c
+    MIRROR_DIAG_BS = "mirror_diag_bs"  # an axis x - y = c, along "\"
+    MIRROR_DIAG_FS = "mirror_diag_fs"  # an axis x + y = c, along "/"
+
+
+#: Whether a generator keeps every diagonal's orientation (+1: ``\`` stays ``\``)
+#: or swaps ``/`` and ``\`` (-1). Only +1 generators keep the global over-diagonal,
+#: so only they may copy a route.
+ORIENTATION_SIGNS: dict[GeneratorKind, int] = {
+    GeneratorKind.TRANSLATE: 1,
+    GeneratorKind.ROT180: 1,
+    GeneratorKind.MIRROR_DIAG_BS: 1,
+    GeneratorKind.MIRROR_DIAG_FS: 1,
+    GeneratorKind.MIRROR_V: -1,
+    GeneratorKind.MIRROR_H: -1,
+    GeneratorKind.ROT90: -1,
+    GeneratorKind.ROT270: -1,
+}
+
+
+def orientation_sign(kind: GeneratorKind) -> int:
+    """+1 if ``kind`` keeps the orientation of diagonals, -1 if it swaps them."""
+    return ORIENTATION_SIGNS[kind]
+
+
+class MotifRepeatType(Enum):
+    FRONT_FRONT = "front_front"
+    FRONT_BACK = "front_back"
+
+
+def _int_tuple(value: object, length: int, what: str) -> tuple[int, ...]:
+    if not isinstance(value, tuple) or len(value) != length:
+        raise ModelError(f"{what} must be a tuple of {length} integers, got {value!r}")
+    for v in value:
+        require_int(v, what)
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class Generator:
+    """One detected symmetry of a band, a colour layer or the whole pattern.
+
+    ``vector`` is set for translations, ``axis`` for everything else: for a
+    mirror the line ``a*x + b*y = c`` in hole coordinates, for a rotation the
+    centre ``(a/c, b/c)``. Both are integers in lowest terms, so a half-cell
+    axis or centre needs no fractions.
     """
 
-    global_generators: tuple[object, ...] = ()
-    bands: tuple[object, ...] = ()
+    id: str
+    kind: GeneratorKind
+    vector: tuple[int, int] | None = None
+    axis: tuple[int, int, int] | None = None
+    orientation_sign: int = 1
+    preserves_all_colours: bool = True
+    #: The colour layer it was detected on, if only that layer has it.
+    colour_id: str | None = None
+
+    def __post_init__(self) -> None:
+        _require_str(self.id, "generator id")
+        if not isinstance(self.kind, GeneratorKind):
+            raise ModelError(f"generator kind must be a GeneratorKind, got {self.kind!r}")
+        if self.kind is GeneratorKind.TRANSLATE:
+            if self.vector is None or self.axis is not None:
+                raise ModelError("a translation has a vector and no axis")
+            _int_tuple(self.vector, 2, "generator vector")
+        else:
+            if self.axis is None or self.vector is not None:
+                raise ModelError(f"a {self.kind.value} generator has an axis and no vector")
+            _int_tuple(self.axis, 3, "generator axis")
+        if self.orientation_sign != orientation_sign(self.kind):
+            raise ModelError(
+                f"a {self.kind.value} generator has orientation sign {orientation_sign(self.kind)},"
+                f" not {self.orientation_sign}"
+            )
+        if self.preserves_all_colours != (self.colour_id is None):
+            raise ModelError("a generator found on one colour layer names that colour and preserves no other")
+
+    @property
+    def geometry(self) -> tuple[str, tuple[int, ...] | None, tuple[int, ...] | None]:
+        """What the generator does, without its id or colour: ``(kind, vector, axis)``."""
+        return (self.kind.value, self.vector, self.axis)
+
+
+@dataclass(frozen=True, slots=True)
+class BandSymmetry:
+    """The symmetry of one band: rows ``y_range[0] <= y < y_range[1]``."""
+
+    band_id: str
+    y_range: tuple[int, int]
+    primitive_generators: tuple[Generator, ...] = ()
+    composite_translation: Generator | None = None
+    motif_repeat_type: MotifRepeatType = MotifRepeatType.FRONT_FRONT
+    #: Detected generators with orientation sign +1 (the band's, then colour-layer ones).
+    route_copy_generators: tuple[Generator, ...] = ()
+    #: Detected generators with orientation sign -1.
+    re_solve_generators: tuple[Generator, ...] = ()
+    #: Full-cross blocks that a -1 generator maps onto themselves.
+    self_symmetric_components: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _require_str(self.band_id, "band id")
+        _int_tuple(self.y_range, 2, "band y_range")
+        for name in ("primitive_generators", "route_copy_generators", "re_solve_generators", "self_symmetric_components"):
+            object.__setattr__(self, name, tuple(getattr(self, name)))
+        if any(g.orientation_sign != 1 for g in self.route_copy_generators):
+            raise ModelError("route-copy generators must have orientation sign +1")
+        if any(g.orientation_sign != -1 for g in self.re_solve_generators):
+            raise ModelError("re-solve generators must have orientation sign -1")
+        if not isinstance(self.motif_repeat_type, MotifRepeatType):
+            raise ModelError(f"motif_repeat_type must be a MotifRepeatType, got {self.motif_repeat_type!r}")
+
+
+@dataclass(frozen=True, slots=True)
+class SymmetryInfo:
+    """Detected symmetry: per band, and of the whole pattern.
+
+    Symmetry is derived from the pattern. The router detects it and reports
+    it with the route; ``Project.symmetry`` stays reserved, is cleared
+    whenever the pattern changes and is not stored in project files.
+    """
+
+    bands: tuple[BandSymmetry, ...] = ()
+    global_generators: tuple[Generator, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "bands", tuple(self.bands))
+        object.__setattr__(self, "global_generators", tuple(self.global_generators))
 
 
 class Project:
@@ -426,7 +551,9 @@ class Project:
 
     @property
     def symmetry(self) -> SymmetryInfo | None:
-        """Detected symmetry (reserved; ``None`` until the symmetry milestone fills it)."""
+        """Reserved and always ``None`` unless set by a caller: the router reports detected
+        symmetry with the route (``Route.symmetry``) and never sets this, so routing does not
+        change the project or its JSON."""
         return self._symmetry
 
     @symmetry.setter

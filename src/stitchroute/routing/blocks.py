@@ -207,6 +207,9 @@ class BlockPorts:
     #: The entry used when the thread starts here and nothing decides otherwise:
     #: the first entry, or for a chain the first entry the port-parity lemma uses.
     preferred: Entry | None = None
+    #: A route fixed in advance (a symmetry copy or its representative): the
+    #: block has exactly this one entry and exit, and is worked exactly so.
+    fixed_items: tuple[Segment | BacksideMove, ...] | None = None
 
     @property
     def first_entry(self) -> Entry:
@@ -223,6 +226,15 @@ def block_ports(block: Block, over: Diagonal) -> BlockPorts:
     if block.kind is BlockKind.CHAIN:
         return _chain_ports(block, over)
     return _region_ports(block, over)
+
+
+def fixed_ports(block: Block, over: Diagonal, items: Sequence[Segment | BacksideMove]) -> BlockPorts:
+    """Ports allowing only the given route: its first hole in, its last hole out."""
+    first, last = items[0], items[-1]
+    assert isinstance(first, Segment) and isinstance(last, Segment) and first.cell is not None
+    port = (first.p1.x - first.cell[0]) + 2 * (first.p1.y - first.cell[1])
+    entry = Entry(first.p1, port, (-1,), (last.p2,), last.p2)
+    return BlockPorts(block, over, (entry,), {last.p2: entry}, fixed_items=tuple(items))
 
 
 def _region_ports(block: Block, over: Diagonal) -> BlockPorts:
@@ -286,6 +298,8 @@ def block_items(
     block, over = ports.block, ports.over
     if exit_ not in entry.exits:
         raise ValueError(f"block {block.id} cannot end at {exit_} after entering at {entry.hole}")
+    if ports.fixed_items is not None:
+        return list(ports.fixed_items), []
     if block.kind is BlockKind.ORNAMENT:
         assert block.ornament is not None
         segment = ornament_segment(block.ornament)
@@ -331,9 +345,18 @@ def _connection(search: TravelSearch, target: Hole, grid: TravelGrid) -> tuple[i
 
 
 def sequence(
-    ports: Sequence[BlockPorts], grid: TravelGrid, *, anchor: Hole | None = None, prefer_unit: bool = False
+    ports: Sequence[BlockPorts],
+    grid: TravelGrid,
+    *,
+    anchor: Hole | None = None,
+    prefer_unit: bool = False,
+    start: str | None = None,
 ) -> list[Placement]:
-    """Nearest-neighbour order of the blocks, starting after ``anchor`` (or anywhere)."""
+    """Nearest-neighbour order of the blocks, starting after ``anchor``.
+
+    Without an anchor the order starts at block ``start`` (an id), or at the
+    first block in canonical order.
+    """
     if not ports:
         return []
     limit = grid.settings.thread_break_cost
@@ -352,7 +375,7 @@ def sequence(
     current: BlockPorts | None = None
     current_entry: Entry | None = None
     if anchor is None:
-        current = remaining.pop(next(iter(remaining)))
+        current = remaining.pop(start if start is not None else next(iter(remaining)))
         sources: tuple[Hole, ...] = current.all_exits
     else:
         sources = (anchor,)
@@ -391,6 +414,14 @@ def sequence(
         current = remaining.pop(chosen.block.id)
         current_entry = None if brk else chosen_entry
         sources = current_entry.exits if current_entry is not None else current.all_exits
+
+
+def connection_cost(placements: Sequence[Placement], grid: TravelGrid) -> int:
+    """The total effective cost of joining consecutive blocks (a thread break counts ``thread_break_cost``)."""
+    limit = grid.settings.thread_break_cost
+    return sum(
+        _connection(grid.search((p.exit,), limit), q.entry.hole, grid)[0] for p, q in zip(placements, placements[1:])
+    )
 
 
 def two_opt(placements: list[Placement], grid: TravelGrid, *, anchor: Hole | None = None) -> list[Placement]:
@@ -452,16 +483,27 @@ class _OpenThread:
 
 
 def assemble(
-    placements: Sequence[tuple[Placement, TravelGrid]], colour_id: str, *, first_thread: int = 0
+    placements: Sequence[tuple[Placement, TravelGrid]],
+    colour_id: str,
+    *,
+    first_thread: int = 0,
+    fixed_blocks: frozenset[str] = frozenset(),
 ) -> tuple[list[Thread], list[Diagnostic]]:
     """Join placed blocks into threads; each block is reached by travel on its own grid.
 
     ``first_thread`` is the route index of the first thread, for diagnostics.
+    ``fixed_blocks`` are the ids of blocks whose ports symmetry fixed: a seam
+    between two full-cross blocks, one of them fixed, that is not one
+    orthogonal step although their free ports would allow one is reported as
+    a ``symmetry_seam_nonunit`` warning.
     """
+    from .symmetry import seam_diagnostic  # symmetry builds on this module
+
     threads: list[Thread] = []
     diagnostics: list[Diagnostic] = []
     open_thread: _OpenThread | None = None
     previous_exit: Hole | None = None
+    previous_block: Block | None = None
 
     def close() -> None:
         if open_thread is not None:
@@ -487,6 +529,17 @@ def assemble(
                     reason = f"the cheapest travel costs more than thread_break_cost ({settings.thread_break_cost})"
                 elif settings.max_travel_length is not None and len(path) - 1 > settings.max_travel_length:
                     reason = f"the cheapest travel is longer than max_travel_length ({settings.max_travel_length})"
+            assert previous_block is not None
+            block = placement.block
+            if (
+                (previous_block.id in fixed_blocks or block.id in fixed_blocks)
+                and BlockKind.ORNAMENT not in (previous_block.kind, block.kind)
+            ):
+                seam = seam_diagnostic(
+                    previous_block, previous_exit, block, target, path if reason is None else None, placement.ports.over
+                )
+                if seam is not None:
+                    diagnostics.append(seam)
             if reason is None:
                 assert path is not None
                 open_thread.items.append(grid.move(path))
@@ -505,6 +558,7 @@ def assemble(
                 )
                 open_thread = _OpenThread(items, breakdown)
         previous_exit = placement.exit
+        previous_block = placement.block
     close()
     return threads, diagnostics
 
@@ -519,6 +573,8 @@ __all__ = [
     "assemble",
     "block_items",
     "block_ports",
+    "connection_cost",
+    "fixed_ports",
     "decompose",
     "sequence",
     "two_opt",

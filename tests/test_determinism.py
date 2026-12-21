@@ -134,6 +134,12 @@ SCRIPT = textwrap.dedent(
     one.add_ornament(Ornament("a", OrnamentKind.DIAGONAL, project.colours[0].id, Hole(0, 8), Hole(1, 7)))
     sys.stdout.write(dumps_route(route_project(one)))
     sys.stdout.write(dumps_route(route_project(project)))
+    frieze = Project(20, 4, colours=list(project.colours))
+    for k in range(3):  # an L and its mirror image, repeated by (6, 0): copies and a re-solved pair
+        for x, y in [(0, 0), (0, 1), (1, 1), (4, 0), (4, 1), (3, 1)]:
+            frieze.set_cell(x + 6 * k, y, project.colours[0].id)
+    frieze.add_ornament(Ornament("z", OrnamentKind.ORTHOGONAL, project.colours[2].id, Hole(2, 0), Hole(2, 1)))
+    sys.stdout.write(dumps_route(route_project(frieze)))
     """
 )
 
@@ -148,7 +154,8 @@ def test_output_is_identical_across_hash_seeds():
     assert len(outputs) == 1
     (output,) = outputs
     assert "missing-segment" in output and "items-not-alternating" in output
-    assert output.count("\"format\": \"stitchroute.route\"") == 2  # one colour, then the three-colour demo
+    assert output.count("\"format\": \"stitchroute.route\"") == 3  # one colour, the demo, a symmetric frieze
+    assert "\"copied_blocks\": 4" in output and "\"re_solved_blocks\": 1" in output
     assert "\"colour_changes\": 2" in output
 
 

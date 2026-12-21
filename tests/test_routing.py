@@ -210,9 +210,23 @@ def test_mixed_connectivity_uses_a_unit_port():
 
 
 def test_roots_of_different_parity_join_by_weighted_travel():
-    """Unit moves between blocks need roots of one parity; otherwise travel, with no fallback."""
+    """Unit moves between blocks need roots of one parity; otherwise travel, with no fallback.
+
+    The second block is the first translated by (2, 1), so symmetry fixes both
+    blocks' ports (canonical entry and exit, copied); the join is still travel.
+    """
     p = project([(0, 0), (1, 0), (2, 1), (3, 1)])
     assert [b.id for b in decompose(p, "red")[0]] == ["solid-0-0", "solid-2-1"]
+    route = route_project(p)
+    assert_valid(p, route)
+    assert len(route.threads) == 1 and [d.code for d in route.diagnostics] == ["symmetry_copied"]
+    joins = [m for m in moves(route) if not is_unit(m)]
+    assert [(m.p1, m.p2, m.length, m.cost) for m in joins] == [(Hole(2, 1), Hole(1, 0), 2, 3)]
+
+
+def test_roots_of_different_parity_without_symmetry():
+    """The same join with free ports: a third cell breaks the translation."""
+    p = project([(0, 0), (1, 0), (2, 1), (3, 1), (3, 2)])
     route = route_project(p)
     assert_valid(p, route)
     assert len(route.threads) == 1 and route.diagnostics == ()
@@ -220,20 +234,25 @@ def test_roots_of_different_parity_join_by_weighted_travel():
     assert [(m.p1, m.p2, m.length, m.cost) for m in joins] == [(Hole(1, 1), Hole(3, 1), 2, 3)]
 
 
-def _two_singles(**settings):
-    return project([(1, 1), (6, 4)], **settings)
+def _two_blocks(**settings):
+    """A single cross and a domino: no two blocks are images of each other, so all ports stay free.
+
+    (Two single crosses would not do: any two are related by a translation or
+    a half turn, and symmetry then fixes their ports.)
+    """
+    return project([(1, 1), (6, 4), (7, 4)], **settings)
 
 
 def test_thread_breaks_only_when_travel_costs_strictly_more():
-    join = max(moves(route_project(_two_singles(thread_break_cost=100))), key=lambda m: m.cost)
+    join = max(moves(route_project(_two_blocks(thread_break_cost=100))), key=lambda m: m.cost)
     assert (join.p1, join.p2, join.cost) == (Hole(2, 2), Hole(7, 4), 19)
 
-    p = _two_singles(thread_break_cost=19)
+    p = _two_blocks(thread_break_cost=19)
     route = route_project(p)
     assert_valid(p, route)
     assert len(route.threads) == 1 and route.diagnostics == ()  # equal cost: the thread continues
 
-    p = _two_singles(thread_break_cost=18)
+    p = _two_blocks(thread_break_cost=18)
     route = route_project(p)
     assert_valid(p, route)
     assert len(route.threads) == 2
@@ -244,10 +263,10 @@ def test_thread_breaks_only_when_travel_costs_strictly_more():
 
 
 def test_thread_breaks_when_travel_is_longer_than_max_travel_length():
-    join = max(moves(route_project(_two_singles(thread_break_cost=100))), key=lambda m: m.length)
-    p = _two_singles(thread_break_cost=100, max_travel_length=join.length)
+    join = max(moves(route_project(_two_blocks(thread_break_cost=100))), key=lambda m: m.length)
+    p = _two_blocks(thread_break_cost=100, max_travel_length=join.length)
     assert len(route_project(p).threads) == 1
-    p = _two_singles(thread_break_cost=100, max_travel_length=join.length - 1)
+    p = _two_blocks(thread_break_cost=100, max_travel_length=join.length - 1)
     route = route_project(p)
     assert_valid(p, route)
     assert len(route.threads) == 2

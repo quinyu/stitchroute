@@ -26,7 +26,7 @@ from enum import Enum
 
 from .errors import ModelError
 from .geometry import Hole, StepKind, require_int, step_kind
-from .model import Segment
+from .model import Segment, SymmetryInfo
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,6 +209,27 @@ class Diagnostic:
 
 
 @dataclass(frozen=True, slots=True)
+class RouteSymmetry:
+    """The symmetry the router detected, and which blocks it copied or solved again."""
+
+    info: SymmetryInfo = SymmetryInfo()
+    #: Full-cross blocks whose route is a copy of another block's (orientation sign +1).
+    copied_blocks: tuple[str, ...] = ()
+    #: Blocks that are the image of another block only under -1 generators, so solved on their own.
+    re_solved_blocks: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.info, SymmetryInfo):
+            raise ModelError("route symmetry info must be SymmetryInfo")
+        object.__setattr__(self, "copied_blocks", tuple(self.copied_blocks))
+        object.__setattr__(self, "re_solved_blocks", tuple(self.re_solved_blocks))
+
+    @property
+    def self_symmetric_components(self) -> tuple[str, ...]:
+        return tuple(block for band in self.info.bands for block in band.self_symmetric_components)
+
+
+@dataclass(frozen=True, slots=True)
 class Route:
     """Threads in working order, their compiled replay steps, and diagnostics.
 
@@ -222,6 +243,7 @@ class Route:
     steps: tuple[NeedleStep, ...] = ()
     diagnostics: tuple[Diagnostic, ...] = ()
     colour_change_cost: int = 0
+    symmetry: RouteSymmetry | None = None
 
     def __post_init__(self) -> None:
         threads = tuple(self.threads)
@@ -238,6 +260,8 @@ class Route:
         object.__setattr__(self, "diagnostics", diagnostics)
         if require_int(self.colour_change_cost, "colour_change_cost") < 0:
             raise ModelError(f"colour_change_cost must not be negative, got {self.colour_change_cost}")
+        if self.symmetry is not None and not isinstance(self.symmetry, RouteSymmetry):
+            raise ModelError("route symmetry must be RouteSymmetry or None")
 
     @property
     def present_colours(self) -> tuple[str, ...]:

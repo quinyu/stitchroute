@@ -19,8 +19,15 @@ costs, and ornaments are routed after the full crosses.
 Milestone 3 routes every colour: each colour independently with the
 single-colour engine, the colour groups stitched in palette order, each
 thread in one colour. The route reports its colours, colour changes and
-their total cost. Symmetry, PDF export and GUI replay come in later
-milestones.
+their total cost.
+
+Milestone 4 detects symmetry exactly on integer token grids, per horizontal
+band, per colour layer and for the whole pattern, and copies the route of a
+solved block to its images under orientation-preserving generators
+(translations, half turns, diagonal mirrors). Nothing is copied across a
+mirror in a vertical or horizontal axis or a quarter turn: those swap `/` and
+`\` and would break the global over-diagonal, so such blocks are solved on
+their own. PDF export and GUI replay come in later milestones.
 
 ## Running
 
@@ -42,18 +49,20 @@ derandomised (`tests/conftest.py`), so the suite has no random examples.
 src/stitchroute/
   core/            headless: no GUI imports (a test enforces this)
     geometry.py      Hole, HolePair, Corner, Diagonal, step classification
-    model.py         Colour, Cell, Ornament, RouteSettings, Segment, SymmetryInfo, Project
+    model.py         Colour, Cell, Ornament, RouteSettings, Segment, Project;
+                     SymmetryInfo, BandSymmetry, Generator and the orientation sign table
     route.py         Thread (ordered items), BacksideMove, CostBreakdown, NeedleStep, Route, Diagnostic
     invariants.py    validate_route / check_route
     determinism.py   pick_best / ranked by (integer cost, canonical key); hole_key, port_key
     serialization.py JSON save/load, format "stitchroute.project", schema 2;
-                     route JSON, format "stitchroute.route", schema 1
+                     route JSON, format "stitchroute.route", schema 1 (with a symmetry report)
     samples.py       demo pattern
-  routing/         single-colour routing (milestone 2)
+  routing/         routing engine
     segments.py      front segments of a colour
     perfect.py       Lemma 3 (regions) and Lemma 2 (chains), checked move by move
     travel.py        integer Dijkstra on the hole grid, cost breakdowns
     blocks.py        blocks and their ports, nearest neighbour, 2-opt, threads
+    symmetry.py      token grids, bands, generator detection, route copying
     compile.py       NeedleStep compilation, check_compiled
     engine.py        route_project (all colours, palette order), route_colour
   export/          later: PDF export
@@ -94,7 +103,7 @@ tests/
 | `duplicate-segment`, `missing-segment` | every required segment is worked exactly once |
 | `steps-not-compiled` | `Route.steps` is not exactly what the threads compile to (`routing.compile.check_compiled`) |
 
-## Routing (milestones 2 and 3)
+## Routing (milestones 2 to 4)
 
 * A cell is non-blank iff it has a full cross or a diagonal ornament; an
   orthogonal ornament lies on an edge. While full crosses are routed, the
@@ -118,3 +127,24 @@ tests/
 * `route` exits 0 on success, 1 for an invalid project, a project it cannot
   route or a route that breaks an invariant, and 2 for read, write and usage
   errors. Warnings go to stderr.
+
+## Symmetry (milestone 4)
+
+* Tokens: full crosses `(x, y, colour)`, diagonal ornaments (cell, colour,
+  orientation) and orthogonal ornaments on their canonical edge. Generators
+  map tokens through their holes; everything is integer, axes and rotation
+  centres are written in lowest terms (`a*x + b*y = c`, or the centre
+  `(a/c, b/c)`).
+* Bands are maximal runs of non-empty rows. Each band, each colour layer of
+  a band and the whole pattern are searched for the minimal translation
+  (overlap comparison, `tx + ty`, then `ty`, then `tx`), and for mirrors and
+  rotations (exact set equality).
+* Full-cross blocks of one colour that `+1` generators map exactly onto each
+  other form an orbit. Its first block in canonical order is solved with its
+  canonical ports; the route is copied to the rest and their ports fixed.
+  Every copy is checked against all route invariants: a bad copy stops
+  routing (`symmetry_copy_invalid`). Blocks related only by `-1` generators
+  are re-solved (`symmetry_resolved`). Ornaments and the connections between
+  blocks are never copied.
+* `symmetry_seam_nonunit` warns when fixed ports make a connection longer
+  than one orthogonal step where the free ports would have allowed one.

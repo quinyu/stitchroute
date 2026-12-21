@@ -11,6 +11,7 @@ from stitchroute.core.serialization import dumps_route, route_to_dict
 from stitchroute.routing import engine, route_project
 from stitchroute.routing.compile import check_compiled, compile_route
 from stitchroute.routing.engine import route_colour
+from stitchroute.routing.symmetry import analyse_symmetry, plan_colour
 from stitchroute.routing.travel import TravelGrid
 from support import BLUE, GOLD, RED, move, thread
 
@@ -114,10 +115,11 @@ def test_threads_of_one_colour_stay_together_in_their_own_order():
     assert route.colour_changes == 1
     cross_grid = TravelGrid.for_project(p, with_ornaments=False)
     ornament_grid = TravelGrid.for_project(p, with_ornaments=True)
-    red_threads, _ = route_colour(p, "red", cross_grid, ornament_grid)
+    plan = plan_colour(p, "red", analyse_symmetry(p), cross_grid)
+    red_threads, _ = route_colour(p, "red", cross_grid, ornament_grid, plan=plan)
     assert list(route.threads[:2]) == red_threads  # the single-colour order, unchanged
-    assert [d.code for d in route.diagnostics] == ["thread_break"]
-    assert route.diagnostics[0].message.startswith("thread 1 (red) starts at")
+    assert [d.code for d in route.diagnostics] == ["symmetry_copied", "thread_break"]
+    assert route.diagnostics[1].message.startswith("thread 1 (red) starts at")
 
 
 # -- 4. a full cross of another colour is not blank ---------------------------------------------
