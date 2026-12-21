@@ -71,6 +71,8 @@ class TravelGrid:
         self.height = height
         self.settings = settings
         self.occupied = frozenset(occupied)
+        #: Finished single-source searches by (source, limit); the grid never changes, so neither do they.
+        self._searches: dict[tuple[Hole, int | None], TravelSearch] = {}
 
     @classmethod
     def for_project(cls, project: Project, *, with_ornaments: bool = True) -> TravelGrid:
@@ -114,8 +116,18 @@ class TravelGrid:
         return BacksideMove(path, costs)
 
     def search(self, sources: Iterable[Hole], limit: int | None) -> TravelSearch:
-        """Cheapest travel from any of ``sources`` to every hole within ``limit`` (``None``: no limit)."""
-        return TravelSearch(self, tuple(sources), limit)
+        """Cheapest travel from any of ``sources`` to every hole within ``limit`` (``None``: no limit).
+
+        Searches from a single source are kept and reused.
+        """
+        sources = tuple(sources)
+        if len(sources) != 1:
+            return TravelSearch(self, sources, limit)
+        key = (sources[0], limit)
+        search = self._searches.get(key)
+        if search is None:
+            search = self._searches[key] = TravelSearch(self, sources, limit)
+        return search
 
     def best_travel(self, a: Hole, b: Hole, limit: int | None) -> tuple[Hole, ...] | None:
         """The cheapest path from ``a`` to ``b`` costing at most ``limit``, or ``None``."""

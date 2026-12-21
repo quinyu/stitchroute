@@ -687,7 +687,7 @@ def test_no_seam_warning_without_fixed_blocks():
     grid = TravelGrid.for_project(p, with_ornaments=False)
     over = p.route_settings.over_diagonal
     placements = sequence([block_ports(b, over) for b in decompose(p, "red")[0]], grid)
-    _, diagnostics = assemble([(q, grid) for q in placements], "red")
+    _, diagnostics = assemble(placements, grid, "red")
     assert not [d for d in diagnostics if d.code == "symmetry_seam_nonunit"]
 
 

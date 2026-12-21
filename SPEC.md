@@ -225,7 +225,7 @@ These are non-negotiable. Route invariants are checked and reported by `validate
 
 4. **Ornament length invariant.** A single diagonal ornament is exactly one cell diagonal: endpoints differ by `(±1, ±1)`. A single orthogonal ornament is exactly one cell edge: endpoints differ by `(±1, 0)` or `(0, ±1)`. Reject any ornament longer than that, and any ornament whose stated `kind` does not match its endpoints.
 
-5. **Ornament separation invariant.** Ornaments are not included in the full-cross connected-region graph. They must not change the perfect route of the full-cross bulk. They are routed as separate one-segment blocks.
+5. **Ornament separation invariant.** Ornaments are not included in the full-cross connected-region graph. They are routed as separate one-segment blocks. An ornament may be worked anywhere along its colour's path (amendment 5): between blocks, or inside a full-cross block between two of its segments when it is reached and left by one orthogonal step each. A block's full-cross segments keep their order, and an ornament never adds a diagonal or longer move to a perfect block.
 
 6. **Determinism invariant.** No RNG anywhere. No floating-point cost comparisons. Tie-breaking is canonical and row-major: sort by `(y, x)`, then `port_index` in the fixed order NW, NE, SW, SE, then stable ID. No `(x, y)` ordering anywhere. All costs are integers.
 
@@ -407,7 +407,7 @@ For MVP, route one colour at a time. Do not interleave colours by default; inter
 Milestone 2 routed projects with one colour in use and refused others. Milestone 3 (amendment 3) routes every colour:
 
 - Every colour in use (palette colours with no stitches do not count) is routed independently by the single-colour
-  engine: its full-cross blocks, then its ornaments. Each `Thread` contains exactly one colour.
+  engine: its full-cross blocks and its ornaments (5.8). Each `Thread` contains exactly one colour.
 - Threads of different colours cannot be joined by backside travel: every colour change ends the current thread
   and starts a new one. The only cost between colours is `colour_change_cost` per colour change, and every order of
   the colour groups has the same number of changes (colours in use − 1), so a search over colour orders (items 2
@@ -434,11 +434,9 @@ For a backside travel path on the hole grid with `L` grid steps:
 - Long jump: for each step after the first, add `long_jump_penalty` (default `1`). Equivalently, a move of length `L` costs `L + (L − 1) * long_jump_penalty` before other penalties.
 - Thread break: compare the best travel cost to `thread_break_cost` (default `10`). If `travel_cost > thread_break_cost`, split the thread. If equal, prefer continuing the thread (no break).
 - If `max_travel_length` is set and the best travel length exceeds it, split the thread. There is no hard maximum unless it is set; the default is `None`.
-- Occupancy layers (amendment 3). The non-blank cells depend on the phase, never on the colour being routed:
-  - **Full-cross phase** of any colour: the full-cross cells of all colours (the full-cross layer of the pattern). Ornaments of every kind are ignored, so removing or adding ornaments cannot change any full-cross route (invariant 5).
-  - **Ornament phase** of any colour: the full-cross cells of all colours plus the cells of all diagonal ornaments of all colours. Orthogonal ornaments occupy no cell.
-  - Both sets are fixed before routing begins, so the order in which colours or ornaments are routed cannot change a travel cost.
-  - For a one-colour project, "the full crosses of all colours" is that colour's full crosses.
+- Occupancy layer (amendment 5, replacing the two phases of amendment 3). The non-blank cells are the same for every colour and every connection: the full-cross cells of all colours plus the cells of all diagonal ornaments of all colours, that is, the finished pattern. Orthogonal ornaments occupy no cell.
+  - The layer is fixed before routing begins, so the order in which colours or ornaments are routed cannot change a travel cost.
+  - For a one-colour project without diagonal ornaments, the layer is that colour's full crosses.
 
 Implement travel with Dijkstra/A* on the hole grid. The state may include whether a step has already been taken, so the long-jump penalty is applied per step after the first. Do not use floats.
 
@@ -446,15 +444,18 @@ The implementation adds `long_jump_penalty` to every edge weight and subtracts i
 
 ### 5.8 Ornament routing
 
-Each ornament is a one-segment block with two possible traversal directions.
+Each ornament is a one-segment block with two possible traversal directions. Ornaments are worked along the path of their colour (amendment 5), not after its full crosses:
 
-- Route ornaments after all full-cross blocks of the same colour.
-- Prefer connecting an ornament to the previous block with one orthogonal step.
-- Otherwise use the weighted travel graph.
-- If the best connection is too costly, start a new thread.
-- Ornaments may be inserted between full-cross segments only if both connections are one orthogonal step and no diagonal move is introduced. Otherwise append them.
+- A colour's ornaments are sequenced together with its full-cross blocks: nearest neighbour from the colour's first full-cross block in canonical order, then 2-opt. An ornament is worked wherever the path passes it.
+- Then each ornament that lies between two blocks, in route order, is moved to its cheapest place when that strictly lowers the colour's cost:
+  - between two other blocks, or before the first or after the last, in either direction, with every block's ports kept;
+  - inside a full-cross block, between two of its segments, when the ornament is reached from the end of the first segment by one orthogonal step and the start of the next segment is reached from the ornament by one orthogonal step. The block's cross segments keep their order and no diagonal move is introduced.
+- Blocks whose route symmetry fixed (copies and their representatives), and blocks with a `perfect_fallback`, are never changed.
+- Placement and 2-opt alternate until neither lowers the cost.
+- If the best connection is too costly, a new thread starts (5.7).
+- The colour's cost is the effective cost of each connection between consecutive blocks (a thread break counts `thread_break_cost`) plus every backside move inside a block. Ties: the earliest place in route order, then the earlier move inside a block, then the ornament's direction in entry order.
 
-Milestone 2 always appends: the ornaments are sequenced after the last full-cross exit, with a single orthogonal step preferred to any other connection, then 2-opt with fixed ports.
+A colour without ornaments is routed exactly as before.
 
 ### 5.9 Compilation to replay steps
 
@@ -709,15 +710,16 @@ src/stitchroute/
     determinism.py      # canonical ordering, integer costs, no RNG
     errors.py           # ModelError, ProjectFormatError, RoutingError, ...
     samples.py          # demo project
-  routing/              # milestones 2 and 3
+  routing/              # milestones 2 to 4
     segments.py         # atomic front segments
     perfect.py          # Lemma 3 (4-connected regions) and Lemma 2 (chains)
     travel.py           # weighted hole-grid travel (Dijkstra)
     blocks.py           # block construction and ports, sequencing, 2-opt, thread splitting
+    ornaments.py        # ornaments along the path: placement between and inside blocks (amendment 5)
     compile.py          # NeedleStep compilation and check_compiled
     engine.py           # route_project: every colour in palette order; route_colour
     colours.py          # later: a spatial colour order, if a cross-colour cost is introduced
-    symmetry.py         # later: band decomposition, generators, orientation signs
+    symmetry.py         # bands, generators, orientation signs, route copying
   export/               # later
     chart_pdf.py
     route_pdf.py
@@ -759,7 +761,7 @@ hypothesis
 4. **Disconnected two-block pattern:** block ordering deterministic; no diagonal moves when an orthogonal-only connection exists.
 5. **Adjacent colours:** each colour routed independently; colour order deterministic.
 6. **Ornament length validation:** a two-cell diagonal or two-cell orthogonal ornament is rejected.
-7. **Ornament cannot break perfect route:** removing ornaments does not change the full-cross route.
+7. **Ornament cannot break perfect route:** an ornament worked inside a block keeps every backside move of that block one orthogonal step, and a colour without ornaments routes exactly as before (amendment 5).
 8. **Global overlap after reflection:** a reflected component is re-solved and still has the global over-diagonal.
 9. **Symmetry translation replication:** a repeated motif produces a route identical under translation and valid at the seam.
 10. **Replay step count:** compiled atomic steps equal the sum of front segments plus expanded travel units plus thread starts/ends.
@@ -786,9 +788,16 @@ Multi-colour tests (amendment 3):
 - Three colours: `colour_changes == 2`, colour groups in palette order, identical output on repeated runs.
 - A colour that needs several threads keeps its own thread order, and no other colour is stitched between them.
 - A step beside or across a full cross of another colour pays no `empty_cell_penalty`.
-- Adding or removing ornaments (diagonal and orthogonal) does not change any colour's full-cross route.
-- The ornament layer is fixed before ornaments are routed; changing the colour order or the ornament order changes no colour's route.
+- Orthogonal ornaments of other colours change no colour's route, and each colour works exactly its own ornaments (amendment 5).
+- One occupancy layer, the full crosses and diagonal ornaments of all colours, is fixed before routing and shared by every colour; changing the colour order or the ornament order changes no colour's route.
 - The CLI routes a multi-colour project deterministically; `validate_route` still enforces single-colour threads, alternation, under before over and the global over-diagonal.
+
+Ornament tests (amendment 5):
+
+- Ornaments between two blocks are worked between them, and can carry one thread through crosses that would otherwise need several threads.
+- An ornament next to a block is worked inside it when that is cheapest, reached and left by one orthogonal step.
+- Blocks fixed by symmetry never take an ornament.
+- Placing ornaments lowers the colour's cost or changes nothing (property test).
 
 ### Symmetry tests
 
@@ -828,7 +837,8 @@ Hypothesis runs derandomised globally: `settings(derandomize=True, database=None
 - A cell is non-blank iff it contains a full cross or a diagonal ornament; orthogonal ornaments are edge ornaments.
 - 4-connected regions follow Lemma 3 exactly; a move that is not one orthogonal step inside such a region is an error, never a fallback.
 - Colours are routed independently and stitched in palette order; threads of different colours are never joined by travel.
-- Occupancy: full-cross phase = full crosses of all colours; ornament phase = full crosses of all colours + diagonal ornaments of all colours; both fixed before routing.
+- Occupancy: one layer, the full crosses and diagonal ornaments of all colours, fixed before routing (amendment 5).
+- Ornaments are worked along their colour's path; inside a block only between two segments, reached and left by one orthogonal step.
 - Route copying is allowed only across orientation-preserving (`+1`) generators; orientation-reversing (`−1`) generators require deterministic re-solving.
 - Front-back pairs: solve the pair’s members independently, then copy the solved pair across composite `+1` translations.
 - Symmetry detection runs per band and per colour layer.
@@ -1014,7 +1024,7 @@ Implementation choices made in milestone 4 that the rulings did not cover (to co
   reaches it. The representative gets fixed ports too, with its first entry and that entry's default exit. If the
   representative needs a `perfect_fallback` (chains only), its orbit is not copied.
 - A copy maps segments through their holes and backside paths hole by hole, with step costs recomputed on the
-  full-cross layer. It must cover its block's cells, two diagonals each, keep roles, orientation, move lengths,
+  travel layer. It must cover its block's cells, two diagonals each, keep roles, orientation, move lengths,
   step kinds and step costs, and pass `validate_route`. A copy by a half turn or diagonal mirror can be entered
   away from its block's canonical root: these are fixed ports, not flexible exits.
 - Re-solved blocks: `-1` relations between orbits are joined into classes, and every orbit after the first of its
@@ -1035,3 +1045,36 @@ Implementation choices made in milestone 4 that the rulings did not cover (to co
 - Older tests whose fixtures are symmetric now see fixed ports: the parity-join test expects the copy's join and
   has a twin on a non-symmetric variant; the thread-break tests use a single cross and a domino instead of two
   single crosses (any two single crosses are related by a translation or a half turn).
+
+### Amendment 5: ornaments along the path
+
+Ruling applied to this specification:
+
+1. Ornaments may be included in the solution path: they can be worked along the full crosses' path instead of
+   after them. Invariant 5 no longer requires that ornaments leave the full-cross route unchanged; it replaces the
+   milestone 3 choice that ornaments always follow the full crosses (amendment 3, ruling 1) and acceptance tests
+   that removing ornaments leaves the full-cross route unchanged. Ornaments still never enter the full-cross region
+   graph.
+
+Implementation choices made for amendment 5 that the ruling did not cover (to confirm):
+
+- One occupancy layer (5.7) for every connection: the full crosses and diagonal ornaments of all colours, the
+  finished pattern. The full-cross phase of amendment 3 existed to keep the old invariant 5; with ornaments on the
+  path it would give one connection two costs. Another colour's diagonal ornament now makes its cell non-blank for
+  every connection, as another colour's full cross does; another colour's orthogonal ornaments change nothing.
+- Placement (5.8): ornaments are sequenced with the full crosses, then single ornaments move between or inside
+  blocks (the insertion inside a block that 5.8 already allowed), alternating with 2-opt. Blocks fixed by symmetry
+  never change, so copies stay exact copies. Ornaments are still symmetry tokens and are never copied, so an
+  ornament that breaks a repeat also stops its copying.
+- The separate preference for a one-orthogonal-step connection to an ornament is dropped: connections are chosen by
+  cost alone, and with the default costs one orthogonal step is always the cheapest connection.
+- When a colour with fixed ports is also sequenced from its last block, the two orders are compared by the colour's
+  cost, which now includes the moves inside blocks.
+- A colour without ornaments, in a project without diagonal ornaments, routes exactly as before: the route JSON is
+  byte for byte the same on the test patterns compared. The demo now takes 5 threads instead of 4, with backside
+  cost 117 instead of 128 (two thread breaks at 10 against one: 137 against 138).
+- Single-source travel searches are kept on the travel grid and reused; the grid never changes during routing.
+
+Open question: an orthogonal ornament on an edge of a full cross (an outline) can now be worked before that cross,
+which then covers the ends of the outline stitch. Should such an ornament wait until the crosses it borders are
+stitched, as outlines usually are?

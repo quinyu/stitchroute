@@ -34,8 +34,9 @@ Sequencing works on ports, never on a block's inside:
 1. Nearest neighbour: from the current block's possible exits, the next block
    and entry are the cheapest by weighted travel; the travel cost counts as
    ``thread_break_cost`` when a thread break replaces it. Ties: no break
-   first, then entry hole ``(y, x)``, port index, block key. Ornament
-   sequencing also prefers a single orthogonal step to anything else.
+   first, then entry hole ``(y, x)``, port index, block key. Ornaments are
+   sequenced with the full-cross blocks of their colour (amendment 5; see
+   :mod:`.ornaments`).
 2. 2-opt on the block order with every block's ports fixed: reverse a run of
    blocks when that strictly lowers the total connection cost; deterministic
    scan order.
@@ -51,7 +52,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 
-from stitchroute.core.geometry import Corner, Diagonal, Hole, StepKind, step_kind
+from stitchroute.core.geometry import Corner, Diagonal, Hole
 from stitchroute.core.model import Ornament, Project, Segment
 from stitchroute.core.route import BacksideMove, CostBreakdown, Diagnostic, Severity, Thread
 
@@ -349,7 +350,6 @@ def sequence(
     grid: TravelGrid,
     *,
     anchor: Hole | None = None,
-    prefer_unit: bool = False,
     start: str | None = None,
 ) -> list[Placement]:
     """Nearest-neighbour order of the blocks, starting after ``anchor``.
@@ -369,7 +369,7 @@ def sequence(
     def break_candidate() -> tuple[tuple, BlockPorts, Entry]:
         p = min(remaining.values(), key=lambda q: (q.first_entry.key, q.block.key))
         e = p.first_entry
-        return ((1 if prefer_unit else 0, limit, True, *e.key[:3], p.block.key, e.variant), p, e)
+        return ((limit, True, *e.key[:3], p.block.key, e.variant), p, e)
 
     placements: list[Placement] = []
     current: BlockPorts | None = None
@@ -392,16 +392,12 @@ def sequence(
             for p, entry in index.get(hole, ()):
                 if p.block.id not in remaining:
                     continue
-                eff, brk, length = _connection(search, hole, grid)
-                unit = (
-                    prefer_unit and not brk and length == 1
-                    and step_kind(search.source(hole), hole) is StepKind.ORTHOGONAL
-                )
-                key = ((0 if unit else 1) if prefer_unit else 0, eff, brk, *entry.key[:3], p.block.key, entry.variant)
+                eff, brk, _ = _connection(search, hole, grid)
+                key = (eff, brk, *entry.key[:3], p.block.key, entry.variant)
                 if key < best[0]:
                     best = (key, p, entry)
         key, chosen, chosen_entry = best
-        brk = key[2]
+        brk = key[1]
         if current is not None:
             if brk:
                 entry = current_entry or current.first_entry
@@ -483,19 +479,21 @@ class _OpenThread:
 
 
 def assemble(
-    placements: Sequence[tuple[Placement, TravelGrid]],
+    placements: Sequence[Placement],
+    grid: TravelGrid,
     colour_id: str,
     *,
     first_thread: int = 0,
     fixed_blocks: frozenset[str] = frozenset(),
 ) -> tuple[list[Thread], list[Diagnostic]]:
-    """Join placed blocks into threads; each block is reached by travel on its own grid.
+    """Join placed blocks into threads, travelling on ``grid``.
 
     ``first_thread`` is the route index of the first thread, for diagnostics.
     ``fixed_blocks`` are the ids of blocks whose ports symmetry fixed: a seam
     between two full-cross blocks, one of them fixed, that is not one
     orthogonal step although their free ports would allow one is reported as
-    a ``symmetry_seam_nonunit`` warning.
+    a ``symmetry_seam_nonunit`` warning. Ornaments may lie between blocks:
+    seams are only checked between two consecutive full-cross blocks.
     """
     from .symmetry import seam_diagnostic  # symmetry builds on this module
 
@@ -509,7 +507,7 @@ def assemble(
         if open_thread is not None:
             threads.append(Thread(colour_id, tuple(open_thread.items), open_thread.breakdown))
 
-    for placement, grid in placements:
+    for placement in placements:
         items, block_diagnostics = block_items(placement.ports, placement.entry, placement.exit, grid)
         diagnostics.extend(block_diagnostics)
         breakdown = sum((grid.breakdown(m.path) for m in items if isinstance(m, BacksideMove)), CostBreakdown())

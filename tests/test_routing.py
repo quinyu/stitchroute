@@ -276,32 +276,6 @@ def test_thread_breaks_when_travel_is_longer_than_max_travel_length():
 # -- ornaments -------------------------------------------------------------------
 
 
-def _cross_part(route):
-    """(thread index, item) up to the last full-cross segment."""
-    flat = [(i, item) for i, t in enumerate(route.threads) for item in t.items]
-    last = max(k for k, (_, item) in enumerate(flat) if not isinstance(item, BacksideMove) and item.cell is not None)
-    return flat[: last + 1]
-
-
-def test_ornaments_do_not_change_the_full_cross_route():
-    cells = [(0, 0), (1, 0), (0, 1), (1, 1), (4, 0), (5, 0), (4, 1), (5, 1), (2, 4)]
-    ornaments = [
-        Ornament("d", DIAG, "red", Hole(2, 1), Hole(3, 2)),  # in the blank gap between the two blocks
-        Ornament("e", DIAG, "red", Hole(3, 0), Hole(2, 1)),
-        Ornament("b", ORTHO, "red", Hole(2, 2), Hole(3, 2)),
-        Ornament("f", ORTHO, "red", Hole(10, 10), Hole(11, 10)),
-    ]
-    plain, decorated = project(cells), project(cells, ornaments)
-    plain_route, decorated_route = route_project(plain), route_project(decorated)
-    assert_valid(plain, plain_route)
-    assert_valid(decorated, decorated_route)
-    assert _cross_part(decorated_route) == _cross_part(plain_route)
-    # Ornaments come after every full cross.
-    kinds = [s.kind for s in segments(decorated_route)]
-    first_ornament = kinds.index(SegmentKind.ORNAMENT)
-    assert SegmentKind.FULL_CROSS_DIAGONAL not in kinds[first_ornament:]
-
-
 def test_ornament_is_worked_from_the_end_one_orthogonal_step_away():
     p = project(FIXTURES["2x2"], [Ornament("a", ORTHO, "red", Hole(0, 0), Hole(0, 1))])
     route = route_project(p)
@@ -352,7 +326,7 @@ def test_step_count_is_segments_plus_travel_units_plus_starts_and_ends():
     """Acceptance test 10."""
     cells = [(1, 1), (2, 1), (1, 2), (2, 2), (5, 2), (0, 9), (2, 9)]
     ornaments = [Ornament("a", ORTHO, "red", Hole(0, 0), Hole(0, 1)), Ornament("f", DIAG, "red", Hole(11, 0), Hole(12, 1))]
-    p = project(cells, ornaments, thread_break_cost=12)
+    p = project(cells, ornaments, thread_break_cost=20)
     route = route_project(p)
     assert_valid(p, route)
     assert len(route.threads) > 1 and any(m.length > 1 for m in moves(route))

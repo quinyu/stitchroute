@@ -113,10 +113,9 @@ def test_threads_of_one_colour_stay_together_in_their_own_order():
         ("blue", (StepFlag.COLOUR_CHANGE,)),
     ]
     assert route.colour_changes == 1
-    cross_grid = TravelGrid.for_project(p, with_ornaments=False)
-    ornament_grid = TravelGrid.for_project(p, with_ornaments=True)
-    plan = plan_colour(p, "red", analyse_symmetry(p), cross_grid)
-    red_threads, _ = route_colour(p, "red", cross_grid, ornament_grid, plan=plan)
+    grid = TravelGrid.for_project(p)
+    plan = plan_colour(p, "red", analyse_symmetry(p), grid)
+    red_threads, _ = route_colour(p, "red", grid, plan=plan)
     assert list(route.threads[:2]) == red_threads  # the single-colour order, unchanged
     assert [d.code for d in route.diagnostics] == ["symmetry_copied", "thread_break"]
     assert route.diagnostics[1].message.startswith("thread 1 (red) starts at")
@@ -152,7 +151,7 @@ def test_a_gap_link_beside_another_colour_pays_no_empty_cell_penalty():
     assert red_link(beside_blue) == 1
 
 
-# -- 5. ornaments are ignored while full crosses are routed -------------------------------------------
+# -- 5. ornaments are worked along their colour's path (amendment 5) ---------------------------
 
 
 ORNAMENTS = [
@@ -165,44 +164,52 @@ ORNAMENTS = [
 CELLS = block(1, 1, "red") | block(5, 1, "blue") | block(1, 4, "blue") | block(5, 4, "red") | {(8, 1): "gold"}
 
 
-def test_ornaments_do_not_change_any_full_cross_route():
-    plain, decorated = project(CELLS), project(CELLS, ORNAMENTS)
-    plain_route, decorated_route = route_project(plain), route_project(decorated)
-    assert_valid(plain, plain_route)
-    assert_valid(decorated, decorated_route)
-    plain_groups, decorated_groups = by_colour(plain_route), by_colour(decorated_route)
-    assert list(plain_groups) == list(decorated_groups) == ["red", "blue", "gold"]
-    for colour in plain_groups:
-        assert cross_part(decorated_groups[colour]) == cross_part(plain_groups[colour])
-    for p in (project(CELLS, [o for o in ORNAMENTS if o.kind is DIAG]), project(CELLS, [o for o in ORNAMENTS if o.kind is ORTHO])):
-        groups = by_colour(route_project(p))
-        assert all(cross_part(groups[c]) == cross_part(plain_groups[c]) for c in plain_groups)
+def test_other_colours_orthogonal_ornaments_change_no_route():
+    """Orthogonal ornaments occupy no cell: another colour's never changes a colour's threads."""
+    reference = by_colour(route_project(project(CELLS)))
+    for colour in ("red", "blue", "gold"):
+        others = [o for o in ORNAMENTS if o.kind is ORTHO and o.colour_id != colour]
+        p = project(CELLS, others)
+        route = route_project(p)
+        assert_valid(p, route)
+        assert by_colour(route)[colour] == reference[colour]
 
 
-# -- 6. the ornament layer is fixed before ornaments are routed -------------------------------------------
-
-
-def test_ornament_layer_is_fixed_and_shared(monkeypatch):
+def test_each_colour_works_its_own_ornaments_and_only_those():
     p = project(CELLS, ORNAMENTS)
-    expected_ornament_layer = frozenset(CELLS) | {(3, 1), (3, 3), (9, 1)}  # the three diagonal ornaments' cells
-    assert TravelGrid.for_project(p).occupied == expected_ornament_layer
-    assert TravelGrid.for_project(p, with_ornaments=False).occupied == frozenset(CELLS)
+    route = route_project(p)
+    assert_valid(p, route)
+    for colour, items_by_thread in by_colour(route).items():
+        ornaments = {
+            (i.p1, i.p2) if i.p1 < i.p2 else (i.p2, i.p1)
+            for items in items_by_thread
+            for i in items
+            if not isinstance(i, BacksideMove) and i.kind is SegmentKind.ORNAMENT
+        }
+        assert ornaments == {(o.p1, o.p2) for o in ORNAMENTS if o.colour_id == colour}
+
+
+# -- 6. the occupancy layer is fixed before routing and shared ---------------------------------------
+
+
+def test_occupancy_layer_is_fixed_and_shared(monkeypatch):
+    """One layer for every colour and every travel: all full crosses and all diagonal ornaments."""
+    p = project(CELLS, ORNAMENTS)
+    expected_layer = frozenset(CELLS) | {(3, 1), (3, 3), (9, 1)}  # the three diagonal ornaments' cells
+    assert TravelGrid.for_project(p).occupied == expected_layer
 
     seen = []
     original = engine.assemble
 
-    def spy(placements, colour_id, **kwargs):
-        seen.append((colour_id, [(pl.block.kind.value, grid) for pl, grid in placements]))
-        return original(placements, colour_id, **kwargs)
+    def spy(placements, grid, colour_id, **kwargs):
+        seen.append((colour_id, grid))
+        return original(placements, grid, colour_id, **kwargs)
 
     monkeypatch.setattr(engine, "assemble", spy)
     route_project(p)
     assert [c for c, _ in seen] == ["red", "blue", "gold"]
-    ornament_grids = {grid for _, used in seen for kind, grid in used if kind == "ornament"}
-    cross_grids = {grid for _, used in seen for kind, grid in used if kind != "ornament"}
-    assert len(ornament_grids) == 1 and len(cross_grids) == 1  # one layer each, built before routing
-    assert next(iter(ornament_grids)).occupied == expected_ornament_layer
-    assert next(iter(cross_grids)).occupied == frozenset(CELLS)
+    assert all(grid is seen[0][1] for _, grid in seen)  # one grid object, built before routing
+    assert seen[0][1].occupied == expected_layer
 
 
 def test_routing_order_does_not_change_any_colours_route():
