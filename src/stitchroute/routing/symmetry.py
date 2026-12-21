@@ -17,7 +17,8 @@ Detection (no floats, no tolerances):
 * Translations: the minimal ``(tx, ty)`` with ``tx, ty >= 0``, not both 0,
   in the order ``tx + ty``, then ``ty``, then ``tx``, that agrees with the
   pattern wherever the shifted pattern overlaps the token bounding box (in
-  both directions) and repeats at least one token. Overlap comparison allows a
+  both directions) and repeats every token: each token's image or pre-image
+  lies in the box (two periods at least). Overlap comparison allows a
   trailing partial period.
 * Mirrors and rotations: exact set equality of the transformed tokens with
   the tokens. Set equality forces the token bounding box onto itself, so only
@@ -411,22 +412,44 @@ class TokenSet:
                 return False
         return pairs > 0
 
-    def translation_holds(self, tx: int, ty: int) -> bool:
-        """:meth:`holds_on_overlap` for ``translate(tx, ty)`` with ``tx, ty >= 0``, on the bitmaps.
+    def every_token_repeats(self, iso: Isometry) -> bool:
+        """Every token's image or pre-image under ``iso`` lies in the box: nothing appears only once.
 
-        A token at position ``p`` stays in the box when shifted iff ``p + T``
-        is a valid position of its class, so both directions of the overlap
-        comparison say: the bitmap shifted by ``T`` equals the bitmap on the
-        window ``T <= q <= (max_x, max_y)``.
+        With :meth:`holds_on_overlap` this is the two-period rule for
+        translations: the pattern is made only of repeated material, so it
+        holds at least two copies of every part (trailing partial periods and
+        gaps between copies allowed). A single motif whose border happens to
+        line up after a large shift is not a repeat.
+        """
+        inverse = iso.inverse()
+        return all(
+            _inside(transform_token(iso, t), self.box) or _inside(transform_token(inverse, t), self.box)
+            for t in self.probes
+        )
+
+    def translation_holds(self, tx: int, ty: int) -> bool:
+        """:meth:`holds_on_overlap` and :meth:`every_token_repeats` for ``translate(tx, ty)``, ``tx, ty >= 0``.
+
+        Worked on the bitmaps. A token at position ``p`` stays in the box when
+        shifted iff ``p + T`` is a valid position of its class, so both
+        directions of the overlap comparison say: the bitmap shifted by ``T``
+        equals the bitmap on the window ``T <= q <= (max_x, max_y)``. The
+        window is also where a shift by ``-T`` stays in the box; a token
+        outside both the window and the positions that stay in the box shifted
+        by ``+T`` appears only once.
         """
         stride = self.stride
         shift = ty * stride + tx
         pairs = False
         for bitmap in self.bitmaps:
             if tx > bitmap.max_x or ty > bitmap.max_y:
-                continue  # no token of this class stays in the box
-            rows = ((self.comb >> (ty * stride)) << (ty * stride)) & ((1 << ((bitmap.max_y + 1) * stride)) - 1)
+                return False  # no token of this class stays in the box either way
+            low_rows = (1 << ((bitmap.max_y + 1) * stride)) - 1
+            rows = ((self.comb >> (ty * stride)) << (ty * stride)) & low_rows
             window = rows * ((1 << (bitmap.max_x + 1)) - (1 << tx))
+            forward = (self.comb & ((1 << ((bitmap.max_y - ty + 1) * stride)) - 1)) * ((1 << (bitmap.max_x - tx + 1)) - 1)
+            if bitmap.bits & ~(window | forward):
+                return False
             shifted = bitmap.bits << shift
             if (shifted ^ bitmap.bits) & window:
                 return False
@@ -436,7 +459,7 @@ class TokenSet:
 
 
 def minimal_translation(tokens: TokenSet) -> tuple[int, int] | None:
-    """The first translation that holds on the overlap, by ``tx + ty``, then ``ty``, then ``tx``.
+    """The first translation that holds on the overlap and repeats every token, by ``tx + ty``, then ``ty``, then ``tx``.
 
     Exactly the same result as trying every ``(tx, ty)`` in that order, but
     candidates are pruned first with two anchor tokens: if anchor ``a`` shifted

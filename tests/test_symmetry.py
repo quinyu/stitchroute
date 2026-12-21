@@ -333,7 +333,8 @@ def test_translation_check_and_search_match_brute_force(tokens):
     for tx in range(x1 - x0 + 2):
         for ty in range(y1 - y0 + 2):
             if (tx, ty) != (0, 0):
-                assert ts.translation_holds(tx, ty) == ts.holds_on_overlap(translate(tx, ty))
+                t = translate(tx, ty)
+                assert ts.translation_holds(tx, ty) == (ts.holds_on_overlap(t) and ts.every_token_repeats(t))
                 if ts.translation_holds(tx, ty):
                     holding.append((tx, ty))
     expected = min(holding, key=lambda t: (t[0] + t[1], t[1], t[0])) if holding else None

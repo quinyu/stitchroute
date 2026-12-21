@@ -137,7 +137,8 @@ tests/
   `(a/c, b/c)`).
 * Bands are maximal runs of non-empty rows. Each band, each colour layer of
   a band and the whole pattern are searched for the minimal translation
-  (overlap comparison, `tx + ty`, then `ty`, then `tx`), and for mirrors and
+  (overlap comparison, `tx + ty`, then `ty`, then `tx`; every token must
+  reappear one period away, so at least two periods), and for mirrors and
   rotations (exact set equality).
 * Full-cross blocks of one colour that `+1` generators map exactly onto each
   other form an orbit. Its first block in canonical order is solved with its
