@@ -5,11 +5,11 @@
     or wrong command line.
 
 ``python -m stitchroute.cli route project.json -o route.json``
-    Validate the project, route it (one colour in use only, for now), check
-    the route against every route invariant and write it as deterministic
-    JSON. Exit status 0 routed (warnings such as ``perfect_fallback`` are
-    printed but do not fail), 1 invalid project, project refused or invalid
-    route, 2 a file could not be read or written or wrong command line.
+    Validate the project, route every colour, check the route against every
+    route invariant and write it as deterministic JSON. Exit status 0 routed
+    (warnings such as ``perfect_fallback`` are printed but do not fail), 1
+    invalid project, project that cannot be routed or invalid route, 2 a file
+    could not be read or written or wrong command line.
 """
 
 from __future__ import annotations
@@ -82,9 +82,10 @@ def _route(args: argparse.Namespace) -> int:
             print(f"warning: [{diagnostic.code}] {diagnostic.message}", file=sys.stderr)
     moves = [m for t in route.threads for m in t.backside_moves]
     print(
-        f"{args.output}: {len(route.threads)} thread(s), {route.segment_count} front segments,"
-        f" {sum(m.length for m in moves)} travel steps, {len(route.steps)} steps,"
-        f" backside cost {sum(t.cost_breakdown.total for t in route.threads)}"
+        f"{args.output}: {len(route.present_colours)} colour(s), {len(route.threads)} thread(s),"
+        f" {route.segment_count} front segments, {sum(m.length for m in moves)} travel steps,"
+        f" {len(route.steps)} steps, backside cost {sum(t.cost_breakdown.total for t in route.threads)},"
+        f" {route.colour_changes} colour change(s) costing {route.colour_change_cost_total}"
     )
     return 0
 

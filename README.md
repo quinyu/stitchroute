@@ -14,9 +14,13 @@ López-Ortiz, "Cross-Stitching Using Little Thread" (CCCG 2005): every backside
 move inside a region is one orthogonal step. Straight chains of separate
 cells (diagonal, or with a one-cell gap) are stitched one cross at a time by
 Lemma 2. Blocks are ordered by nearest neighbour and 2-opt on integer travel
-costs, and ornaments are routed after the full crosses. Projects with more
-than one colour in use are refused. Symmetry, multi-colour ordering, PDF
-export and GUI replay come in later milestones.
+costs, and ornaments are routed after the full crosses.
+
+Milestone 3 routes every colour: each colour independently with the
+single-colour engine, the colour groups stitched in palette order, each
+thread in one colour. The route reports its colours, colour changes and
+their total cost. Symmetry, PDF export and GUI replay come in later
+milestones.
 
 ## Running
 
@@ -51,7 +55,7 @@ src/stitchroute/
     travel.py        integer Dijkstra on the hole grid, cost breakdowns
     blocks.py        blocks and their ports, nearest neighbour, 2-opt, threads
     compile.py       NeedleStep compilation, check_compiled
-    engine.py        route_project
+    engine.py        route_project (all colours, palette order), route_colour
   export/          later: PDF export
   gui/             PySide6 only: app.py, main_window.py, chart_view.py
   cli.py           python -m stitchroute.cli validate | route
@@ -90,11 +94,17 @@ tests/
 | `duplicate-segment`, `missing-segment` | every required segment is worked exactly once |
 | `steps-not-compiled` | `Route.steps` is not exactly what the threads compile to (`routing.compile.check_compiled`) |
 
-## Routing (milestone 2)
+## Routing (milestones 2 and 3)
 
 * A cell is non-blank iff it has a full cross or a diagonal ornament; an
-  orthogonal ornament lies on an edge. While full-cross blocks are joined,
-  only full crosses count, so ornaments cannot change the full-cross route.
+  orthogonal ornament lies on an edge. While full crosses are routed, the
+  non-blank cells are the full crosses of all colours and ornaments are
+  ignored, so ornaments cannot change any full-cross route. Ornaments are
+  routed with the full crosses and diagonal ornaments of all colours as
+  non-blank. Both sets are fixed before routing starts.
+* Colours are routed independently and stitched in palette order. A colour
+  change always ends a thread, so it costs `colour_change_cost` and no
+  travel; every colour order has the same number of changes.
 * A 4-connected block is entered at an under corner and left at an over
   corner of its first cell in row-major order (four port pairs). A move that
   is not one orthogonal step inside such a block is a bug and stops routing

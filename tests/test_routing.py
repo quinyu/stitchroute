@@ -342,16 +342,6 @@ def test_step_count_is_segments_plus_travel_units_plus_starts_and_ends():
     assert sum(s.cost for s in route.steps) == sum(t.cost_breakdown.total for t in route.threads)
 
 
-def test_multi_colour_projects_are_refused():
-    p = Project(6, 6, colours=[RED, BLUE])
-    p.set_cell(0, 0, "red")
-    p.set_cell(3, 3, "blue")
-    with pytest.raises(RoutingError) as info:
-        route_project(p)
-    assert info.value.code == "multi_colour_not_supported"
-    assert "2 colours (red, blue)" in info.value.message
-
-
 def test_unused_palette_colours_do_not_count():
     p = Project(6, 6, colours=[RED, BLUE])
     p.set_cell(0, 0, "blue")

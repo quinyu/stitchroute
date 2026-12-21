@@ -45,7 +45,7 @@ class AmbiguousTieError(StitchrouteError):
 
 
 class RoutingError(StitchrouteError):
-    """The router refuses a project. ``code`` names the reason, for example ``multi_colour_not_supported``."""
+    """The router cannot route a project. ``code`` names the reason, for example ``perfect_construction_failed``."""
 
     def __init__(self, code: str, message: str) -> None:
         self.code = code

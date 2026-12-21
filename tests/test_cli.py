@@ -85,21 +85,41 @@ def test_route_writes_deterministic_json(tmp_path, capsys):
     assert doc["format"] == "stitchroute.route" and doc["summary"]["steps"] == len(route.steps)
     assert set(doc["threads"][0]) >= {"colour", "cost_breakdown", "items"}
     assert out == (
-        f"{out_path}: {len(route.threads)} thread(s), 27 front segments, {doc['summary']['travel_steps']} travel steps,"
-        f" {len(route.steps)} steps, backside cost {doc['summary']['backside_cost']}\n"
+        f"{out_path}: 1 colour(s), {len(route.threads)} thread(s), 27 front segments,"
+        f" {doc['summary']['travel_steps']} travel steps, {len(route.steps)} steps,"
+        f" backside cost {doc['summary']['backside_cost']}, 0 colour change(s) costing 0\n"
     )
     assert err == ""
     assert cli.main(["route", str(path), "--output", str(out_path)]) == 0
     assert out_path.read_text(encoding="utf-8") == text
 
 
-def test_route_refuses_more_than_one_colour(tmp_path, capsys):
+def test_route_multi_colour_project(tmp_path, capsys):
     path, out_path = tmp_path / "demo.json", tmp_path / "route.json"
     serialization.save(demo_project(), path)
+    assert cli.main(["route", str(path), "-o", str(out_path)]) == 0
+    out, err = capsys.readouterr()
+    route = route_project(demo_project())
+    text = out_path.read_text(encoding="utf-8")
+    assert text == serialization.dumps_route(route)
+    summary = json.loads(text)["summary"]
+    assert summary["present_colours"] == [c.id for c in demo_project().colours] == ["rose", "leaf", "gold"]
+    assert (summary["colour_changes"], summary["colour_change_cost"], summary["colour_change_cost_total"]) == (2, 2, 4)
+    assert out.startswith(f"{out_path}: 3 colour(s), {len(route.threads)} thread(s), 116 front segments,")
+    assert out.endswith(", 2 colour change(s) costing 4\n")
+    assert err == ""
+    assert cli.main(["route", str(path), "-o", str(out_path)]) == 0
+    assert out_path.read_text(encoding="utf-8") == text
+
+
+def test_route_reports_a_routing_error(tmp_path, capsys, monkeypatch):
+    path, out_path = tmp_path / "heart.json", tmp_path / "route.json"
+    serialization.save(one_colour_project(), path)
+    original = perfect.route_region
+    monkeypatch.setattr(perfect, "route_region", lambda *a, **k: (lambda s: [s[0], s[-1], *s[1:-1]])(original(*a, **k)))
     assert cli.main(["route", str(path), "-o", str(out_path)]) == 1
     err = capsys.readouterr().err
-    assert err.startswith(f"{path}: cannot route: the project uses 3 colours")
-    assert "[multi_colour_not_supported]" in err
+    assert err.startswith(f"{path}: cannot route: ") and err.rstrip().endswith("[perfect_construction_failed]")
     assert not out_path.exists()
 
 

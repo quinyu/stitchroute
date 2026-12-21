@@ -147,6 +147,10 @@ Route
   threads: [Thread]
   steps: [NeedleStep]            # compiled from threads (routing/compile.py); never edited separately
   diagnostics: [Diagnostic]
+  colour_change_cost: int = 0    # the project's colour_change_cost when the route was built
+  present_colours                # derived: the threads' colours, each once, in order of first use
+  colour_changes                 # derived: consecutive threads of different colours
+  colour_change_cost_total       # derived: colour_changes * colour_change_cost
 
 Diagnostic
   severity: "info" | "warning"
@@ -159,7 +163,8 @@ Diagnostic
 JSON serialization must be deterministic: stable key order, stable list order, no set iteration.
 
 **Route JSON** (`core/serialization.py`, written by `route`): `format: "stitchroute.route"`, `schema_version: 1`, then
-`summary` (threads, front_segments, backside_moves, travel_steps, steps, backside_cost), `threads` (each with
+`summary` (threads, front_segments, backside_moves, travel_steps, steps, backside_cost, present_colours,
+colour_changes, colour_change_cost, colour_change_cost_total), `threads` (each with
 `colour`, `cost_breakdown` including `total`, and `items`: `segment` items, and `backside_move` items with p1, p2,
 length, diagonal, cost, path and step_costs), `steps` (kind, colour, p1, p2, the segment as `{thread, item}` or
 `null`, cost, flags) and `diagnostics` (severity, code, message).
@@ -399,8 +404,21 @@ For MVP, route one colour at a time. Do not interleave colours by default; inter
 3. Cost between colour blocks is the best port-to-port travel cost between their boundary ports plus `colour_change_cost`.
 4. Emit one or more `Thread` objects. Each thread is one continuous physical thread of one colour.
 
-Milestone 2 routes projects with one colour in use (palette colours with no stitches do not count). A project with
-more than one colour in use is refused with the error `multi_colour_not_supported`.
+Milestone 2 routed projects with one colour in use and refused others. Milestone 3 (amendment 3) routes every colour:
+
+- Every colour in use (palette colours with no stitches do not count) is routed independently by the single-colour
+  engine: its full-cross blocks, then its ornaments. Each `Thread` contains exactly one colour.
+- Threads of different colours cannot be joined by backside travel: every colour change ends the current thread
+  and starts a new one. The only cost between colours is `colour_change_cost` per colour change, and every order of
+  the colour groups has the same number of changes (colours in use − 1), so a search over colour orders (items 2
+  and 3 above) has no effect in this cost model and is not implemented.
+- **Palette order (`Project.colours`) is the canonical colour order**, until a spatial cross-colour cost is
+  introduced. Within a colour, the thread order of the single-colour router is kept. The colour groups are
+  concatenated into `Route.threads` in that order.
+- The first step (`thread_start`) of a thread whose colour differs from the previous thread's has the flag
+  `colour_change`; a new thread of the same colour has `thread_break`.
+- The route reports `present_colours`, `colour_changes` (colour transitions between consecutive threads) and
+  `colour_change_cost_total` (`colour_changes × colour_change_cost`), on `Route` and in the route JSON summary.
 
 ### 5.7 Travel cost model
 
@@ -416,7 +434,11 @@ For a backside travel path on the hole grid with `L` grid steps:
 - Long jump: for each step after the first, add `long_jump_penalty` (default `1`). Equivalently, a move of length `L` costs `L + (L − 1) * long_jump_penalty` before other penalties.
 - Thread break: compare the best travel cost to `thread_break_cost` (default `10`). If `travel_cost > thread_break_cost`, split the thread. If equal, prefer continuing the thread (no break).
 - If `max_travel_length` is set and the best travel length exceeds it, split the thread. There is no hard maximum unless it is set; the default is `None`.
-- Travel between the full-cross blocks of a colour counts only full crosses as non-blank: the ornaments are not stitched yet, and removing them cannot change the full-cross route (invariant 5). Ornament connections also count diagonal ornaments.
+- Occupancy layers (amendment 3). The non-blank cells depend on the phase, never on the colour being routed:
+  - **Full-cross phase** of any colour: the full-cross cells of all colours (the full-cross layer of the pattern). Ornaments of every kind are ignored, so removing or adding ornaments cannot change any full-cross route (invariant 5).
+  - **Ornament phase** of any colour: the full-cross cells of all colours plus the cells of all diagonal ornaments of all colours. Orthogonal ornaments occupy no cell.
+  - Both sets are fixed before routing begins, so the order in which colours or ornaments are routed cannot change a travel cost.
+  - For a one-colour project, "the full crosses of all colours" is that colour's full crosses.
 
 Implement travel with Dijkstra/A* on the hole grid. The state may include whether a step has already been taken, so the long-jump penalty is applied per step after the first. Do not use floats.
 
@@ -455,7 +477,7 @@ Each step should carry:
 
 Compilation lives in `routing/compile.py` (`compile_steps`, `compile_route`; `check_compiled` reports steps that are not exactly what the threads compile to). Per thread: `thread_start` at the first segment's `p1`, one `front_stitch` per segment, one `travel` step per unit step of each backside move carrying that step's cost, `thread_end` at the last segment's `p2`. Flags: `diagonal_backside` on a diagonal unit travel step; `long_jump` on every unit step of a move longer than one step; `ornament` on an ornament's front stitch; `thread_break` on a `thread_start` that follows a thread of the same colour, `colour_change` on one that follows a different colour. Flags are listed sorted by value, without repeats. The step count is front segments + travel unit steps + 2 × threads.
 
-Diagnostics: `perfect_fallback` (warning: a chain move that was not one orthogonal step was replaced by weighted travel), `thread_break` (info), `nothing_to_route` (info: the project has no stitches). Routing errors (`RoutingError`, with a code): `multi_colour_not_supported`, `perfect_construction_failed`, `no_travel`.
+Diagnostics: `perfect_fallback` (warning: a chain move that was not one orthogonal step was replaced by weighted travel), `thread_break` (info), `nothing_to_route` (info: the project has no stitches). Routing errors (`RoutingError`, with a code): `perfect_construction_failed`, `no_travel`. (`multi_colour_not_supported` existed in milestone 2 only.)
 
 ---
 
@@ -670,7 +692,7 @@ All commands must be deterministic.
 
 `validate`: exit status 0 valid, 1 invalid, 2 unreadable file or usage error.
 
-`route` (milestone 2): validates the project first, routes it (one colour only), checks the route with `validate_route` and `check_compiled`, and writes the route JSON (3.1). Exit status 0 on success; 1 for an invalid project, a project that cannot be routed (for example more than one colour) or a route that breaks an invariant (nothing is written); 2 for read or write errors and usage errors. Warnings go to stderr and do not change the exit status. `export-pdf` comes in a later milestone.
+`route` (milestones 2 and 3): validates the project first, routes every colour (5.6), checks the route with `validate_route` and `check_compiled`, and writes the route JSON (3.1). Exit status 0 on success; 1 for an invalid project, a project that cannot be routed (a routing error) or a route that breaks an invariant (nothing is written); 2 for read or write errors and usage errors. Warnings go to stderr and do not change the exit status. `export-pdf` comes in a later milestone.
 
 ---
 
@@ -687,14 +709,14 @@ src/stitchroute/
     determinism.py      # canonical ordering, integer costs, no RNG
     errors.py           # ModelError, ProjectFormatError, RoutingError, ...
     samples.py          # demo project
-  routing/              # milestone 2: one colour
+  routing/              # milestones 2 and 3
     segments.py         # atomic front segments
     perfect.py          # Lemma 3 (4-connected regions) and Lemma 2 (chains)
     travel.py           # weighted hole-grid travel (Dijkstra)
     blocks.py           # block construction and ports, sequencing, 2-opt, thread splitting
     compile.py          # NeedleStep compilation and check_compiled
-    engine.py           # route_project
-    colours.py          # later: colour ordering and thread paths
+    engine.py           # route_project: every colour in palette order; route_colour
+    colours.py          # later: a spatial colour order, if a cross-colour cost is introduced
     symmetry.py         # later: band decomposition, generators, orientation signs
   export/               # later
     chart_pdf.py
@@ -758,6 +780,16 @@ Perfect-construction tests (amendment 2):
 - A straight diagonal chain of 5 is stitched X-by-X with unit orthogonal moves only.
 - A horizontal gap-2 chain of 2 cells is joined by one orthogonal step that pays `empty_cell_penalty`.
 
+Multi-colour tests (amendment 3):
+
+- Two adjacent colours: both routed, every thread one colour, route and compiled steps valid, `colour_changes == 1`, and `colour_change` only on the first step of the second colour group.
+- Three colours: `colour_changes == 2`, colour groups in palette order, identical output on repeated runs.
+- A colour that needs several threads keeps its own thread order, and no other colour is stitched between them.
+- A step beside or across a full cross of another colour pays no `empty_cell_penalty`.
+- Adding or removing ornaments (diagonal and orthogonal) does not change any colour's full-cross route.
+- The ornament layer is fixed before ornaments are routed; changing the colour order or the ornament order changes no colour's route.
+- The CLI routes a multi-colour project deterministically; `validate_route` still enforces single-colour threads, alternation, under before over and the global over-diagonal.
+
 ### Symmetry tests
 
 16. **Front-front chiral repeat:** 2-colour fixture with oriented Y-branch, hollow ring, and blue lattice; horizontal translation detected with sign `+1`; route copied across periods; zero seam violations.
@@ -795,6 +827,8 @@ Hypothesis runs derandomised globally: `settings(derandomize=True, database=None
 - Ornaments are one cell step, separate blocks, not part of the full-cross region graph.
 - A cell is non-blank iff it contains a full cross or a diagonal ornament; orthogonal ornaments are edge ornaments.
 - 4-connected regions follow Lemma 3 exactly; a move that is not one orthogonal step inside such a region is an error, never a fallback.
+- Colours are routed independently and stitched in palette order; threads of different colours are never joined by travel.
+- Occupancy: full-cross phase = full crosses of all colours; ornament phase = full crosses of all colours + diagonal ornaments of all colours; both fixed before routing.
 - Route copying is allowed only across orientation-preserving (`+1`) generators; orientation-reversing (`−1`) generators require deterministic re-solving.
 - Front-back pairs: solve the pair’s members independently, then copy the solved pair across composite `+1` translations.
 - Symmetry detection runs per band and per colour layer.
@@ -865,7 +899,7 @@ Rulings applied to this specification:
    replay or `cross_first` yet.
 7. `route` CLI command and route JSON (3.1, 9).
 
-Implementation choices made in milestone 2 that the rulings did not cover (to confirm):
+Implementation choices made in milestone 2 that the rulings did not cover (all confirmed in amendment 3):
 
 - Phase occupancy (5.7): while full-cross blocks are joined, only full crosses count as non-blank; ornament
   connections also count diagonal ornaments. This keeps the blank-cell rule and invariant 5 both true: a diagonal
@@ -877,3 +911,25 @@ Implementation choices made in milestone 2 that the rulings did not cover (to co
   when nothing follows it, left at its root's first over corner in port order.
 - Zero-length travel between blocks starts a new thread (5.5). Routing errors carry a code (5.9), which the CLI
   prints.
+
+### Amendment 3: milestone 3, multi-colour routing
+
+Rulings applied to this specification:
+
+1. The milestone 2 choices are confirmed: ornaments are always added after the full-cross phase; regions expose only
+   the four ports at the canonical root (no Theorem 5 flexible exits); zero-length joins start a new thread; Lemma 2
+   chains in the four gap directions, with `perfect_fallback` only for chains; full-cross routes do not depend on
+   ornaments.
+2. Occupancy (5.7): the full-cross phase counts the full crosses of all colours and ignores ornaments; the ornament
+   phase also counts the diagonal ornaments of all colours; both sets are fixed before routing.
+3. Every colour is routed independently and colour groups are stitched in palette order, the canonical colour
+   order until a spatial cross-colour cost is introduced. No search over colour orders (5.6).
+4. The route reports `present_colours`, `colour_changes` and `colour_change_cost_total` (3, 3.1, 5.6).
+5. `route` accepts multi-colour projects; exit codes unchanged (9).
+6. Not yet: symmetry detection, PDF export, GUI replay, `cross_first`.
+
+Implementation choices made in milestone 3 that the rulings did not cover (to confirm):
+
+- `Route` stores the `colour_change_cost` it was built with, so `colour_change_cost_total` is derived from the route
+  alone; `present_colours` is listed by colour id in the JSON summary.
+- `thread_break` diagnostics number threads across the whole route and name the colour.

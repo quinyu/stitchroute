@@ -452,9 +452,12 @@ class _OpenThread:
 
 
 def assemble(
-    placements: Sequence[tuple[Placement, TravelGrid]], colour_id: str
+    placements: Sequence[tuple[Placement, TravelGrid]], colour_id: str, *, first_thread: int = 0
 ) -> tuple[list[Thread], list[Diagnostic]]:
-    """Join placed blocks into threads; each block is reached by travel on its own grid."""
+    """Join placed blocks into threads; each block is reached by travel on its own grid.
+
+    ``first_thread`` is the route index of the first thread, for diagnostics.
+    """
     threads: list[Thread] = []
     diagnostics: list[Diagnostic] = []
     open_thread: _OpenThread | None = None
@@ -495,7 +498,8 @@ def assemble(
                     Diagnostic(
                         Severity.INFO,
                         "thread_break",
-                        f"thread {len(threads)} starts at {target} (block {placement.block.id}) instead of"
+                        f"thread {first_thread + len(threads)} ({colour_id}) starts at {target}"
+                        f" (block {placement.block.id}) instead of"
                         f" travelling from {previous_exit}: {reason}",
                     )
                 )

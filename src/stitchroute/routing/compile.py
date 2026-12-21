@@ -56,10 +56,12 @@ def compile_steps(threads: Iterable[Thread]) -> tuple[NeedleStep, ...]:
     return tuple(steps)
 
 
-def compile_route(threads: Iterable[Thread], diagnostics: Iterable[Diagnostic] = ()) -> Route:
+def compile_route(
+    threads: Iterable[Thread], diagnostics: Iterable[Diagnostic] = (), *, colour_change_cost: int = 0
+) -> Route:
     """A :class:`Route` of ``threads`` with its steps compiled."""
     threads = tuple(threads)
-    return Route(threads, compile_steps(threads), tuple(diagnostics))
+    return Route(threads, compile_steps(threads), tuple(diagnostics), colour_change_cost)
 
 
 def check_compiled(route: Route) -> tuple[RouteIssue, ...]:

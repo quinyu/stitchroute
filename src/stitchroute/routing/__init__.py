@@ -1,4 +1,4 @@
-"""Routing engine: turns a one-colour project into a route (milestone 2).
+"""Routing engine: turns a project into a route, colour by colour in palette order.
 
 Modules: :mod:`.segments` (atomic front segments), :mod:`.blocks` (blocks,
 ports, sequencing, thread splitting), :mod:`.perfect` (perfect stitching of

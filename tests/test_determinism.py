@@ -133,6 +133,7 @@ SCRIPT = textwrap.dedent(
     one.add_ornament(Ornament("b", OrnamentKind.ORTHOGONAL, project.colours[0].id, Hole(4, 5), Hole(5, 5)))
     one.add_ornament(Ornament("a", OrnamentKind.DIAGONAL, project.colours[0].id, Hole(0, 8), Hole(1, 7)))
     sys.stdout.write(dumps_route(route_project(one)))
+    sys.stdout.write(dumps_route(route_project(project)))
     """
 )
 
@@ -147,7 +148,8 @@ def test_output_is_identical_across_hash_seeds():
     assert len(outputs) == 1
     (output,) = outputs
     assert "missing-segment" in output and "items-not-alternating" in output
-    assert output.count("\"format\": \"stitchroute.route\"") == 1
+    assert output.count("\"format\": \"stitchroute.route\"") == 2  # one colour, then the three-colour demo
+    assert "\"colour_changes\": 2" in output
 
 
 FORBIDDEN_MODULES = {"random", "secrets", "uuid"}

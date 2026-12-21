@@ -213,12 +213,15 @@ class Route:
     """Threads in working order, their compiled replay steps, and diagnostics.
 
     Build routes with :func:`stitchroute.routing.compile.compile_route`, which
-    compiles ``steps`` from ``threads``.
+    compiles ``steps`` from ``threads``. Every colour change ends one thread and
+    starts another, so it costs ``colour_change_cost`` (the project setting the
+    route was built with) and no travel.
     """
 
     threads: tuple[Thread, ...] = ()
     steps: tuple[NeedleStep, ...] = ()
     diagnostics: tuple[Diagnostic, ...] = ()
+    colour_change_cost: int = 0
 
     def __post_init__(self) -> None:
         threads = tuple(self.threads)
@@ -233,6 +236,26 @@ class Route:
         object.__setattr__(self, "threads", threads)
         object.__setattr__(self, "steps", steps)
         object.__setattr__(self, "diagnostics", diagnostics)
+        if require_int(self.colour_change_cost, "colour_change_cost") < 0:
+            raise ModelError(f"colour_change_cost must not be negative, got {self.colour_change_cost}")
+
+    @property
+    def present_colours(self) -> tuple[str, ...]:
+        """The threads' colours, each once, in order of first use."""
+        colours: list[str] = []
+        for thread in self.threads:
+            if thread.colour_id not in colours:
+                colours.append(thread.colour_id)
+        return tuple(colours)
+
+    @property
+    def colour_changes(self) -> int:
+        """How many consecutive threads differ in colour."""
+        return sum(a.colour_id != b.colour_id for a, b in zip(self.threads, self.threads[1:]))
+
+    @property
+    def colour_change_cost_total(self) -> int:
+        return self.colour_changes * self.colour_change_cost
 
     def segments(self) -> Iterator[tuple[int, int, Segment]]:
         """``(route_index, thread_index, segment)`` for every segment, in route order."""
