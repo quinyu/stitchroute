@@ -57,8 +57,9 @@ ornaments, the route and the backside; undo and redo; the palette with the
 thread key; and the route panel: the settings, "Compute needle solution"
 (in the background), the threads grouped by colour, the cost breakdown and
 the warnings. A route is shown only while the pattern is as it was routed.
-PDF and route JSON export are in the File menu. Amendment 10 lists the
-choices. Edit > Crop to pattern crops the grid to the stitches, with padding
+PDF and route JSON export are in the File menu; the first Save, and the
+exports, offer the project's name (Edit > Project properties) as the file
+name. Amendment 10 lists the choices. Edit > Crop to pattern crops the grid to the stitches, with padding
 on each side, and deletes a computed solution after a warning (amendment
 11). Edit > Repeat copies part of the pattern to its sides, as drawn or
 mirrored again and again, with a faded preview while the positions are set

@@ -5,6 +5,7 @@ Driven with pytest-qt on the offscreen platform; skipped when PySide6 or pytest-
 
 import os
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -14,7 +15,7 @@ pytest.importorskip("pytestqt")
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QMouseEvent, QWheelEvent  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox  # noqa: E402
 from support import BLUE, RED  # noqa: E402
 
 from stitchroute.core import serialization  # noqa: E402
@@ -24,8 +25,8 @@ from stitchroute.core.model import SYMBOL_SHAPES, Colour, OrnamentKind, Project 
 from stitchroute.editing import RepeatKind, SymmetryBrush  # noqa: E402
 from stitchroute.gui import route_panel  # noqa: E402
 from stitchroute.gui.canvas import Tool  # noqa: E402
-from stitchroute.gui.dialogs import KeptRepeatsDialog  # noqa: E402
-from stitchroute.gui.main_window import MainWindow  # noqa: E402
+from stitchroute.gui.dialogs import ExportPdfDialog, KeptRepeatsDialog  # noqa: E402
+from stitchroute.gui.main_window import MainWindow, file_stem, project_stem  # noqa: E402
 from stitchroute.gui.symbols import colour_icon, symbol_path  # noqa: E402
 
 LEFT, RIGHT, NONE = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton, Qt.MouseButton.NoButton
@@ -362,6 +363,46 @@ def test_save_open_and_unsaved_changes(window, tmp_path, monkeypatch):
     assert w.confirm_discard()
     assert w.open_path(path)
     assert crosses(w) == {(1, 1): "red"} and not w.session.can_undo
+
+
+def test_save_offers_the_project_name_until_the_project_has_a_file(window, qtbot, tmp_path, monkeypatch):
+    w = window
+    offered = []
+
+    def dialog(parent, caption, suggested, filter):
+        offered.append(suggested)
+        return "", ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", dialog)
+    w.session.set_name("Spring sampler")
+    assert not w.save()  # never saved: Save asks where, with the name in properties as the file's
+    assert offered == ["Spring sampler.stitchroute.json"]
+    w.save_as_dialog()
+    assert offered[-1] == "Spring sampler.stitchroute.json"
+    click_cell(w, 1, 1)
+    wait_for_route(qtbot, w)
+    monkeypatch.setattr(ExportPdfDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
+    w.export_pdf_dialog()
+    w.export_route_dialog()
+    assert offered[-2:] == ["Spring sampler.pdf", "Spring sampler.route.json"]
+    path = tmp_path / "sampler.v2.stitchroute.json"
+    assert w.save_to(path)  # once it has a file, the file's name is offered
+    w.export_pdf_dialog()
+    w.export_route_dialog()
+    assert offered[-2:] == [str(tmp_path / "sampler.v2.pdf"), str(tmp_path / "sampler.v2.route.json")]
+    w.session.set_name("Renamed")
+    w.save_as_dialog()
+    assert offered[-1] == str(path)
+
+
+def test_file_names_from_project_names():
+    assert file_stem("Spring sampler") == "Spring sampler"
+    assert file_stem('Roses: red/white?') == "Roses_ red_white_"
+    assert file_stem("  Folk panel. ") == "Folk panel" and file_stem(" ... ") == "Untitled"
+    assert file_stem("tab\there") == "tab_here" and file_stem("back\\slash") == "back_slash"
+    assert project_stem(Path("a/b/Cherries.stitchroute.json")) == "Cherries"
+    assert project_stem(Path("Cherries.JSON")) == "Cherries" and project_stem(Path("Cherries.txt")) == "Cherries"
+    assert project_stem(Path("my.project.json")) == "my.project"
 
 
 def test_opening_a_broken_file_is_refused(window, tmp_path, monkeypatch):

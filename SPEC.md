@@ -1380,6 +1380,11 @@ Implementation choices made for amendment 10 (to confirm):
 - Files and export: New, Open, the demo pattern, Save, Save As, with a question before unsaved changes are lost.
   Export PDF (the options of section 8: the step-table checkbox, enlarged route pages, tinted symbols) and Export
   route JSON are enabled only while a route is current; the GUI loads ReportLab only to export.
+- File names offered (ruling, from the user, after milestone 7): saving a project that has no file yet offers the
+  name given in its properties, as `<name>.stitchroute.json`. Characters some file system refuses (`< > : " / \ |
+  ? *` and control characters) become `_`, and spaces and dots at the ends go. Export PDF and Export route JSON
+  offer `<name>.pdf` and `<name>.route.json` in the same way; once the project has a file, they offer its name
+  beside it instead (a choice to confirm for the exports), and Save As offers the file itself.
 - Not in this milestone: replay (milestone 7), resizing the grid, merging consecutive settings changes into one
   undo step, and colour permutations in the symmetry brush.
 - Tests: `tests/test_editing.py` covers the edit session headless. `tests/test_gui_editor.py` drives the window

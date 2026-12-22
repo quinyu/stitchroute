@@ -41,6 +41,25 @@ from .route_panel import RouteJob, RoutePanel, RouteSignals
 FILE_FILTER = "stitchroute project (*.stitchroute.json *.json)"
 PDF_FILTER = "PDF (*.pdf)"
 ROUTE_FILTER = "stitchroute route (*.route.json *.json)"
+PROJECT_SUFFIX = ".stitchroute.json"
+#: Characters some file system refuses in a file name.
+NOT_IN_FILE_NAMES = frozenset('<>:"/\\|?*')
+
+
+def file_stem(name: str) -> str:
+    """A file name, without its suffix, for a project called ``name``: each character a file system may refuse
+    becomes "_", and spaces and dots at the ends go; "Untitled" if nothing is left."""
+    stem = "".join("_" if c in NOT_IN_FILE_NAMES or ord(c) < 32 else c for c in name)
+    return stem.strip(" .") or "Untitled"
+
+
+def project_stem(path: Path) -> str:
+    """A project file's name without its suffix: ``.stitchroute.json``, ``.json`` or any other."""
+    name = path.name
+    for suffix in (PROJECT_SUFFIX, ".json"):
+        if name.lower().endswith(suffix) and len(name) > len(suffix):
+            return name[: -len(suffix)]
+    return path.stem
 
 TOOL_KEYS = {
     Tool.PAINT: "P",
@@ -664,8 +683,16 @@ class MainWindow(QMainWindow):
             return self.save_as_dialog()
         return self.save_to(self._path)
 
+    def suggested_path(self, suffix: str) -> Path:
+        """Where a file of this project is first offered to go: beside the project's file, named after it, once it
+        has one; else named after the project (Edit > Project properties)."""
+        if self._path is not None:
+            return self._path.with_name(project_stem(self._path) + suffix)
+        return Path(file_stem(self.project.name) + suffix)
+
     def save_as_dialog(self) -> bool:
-        name, _ = QFileDialog.getSaveFileName(self, "Save project", str(self._path or ""), FILE_FILTER)
+        suggested = self._path or self.suggested_path(PROJECT_SUFFIX)
+        name, _ = QFileDialog.getSaveFileName(self, "Save project", str(suggested), FILE_FILTER)
         return bool(name) and self.save_to(Path(name))
 
     def export_pdf(self, path: Path, *, step_table: bool = False, enlarged: bool = False, tint: bool = True) -> bool:
@@ -698,8 +725,7 @@ class MainWindow(QMainWindow):
         options = ExportPdfDialog(self)
         if options.exec() != QDialog.DialogCode.Accepted:
             return
-        suggested = (self._path.with_suffix("").with_suffix(".pdf") if self._path else Path(f"{self.project.name}.pdf"))
-        name, _ = QFileDialog.getSaveFileName(self, "Export PDF", str(suggested), PDF_FILTER)
+        name, _ = QFileDialog.getSaveFileName(self, "Export PDF", str(self.suggested_path(".pdf")), PDF_FILTER)
         if name:
             self.export_pdf(
                 Path(name),
@@ -712,7 +738,8 @@ class MainWindow(QMainWindow):
         route = self.route
         if route is None:
             return
-        name, _ = QFileDialog.getSaveFileName(self, "Export route", "", ROUTE_FILTER)
+        suggested = self.suggested_path(".route.json")
+        name, _ = QFileDialog.getSaveFileName(self, "Export route", str(suggested), ROUTE_FILTER)
         if not name:
             return
         try:
