@@ -1756,9 +1756,10 @@ Implementation choices made for amendment 18 (to confirm):
 - Reading: a unit of the band, one period (or two, below), is worked the same way every time, from a start to an
   end, and each unit's end is joined to the next unit's start, so the band can go on unit by unit for as long as
   wanted. No back step of the join lies on another back step of the band: of the unit it ends, of the unit it
-  starts, or of any other, the step inside a cross included. This is now the default way to work an open repeat:
-  the route setting `open_repeats` is `unit_by_unit`, or `out_and_back` for amendment 17's lanes. It is stored in
-  schema 5 project files (`unit_by_unit` if omitted) and shown in the route panel as "Open repeats".
+  starts, or of any other, the step inside a cross included. This is the default way to work an open repeat
+  (confirmed by the user, knowing it costs more than out and back on two strands: "Keep unit by unit"): the route
+  setting `open_repeats` is `unit_by_unit`, or `out_and_back` for amendment 17's lanes. It is stored in schema 5
+  project files (`unit_by_unit` if omitted) and shown in the route panel as "Open repeats".
 - Chains (`routing.chains`): for each colour and strip of a band (a part whose crosses moves can join), a ring of
   moves through one unit's crosses, each cross worked whole as with lanes, one turn of which reaches the same cross
   a unit on. Rings come from local search (a nearest-neighbour path improved by moving runs of up to three crosses
