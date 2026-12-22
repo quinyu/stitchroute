@@ -172,15 +172,17 @@ length, diagonal, cost, path and step_costs), `steps` (kind, colour, p1, p2, the
 
 ### 3.1 Project file
 
-A project file is a JSON object with the keys `format` (`"stitchroute.project"`), `schema_version` (`2`), `name`, `width`, `height`, `fabric_count`, `colours`, `cells`, `ornaments`, `route_settings` and `symmetry`, written in that order.
+A project file is a JSON object with the keys `format` (`"stitchroute.project"`), `schema_version` (`3`, amendment 13), `name`, `width`, `height`, `fabric_count`, `colours`, `cells`, `ornaments`, `route_settings`, `symmetry` and `repeats`, written in that order.
 
 - `colours`: `{id, name, rgb, symbol, dmc_code}` in palette order. `dmc_code` may be omitted when loading.
 - `cells`: `{x, y, colour}`, row-major.
 - `ornaments`: `{id, kind, colour, p1, p2}`, holes as `[x, y]`, in canonical order.
 - `route_settings`: `over_diagonal` is required; the other fields take their defaults when omitted.
 - `symmetry`: reserved; always `null`.
+- `repeats` (amendment 13): the repeats kept for routing, one object per line, `{axis, kind, start, end, band,
+  extent}`; `[]` when there are none.
 
-Loading is strict. Unknown keys, duplicate keys, `NaN`, wrong types, duplicate cells and anything the model refuses are errors, and every problem is reported with its JSON path. Schema version 2 has no backward compatibility with version 1.
+Loading is strict. Unknown keys, duplicate keys, `NaN`, wrong types, duplicate cells and anything the model refuses are errors, and every problem is reported with its JSON path. Schema version 2 files are still read, with no repeats (they have no `repeats` key); version 1 files are not.
 
 ### 3.2 Chart symbols
 
@@ -584,7 +586,8 @@ For each band:
 Use PySide6. Keep routing headless and callable from the GUI.
 
 Amendment 10 records how milestone 6 builds the main window and the route panel; the replay panel is milestone 7.
-Amendment 11 adds cropping the grid to the pattern, amendment 12 repeating part of it.
+Amendment 11 adds cropping the grid to the pattern, amendment 12 repeating part of it, and amendment 13 keeps
+those repeats with the project for routing.
 
 ### Main window
 
@@ -1451,8 +1454,58 @@ Implementation choices made for amendment 12 (to confirm):
   ornaments get the smallest free ids. If the pattern changes while the dialog is open (by undo), the preview
   follows; opening another project closes the dialog.
 - The repeat is not stored with the project: routing works on the stitches as they are and finds repeats with its
-  own detection (section 6), a clean repeat as a translation and a flipped one as mirrors. Whether the repeat should
-  also be kept as a declaration for routing is open.
+  own detection (section 6), a clean repeat as a translation and a flipped one as mirrors. Amendment 13 keeps the
+  repeat with the project for routing as well (ruling).
 - Headless: `editing.RepeatSpec`, `plan_repeat`, `repeat_changes`, `repeated` and `EditSession.repeat`; the dialog
   is `gui/repeat_dialog.py`. Not done: a repeat in both directions at once (repeat twice), a gap between copies, a
   number of copies.
+
+### Amendment 13: repeats kept for routing
+
+Ruling (from the user): a repeat made in the editor is stored with the project too, as it is relevant for routing.
+Synthetic patterns are to be tested to make sure no stitch is doubled on the back.
+
+Implementation choices made for amendment 13 (to confirm):
+
+- A kept repeat (`core.model.Repeat`) records its direction, kind, start and end (half cells, as in amendment 12),
+  the rows (columns) it covers and its extent: from where its first copy starts to where its last one ends, edge
+  copies included. `Project.repeats` lists them in the order made; saving writes them in schema version 3 (section
+  3.1), and version 2 files load with none.
+- Edit > Repeat… keeps the repeat it makes in the same undo step. It replaces any kept repeat in the same direction
+  whose rows and extent it overlaps, as its copies overwrote that one's; a repeat with no room for copies is not
+  kept. Edit > Kept repeats… lists them (direction, kind, period, rows, the part and the copies in chart words) and
+  forgets one as an undo step of its own, leaving its stitches. A crop moves kept repeats with the stitches, cuts
+  their extent and rows to the new grid, and drops one whose part or rows leave it. A new View layer, Kept repeats
+  (Ctrl+5), draws solid purple lines at the ends of each part repeated and dashed ones where the other copies meet.
+- Routing: each kept repeat adds generators for the full-cross blocks wholly inside it (its extent and its rows):
+  a clean repeat its translation, a flipped one the translation by twice its length (`+1`) and a mirror at every
+  turning line (`-1`). They are named `repeat<n>_...`, come after the detected generators, and are left out where
+  a detected one has the same geometry. They are used as detected ones are (amendment 4): a route is copied only to
+  a block whose cells are exactly the image of another block's, and every copy is checked; across a mirror nothing
+  is copied, the block is re-solved.
+- `repeat_not_followed` (warning, one per kept repeat): every cell of the part repeated, stitched or empty, must
+  look the same (a full cross of the same colour, or empty) wherever the repeat puts a copy of it on the grid and
+  inside the repeat. If not, for example after a copy was edited, the warning counts the cells that differ and
+  names the first; routes are still copied only where blocks match exactly. Ornaments are not compared, as the
+  router never copies them.
+- `symmetry_copy_skipped` (info): a block whose copied route would have moves of other integer costs, because the
+  stitches around it differ (a step beside a stitched cell costs less than one between empty cells), is no longer
+  an error that stops routing but is solved on its own. Found by the synthetic tests: a two-row zigzag of six or
+  more crosses stopped routing with `symmetry_copy_invalid` before any repeat was kept, by a detected `(1, 1)`
+  translation. Any other difference in a copy is still `symmetry_copy_invalid` (amendment 4). As a skipped copy can
+  differ between the two plans of amendment 8, an alternative plan that copies other blocks than the default one is
+  dropped; and a representative is worked from the ports it gets without symmetry only if they are ports of its
+  own (sequencing without symmetry can fold an ornament into a block's route, which made routing stop).
+- Repeating (amendment 12), found by the same tests: in a clean repeat every line where copies meet is the image
+  of both the part's start and its end line, so a backstitch along only one of them went to the copies on one side
+  only. Such backstitches now go on both lines of the part and on every line where copies meet; the dialog says
+  so. A flipped repeat turns at its ends, so each keeps its own, in turn.
+- No doubles: `tests/test_kept_repeats.py` routes synthetic patterns (clean and flipped repeats on grid lines and in
+  cells' middles, across and down, one across then one down, a band of rows, half stitches and backstitches on a
+  turning line, a border joined to other stitches, a copy edited afterwards) and a property test of random motifs
+  repeated every way. Every route passes every invariant; each full cross is stitched exactly twice and each
+  ornament once, and no front stitch is made twice, with and without the kept repeat; a repeat just made never
+  warns. The back of an ordinary row of crosses walks each inner vertical line twice (out and back, the neat
+  vertical bars of the Danish method); that is not a doubled stitch and is unchanged.
+- Not done: copying ornaments or the travel between blocks along a kept repeat; repeat generators for blocks that
+  reach outside the repeat.

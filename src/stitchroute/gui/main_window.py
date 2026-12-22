@@ -29,7 +29,7 @@ from stitchroute.editing import EditSession, SymmetryBrush, crop_box, pattern_ex
 from stitchroute.export.stats import RouteStats, route_stats
 
 from .canvas import LAYERS, PatternCanvas, Tool
-from .dialogs import ColourDialog, CropDialog, ExportPdfDialog, NewProjectDialog, PropertiesDialog
+from .dialogs import ColourDialog, CropDialog, ExportPdfDialog, KeptRepeatsDialog, NewProjectDialog, PropertiesDialog
 from .repeat_dialog import RepeatDialog
 from .palette_panel import PalettePanel
 from .route_panel import RouteJob, RoutePanel, RouteSignals
@@ -49,7 +49,13 @@ TOOL_KEYS = {
     Tool.LINE: "L",
     Tool.FLOOD: "F",
 }
-LAYER_NAMES = {"crosses": "Full crosses", "ornaments": "Ornaments", "route": "Route overlay", "backside": "Backside overlay"}
+LAYER_NAMES = {
+    "crosses": "Full crosses",
+    "ornaments": "Ornaments",
+    "route": "Route overlay",
+    "backside": "Backside overlay",
+    "repeats": "Kept repeats",
+}
 
 
 class MainWindow(QMainWindow):
@@ -152,6 +158,7 @@ class MainWindow(QMainWindow):
         edit_menu.addAction(self._action("&Crop to pattern…", self.crop_dialog))
         self.repeat_action = self._action("R&epeat…", self.open_repeat_dialog)
         edit_menu.addAction(self.repeat_action)
+        edit_menu.addAction(self._action("&Kept repeats…", self.kept_repeats_dialog))
         edit_menu.addAction(self._action("Project &properties…", self.properties_dialog))
 
         view_menu = bar.addMenu("&View")
@@ -437,6 +444,16 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"Repeated: {changed} cells and stitch places changed." if changed else "The repeat changed nothing.", 6000
         )
+        return True
+
+    def kept_repeats_dialog(self) -> None:
+        KeptRepeatsDialog(self).exec()
+
+    def forget_repeat(self, index: int) -> bool:
+        """Stop keeping repeat ``index`` for routing, as one undo step; its stitches stay."""
+        if self.session.in_step or not self._edit(self.session.remove_repeat, index):
+            return False
+        self.statusBar().showMessage(f"Repeat {index + 1} is no longer kept for routing; its stitches stay.", 6000)
         return True
 
     def properties_dialog(self) -> None:

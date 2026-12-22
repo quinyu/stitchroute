@@ -1,4 +1,5 @@
-"""Dialogs: a new project, a palette colour, the project's properties, and the PDF export options."""
+"""Dialogs: a new project, a palette colour, the project's properties, the PDF export options, cropping and the
+repeats kept for routing."""
 
 from __future__ import annotations
 
@@ -12,14 +13,15 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QLineEdit,
+    QListWidget,
     QPushButton,
     QSpinBox,
     QWidget,
 )
 
 from stitchroute.core.errors import ModelError
-from stitchroute.core.model import DEFAULT_FABRIC_COUNT, MAX_GRID_SIZE, SYMBOL_SHAPES, Colour, Project
-from stitchroute.editing import colour_id_for, crop_box, pattern_extent
+from stitchroute.core.model import DEFAULT_FABRIC_COUNT, MAX_GRID_SIZE, SYMBOL_SHAPES, Colour, Project, Repeat, RepeatAxis
+from stitchroute.editing import colour_id_for, crop_box, pattern_extent, repeat_position_text
 
 from .symbols import colour_icon
 
@@ -200,4 +202,79 @@ class CropDialog(QDialog):
         )
 
 
-__all__ = ["FIRST_COLOUR", "ColourDialog", "CropDialog", "ExportPdfDialog", "NewProjectDialog", "PropertiesDialog"]
+def describe_repeat(repeat: Repeat, length: int) -> str:
+    """Three lines for a kept repeat on a grid ``length`` columns (rows) long: kind and rows, the part, the copies."""
+    across = repeat.axis is RepeatAxis.ACROSS
+    other = "rows" if across else "columns"
+
+    def at(t: int) -> str:
+        return repeat_position_text(repeat.axis, t, length)
+
+    return (
+        f"{repeat.kind.value.capitalize()} {'across' if across else 'down'}, every {repeat.span / 2:g}"
+        f" {'columns' if across else 'rows'}, in {other} {repeat.band[0] + 1} to {repeat.band[1] + 1}\n"
+        f"The part repeated: from {at(repeat.start)} to {at(repeat.end)}\n"
+        f"Copies: from {at(repeat.extent[0])} to {at(repeat.extent[1])}"
+    )
+
+
+class KeptRepeatsDialog(QDialog):
+    """The repeats kept for routing; one can be forgotten (an undo step), which leaves its stitches as they are."""
+
+    def __init__(self, window, parent: QWidget | None = None) -> None:
+        super().__init__(parent or window)
+        self._window = window
+        self.setWindowTitle("Kept repeats")
+        form = QFormLayout(self)
+        note = QLabel(
+            "The router copies needle routes along these repeats where the stitches still follow them."
+            " Forgetting one keeps its stitches."
+        )
+        note.setWordWrap(True)
+        form.addRow(note)
+        self.list = QListWidget()
+        self.list.setMinimumWidth(560)
+        self.list.setSpacing(3)
+        form.addRow(self.list)
+        self.forget = QPushButton("Forget")
+        self.forget.clicked.connect(self._forget)
+        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close.rejected.connect(self.reject)
+        close.addButton(self.forget, QDialogButtonBox.ButtonRole.ActionRole)
+        form.addRow(close)
+        self.list.currentRowChanged.connect(lambda _: self._buttons())
+        self.refresh()
+
+    def refresh(self) -> None:
+        row = self.list.currentRow()
+        self.list.clear()
+        p = self._window.project
+        for number, repeat in enumerate(p.repeats, start=1):
+            length = p.width if repeat.axis is RepeatAxis.ACROSS else p.height
+            self.list.addItem(f"{number}. {describe_repeat(repeat, length)}")
+        if not p.repeats:
+            self.list.addItem("No repeats are kept. Edit > Repeat… keeps each repeat it makes.")
+        else:
+            self.list.setCurrentRow(min(max(row, 0), len(p.repeats) - 1))
+        self._buttons()
+
+    def _buttons(self) -> None:
+        self.forget.setEnabled(bool(self._window.project.repeats) and self.list.currentRow() >= 0)
+
+    def _forget(self) -> None:
+        row = self.list.currentRow()
+        if 0 <= row < len(self._window.project.repeats):
+            self._window.forget_repeat(row)
+            self.refresh()
+
+
+__all__ = [
+    "FIRST_COLOUR",
+    "ColourDialog",
+    "CropDialog",
+    "ExportPdfDialog",
+    "KeptRepeatsDialog",
+    "NewProjectDialog",
+    "PropertiesDialog",
+    "describe_repeat",
+]

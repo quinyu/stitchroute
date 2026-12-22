@@ -20,7 +20,18 @@ from enum import Enum
 
 from stitchroute.core.errors import ModelError
 from stitchroute.core.geometry import Hole, HolePair, StepKind
-from stitchroute.core.model import MAX_GRID_SIZE, Cell, Colour, Ornament, OrnamentKind, Project, RouteSettings
+from stitchroute.core.model import (
+    MAX_GRID_SIZE,
+    Cell,
+    Colour,
+    Ornament,
+    OrnamentKind,
+    Project,
+    Repeat,
+    RepeatAxis,
+    RepeatKind,
+    RouteSettings,
+)
 
 CellKey = tuple[int, int]
 
@@ -139,10 +150,11 @@ def cropped(project: Project, x0: int, y0: int, width: int, height: int) -> Proj
     """A copy of ``project`` on a ``width`` x ``height`` grid whose cell ``(0, 0)`` was ``(x0, y0)``.
 
     Every stitch must fit: cropping only ever drops empty cells. Name, fabric count, palette, settings and
-    ornament ids stay as they are.
+    ornament ids stay as they are; kept repeats move with the stitches (see :func:`moved_repeat`).
     """
     new = Project(width, height, name=project.name, fabric_count=project.fabric_count, colours=project.colours,
                   route_settings=project.route_settings)
+    new.repeats = [r for r in (moved_repeat(r, x0, y0, width, height) for r in project.repeats) if r is not None]
     for cell in project.cells:
         new.set_cell(cell.x - x0, cell.y - y0, cell.colour_id)
     for o in project.ornaments:
@@ -152,21 +164,23 @@ def cropped(project: Project, x0: int, y0: int, width: int, height: int) -> Proj
     return new
 
 
+def moved_repeat(repeat: Repeat, x0: int, y0: int, width: int, height: int) -> Repeat | None:
+    """A kept repeat on a grid cropped so that old cell ``(x0, y0)`` is ``(0, 0)``; ``None`` if it no longer fits.
+
+    Its extent and band are cut to the new grid; it is dropped if the part repeated or its band leaves the grid.
+    """
+    across = repeat.axis is RepeatAxis.ACROSS
+    shift, cross = (x0, y0) if across else (y0, x0)
+    length, other = (width, height) if across else (height, width)
+    start, end = repeat.start - 2 * shift, repeat.end - 2 * shift
+    first, last = max(repeat.band[0] - cross, 0), min(repeat.band[1] - cross, other - 1)
+    if start < 0 or end > 2 * length or first > last:
+        return None
+    low, high = max(repeat.extent[0] - 2 * shift, 0), min(repeat.extent[1] - 2 * shift, 2 * length)
+    return Repeat(repeat.axis, repeat.kind, start, end, (first, last), (low, high))
+
+
 # -- repeats ------------------------------------------------------------------------
-
-
-class RepeatAxis(Enum):
-    """Which way the copies go: ``ACROSS`` to the left and right (positions count columns), ``DOWN`` up and down."""
-
-    ACROSS = "across"
-    DOWN = "down"
-
-
-class RepeatKind(Enum):
-    """``CLEAN``: every copy as drawn. ``FLIPPED``: every copy mirrored where it meets its neighbour."""
-
-    CLEAN = "clean"
-    FLIPPED = "flipped"
 
 
 class RepeatSides(Enum):
@@ -266,6 +280,12 @@ class RepeatPlan:
         """The cells along the axis of the part repeated, ``[first, stop)``: a cell cut by a position is in it."""
         return (self.start // 2, (self.end + 1) // 2)
 
+    def declaration(self) -> Repeat:
+        """The repeat as kept with the project for routing: the part, its rows (columns), and where copies go."""
+        low = self.before[0] if self.before is not None else self.start
+        high = self.after[1] if self.after is not None else self.end
+        return Repeat(self.axis, self.kind, self.start, self.end, self.band, (low, high))
+
     def in_band(self, cross: int) -> bool:
         """Whether a position across the axis (half cells: a cell's middle or an ornament's midpoint) is covered."""
         return 2 * self.band[0] <= cross <= 2 * self.band[1] + 2
@@ -359,10 +379,38 @@ def plan_repeat(project: Project, spec: RepeatSpec) -> RepeatPlan:
                     f"{unit.capitalize()} {i + 1} is on a turning line and holds half stitches, which are not their"
                     " own mirror image: the copies' cells on turning lines show them as drawn and mirrored in turn."
                 )
+    if spec.kind is RepeatKind.CLEAN and _line_twins(project, start, end, band, across):
+        notes.append(
+            "Backstitches along the start or the end of the part go on both, and on every line where copies"
+            " meet: a clean repeat makes them one line of the pattern."
+        )
     return RepeatPlan(
         spec.axis, spec.kind, start, end, band, length, before, after,
         len(counts[-1]), len(partial[-1]), len(counts[1]), len(partial[1]), tuple(notes),
     )
+
+
+def _line_twins(
+    project: Project, start: int, end: int, band: tuple[int, int], across: bool
+) -> list[tuple[OrnamentKind, str, Hole, Hole]]:
+    """For a clean repeat: each backstitch along the part's start (end) line, moved onto its end (start) line, where
+    that line has nothing in its place. Every line where copies meet is the image of both lines."""
+    span = end - start
+    taken = {o.holes for o in project.ornaments}
+    twins = []
+    for o in project.ornaments:
+        t, c = _ornament_mid(o, across)
+        if t not in (start, end) or not 2 * band[0] <= c <= 2 * band[1] + 2:
+            continue
+        shift = (span if t == start else -span) // 2
+        if across:
+            p1, p2 = Hole(o.p1.x + shift, o.p1.y), Hole(o.p2.x + shift, o.p2.y)
+        else:
+            p1, p2 = Hole(o.p1.x, o.p1.y + shift), Hole(o.p2.x, o.p2.y + shift)
+        if HolePair(p1, p2) not in taken:
+            taken.add(HolePair(p1, p2))
+            twins.append((o.kind, o.colour_id, p1, p2))
+    return twins
 
 
 def _ornament_mid(ornament: Ornament, across: bool) -> tuple[int, int]:
@@ -398,25 +446,40 @@ def repeat_changes(project: Project, plan: RepeatPlan) -> RepeatChanges:
         if not plan.in_band(c):
             continue
         if plan.start <= t <= plan.end:
-            sources.append(o)
+            sources.append((o.kind, o.colour_id, o.p1, o.p2))
         elif plan.copy_at(t) is not None:
             removed.append(o)
     added = []
+    if plan.kind is RepeatKind.CLEAN and plan.has_copies:
+        twins = _line_twins(project, plan.start, plan.end, plan.band, across)
+        sources += twins
+        added += twins  # the part's other end line gets them too
     reach = 2 * plan.length // plan.span + 2
     for n in range(-reach, reach + 1):
         if n == 0:
             continue
-        for o in sources:
-            t, _ = _ornament_mid(o, across)
+        for kind, colour_id, a, b in sources:
+            t = a.x + b.x if across else a.y + b.y
             if plan.copy_at(plan.image(n, t)) != n:
                 continue
             if across:
-                p1, p2 = (Hole(plan.image(n, 2 * h.x) // 2, h.y) for h in (o.p1, o.p2))
+                p1, p2 = (Hole(plan.image(n, 2 * h.x) // 2, h.y) for h in (a, b))
             else:
-                p1, p2 = (Hole(h.x, plan.image(n, 2 * h.y) // 2) for h in (o.p1, o.p2))
-            added.append((o.kind, o.colour_id, p1, p2))
+                p1, p2 = (Hole(h.x, plan.image(n, 2 * h.y) // 2) for h in (a, b))
+            added.append((kind, colour_id, p1, p2))
     added.sort(key=lambda item: HolePair(item[2], item[3]))
     return RepeatChanges(cells, removed, added)
+
+
+def _overlaps(old: Repeat, new: Repeat) -> bool:
+    """Whether a new repeat's copies overwrote an older kept one: same axis, overlapping rows and extent."""
+    return (
+        old.axis is new.axis
+        and old.band[0] <= new.band[1]
+        and new.band[0] <= old.band[1]
+        and old.extent[0] < new.extent[1]
+        and new.extent[0] < old.extent[1]
+    )
 
 
 def _free_ids(project: Project) -> Iterator[str]:
@@ -546,13 +609,14 @@ class Change:
     fabric_count: list[int] | None = None
     #: A step that swaps the whole project (cropping changes the grid's size): the project objects before and after.
     project: list[Project] | None = None
+    repeats: list[tuple[Repeat, ...]] | None = None
     number: int = 0
 
     def prune(self) -> bool:
         """Drop what ended as it began; true if anything is left."""
         self.cells = {k: v for k, v in self.cells.items() if v[0] != v[1]}
         self.ornaments = {k: v for k, v in self.ornaments.items() if v[0] != v[1]}
-        for name in ("palette", "settings", "name", "fabric_count"):
+        for name in ("palette", "settings", "name", "fabric_count", "repeats"):
             pair = getattr(self, name)
             if pair is not None and pair[0] == pair[1]:
                 setattr(self, name, None)
@@ -564,6 +628,7 @@ class Change:
             or self.name
             or self.fabric_count
             or self.project
+            or self.repeats
         )
 
     def apply(self, project: Project, side: int) -> None:
@@ -592,6 +657,8 @@ class Change:
             project.name = self.name[side]
         if self.fabric_count is not None:
             project.fabric_count = self.fabric_count[side]
+        if self.repeats is not None:
+            project.repeats = self.repeats[side]
 
 
 def colour_id_for(name: str, taken: Iterable[str]) -> str:
@@ -672,7 +739,7 @@ class EditSession:
         """The undo step the project is at (0 before any); -1 while an open step has changed something."""
         if self._open is not None and any(
             getattr(self._open, name)
-            for name in ("cells", "ornaments", "palette", "settings", "name", "fabric_count", "project")
+            for name in ("cells", "ornaments", "palette", "settings", "name", "fabric_count", "project", "repeats")
         ):
             return -1
         return self._undo[-1].number if self._undo else 0
@@ -930,11 +997,16 @@ class EditSession:
         return True
 
     def repeat(self, spec: RepeatSpec) -> int:
-        """Make a repeat (see :func:`plan_repeat`) as one undo step; returns how many cells and ornament places changed."""
+        """Make a repeat (see :func:`plan_repeat`) as one undo step, and keep it with the project for routing.
+
+        The repeat kept replaces those along the same axis whose rows (columns) and extent it overlaps, as its
+        copies overwrote them. Returns how many cells and ornament places changed.
+        """
         if self._open is not None:
             raise ModelError(f"an edit step ({self._open.label}) is open; finish it before repeating")
         plan = plan_repeat(self.project, spec)
         changes = repeat_changes(self.project, plan)
+        kept = plan.declaration() if plan.has_copies else None
         self.begin("Repeat")
         try:
             change = self._open
@@ -945,9 +1017,25 @@ class EditSession:
                 self._touch_ornament(change, holes)
             _apply_repeat(self.project, changes)
             self._record(change, changes.cells, places)
+            if kept is not None:
+                before = self.project.repeats
+                after = tuple(r for r in before if not _overlaps(r, kept)) + (kept,)
+                change.repeats = [before, after]
+                self.project.repeats = after
         finally:
             done = self.end()
         return 0 if done is None else len(done.cells) + len(done.ornaments)
+
+    def remove_repeat(self, index: int) -> None:
+        """Stop keeping repeat ``index`` (of ``project.repeats``) for routing; the stitches stay. One undo step."""
+        before = self.project.repeats
+        if not 0 <= index < len(before):
+            raise ModelError(f"there is no kept repeat {index + 1}")
+        with self.step("Forget repeat"):
+            change = self._change("Forget repeat")
+            after = before[:index] + before[index + 1:]
+            change.repeats = [before, after] if change.repeats is None else [change.repeats[0], after]
+            self.project.repeats = after
 
     def set_fabric_count(self, count: int) -> None:
         with self.step("Fabric count"):
@@ -960,18 +1048,19 @@ class EditSession:
 __all__ = [
     "Change",
     "EditSession",
-    "SymmetryBrush",
-    "colour_id_for",
-    "crop_box",
-    "cropped",
-    "flood_cells",
-    "line_cells",
     "RepeatAxis",
     "RepeatChanges",
     "RepeatKind",
     "RepeatPlan",
     "RepeatSides",
     "RepeatSpec",
+    "SymmetryBrush",
+    "colour_id_for",
+    "crop_box",
+    "cropped",
+    "flood_cells",
+    "line_cells",
+    "moved_repeat",
     "pattern_extent",
     "plan_repeat",
     "rectangle_cells",

@@ -24,6 +24,7 @@ from stitchroute.core.model import SYMBOL_SHAPES, Colour, OrnamentKind, Project 
 from stitchroute.editing import RepeatKind, SymmetryBrush  # noqa: E402
 from stitchroute.gui import route_panel  # noqa: E402
 from stitchroute.gui.canvas import Tool  # noqa: E402
+from stitchroute.gui.dialogs import KeptRepeatsDialog  # noqa: E402
 from stitchroute.gui.main_window import MainWindow  # noqa: E402
 from stitchroute.gui.symbols import colour_icon, symbol_path  # noqa: E402
 
@@ -541,3 +542,52 @@ def test_a_new_project_closes_the_repeat_dialog(window):
     w.session.mark_saved()
     w.set_project(Project(5, 5, colours=[RED]))
     assert w.repeat_dialog is None and w.canvas.repeat_preview is None and w.canvas.repeat_pick is None
+
+
+def purple(colour: QColor) -> bool:
+    return colour.blue() > colour.green() + 40 and colour.red() > colour.green() + 15
+
+
+def test_a_kept_repeat_is_drawn_listed_and_forgotten(window):
+    w = window
+    motif(w)
+    d = w.open_repeat_dialog()
+    d.band_last.setValue(2)
+    d.apply_button.click()
+    (kept,) = w.project.repeats
+    assert (kept.start, kept.end, kept.band, kept.extent) == (4, 10, (0, 1), (0, 16))
+    assert kept.borders() == (4, 10, 16)  # the part's two ends, then where the last copy meets the edge
+    assert purple(pixel(w, 2.0, 0.5)) and purple(pixel(w, 5.0, 1.5))  # solid at the part repeated
+    assert not purple(pixel(w, 2.0, 2.5))  # only in its rows
+    w.layer_actions["repeats"].trigger()
+    assert not purple(pixel(w, 2.0, 0.5))
+    w.layer_actions["repeats"].trigger()
+
+    dialog = KeptRepeatsDialog(w)
+    assert dialog.list.count() == 1 and dialog.forget.isEnabled()
+    assert dialog.list.item(0).text() == (
+        "1. Clean across, every 3 columns, in rows 1 to 2\n"
+        "The part repeated: from the line between columns 2 and 3 to the line between columns 5 and 6\n"
+        "Copies: from the left edge to the right edge"
+    )
+    dialog.forget.click()
+    assert w.project.repeats == () and len(crosses(w)) == 9  # the stitches stay
+    assert w.undo_action.text() == "&Undo Forget repeat"
+    assert dialog.list.item(0).text().startswith("No repeats are kept") and not dialog.forget.isEnabled()
+    assert not purple(pixel(w, 2.0, 0.5))
+    w.undo_action.trigger()
+    assert w.project.repeats == (kept,)
+    w.undo_action.trigger()  # the repeat itself: stitches and kept repeat go together
+    assert w.project.repeats == () and len(crosses(w)) == 4
+    dialog.deleteLater()
+
+
+def test_kept_repeats_are_saved_with_the_project(window, tmp_path):
+    w = window
+    motif(w)
+    d = w.open_repeat_dialog()
+    d.apply_button.click()
+    path = tmp_path / "kept.stitchroute.json"
+    assert w.save_to(path)
+    again = serialization.load(path)
+    assert again.repeats == w.project.repeats and len(again.repeats) == 1

@@ -63,7 +63,10 @@ choices. Edit > Crop to pattern crops the grid to the stitches, with padding
 on each side, and deletes a computed solution after a warning (amendment
 11). Edit > Repeat copies part of the pattern to its sides, as drawn or
 mirrored again and again, with a faded preview while the positions are set
-(amendment 12). Replay comes in milestone 7.
+(amendment 12). The repeat is kept with the project (schema version 3) and
+the router copies needle routes along it where the stitches still follow it;
+Edit > Kept repeats lists and forgets them, and the View menu's Kept repeats
+layer marks them (amendment 13). Replay comes in milestone 7.
 
 ## Running
 
@@ -93,7 +96,7 @@ src/stitchroute/
     route.py         Thread (ordered items), BacksideMove, CostBreakdown, NeedleStep, Route, Diagnostic
     invariants.py    validate_route / check_route
     determinism.py   pick_best / ranked by (integer cost, canonical key); hole_key, port_key
-    serialization.py JSON save/load, format "stitchroute.project", schema 2;
+    serialization.py JSON save/load, format "stitchroute.project", schema 3 (reads 2);
                      route JSON, format "stitchroute.route", schema 3 (with a symmetry report), read back strictly
     samples.py       demo pattern
   routing/         routing engine
@@ -222,7 +225,12 @@ tools/
   other form an orbit. Its first block in canonical order is solved with its
   canonical ports; the route is copied to the rest and their ports fixed.
   Every copy is checked against all route invariants: a bad copy stops
-  routing (`symmetry_copy_invalid`). Blocks related only by `-1` generators
+  routing (`symmetry_copy_invalid`). A copy whose moves would cost
+  differently, because the stitches around it differ, is skipped and the
+  block solved on its own (`symmetry_copy_skipped`, amendment 13). Repeats
+  kept with the project add their generators for the blocks inside them, and
+  `repeat_not_followed` warns when the stitches no longer follow one.
+  Blocks related only by `-1` generators
   are re-solved (`symmetry_resolved`). Ornaments and the connections between
   blocks are never copied.
 * `symmetry_seam_nonunit` warns when fixed ports make a connection longer

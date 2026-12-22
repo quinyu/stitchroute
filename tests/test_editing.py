@@ -6,7 +6,7 @@ from support import BLUE, GOLD, RED, H, two_colour_project
 from stitchroute.core import serialization
 from stitchroute.core.errors import ModelError
 from stitchroute.core.geometry import Diagonal, HolePair
-from stitchroute.core.model import Colour, Ornament, OrnamentKind, Project, RouteSettings
+from stitchroute.core.model import Colour, Ornament, OrnamentKind, Project, Repeat, RouteSettings
 from stitchroute.editing import (
     EditSession,
     RepeatAxis,
@@ -526,3 +526,72 @@ def test_a_repeat_is_one_undo_step():
     assert snapshot(s.project) == after
     assert s.repeat(RepeatSpec(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 8, 14)) == 0  # already repeated
     assert s.undo_label == "Repeat" and s.state == 1
+
+
+def test_a_repeat_is_kept_for_routing_and_undone_with_the_stitches():
+    s = EditSession(motif())
+    s.repeat(RepeatSpec(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 8, 13, band=(0, 1)))
+    (kept,) = s.project.repeats
+    assert kept == Repeat(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 8, 13, (0, 1), (0, 28))
+    assert kept.turning_lines() == (3, 8, 13, 18, 23, 28)
+    s.undo()
+    assert s.project.repeats == ()
+    s.redo()
+    assert s.project.repeats == (kept,)
+    whole = Repeat(RepeatAxis.ACROSS, RepeatKind.CLEAN, 8, 14, (0, 2), (2, 26))
+    s.repeat(RepeatSpec(RepeatAxis.ACROSS, RepeatKind.CLEAN, 8, 14, whole_copies=True))
+    assert s.project.repeats == (whole,)  # its copies overwrote the flipped one's
+    s.repeat(RepeatSpec(RepeatAxis.DOWN, RepeatKind.CLEAN, 0, 2, band=(0, 13)))
+    down = Repeat(RepeatAxis.DOWN, RepeatKind.CLEAN, 0, 2, (0, 13), (0, 6))
+    assert s.project.repeats == (whole, down)  # another axis: both kept
+    s.remove_repeat(0)
+    assert s.project.repeats == (down,) and s.undo_label == "Forget repeat"
+    s.undo()
+    assert s.project.repeats == (whole, down)
+    with pytest.raises(ModelError, match="there is no kept repeat 3"):
+        s.remove_repeat(2)
+
+
+def test_a_repeat_with_no_room_for_copies_is_not_kept():
+    s = EditSession(motif())
+    s.repeat(RepeatSpec(RepeatAxis.ACROSS, RepeatKind.CLEAN, 0, 28))
+    assert s.project.repeats == ()
+
+
+def test_cropping_moves_kept_repeats_with_the_stitches():
+    p = Project(20, 6, colours=[RED])
+    p.set_cell(5, 2, "red")
+    p.set_cell(15, 3, "red")
+    p.repeats = [
+        Repeat(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 11, 15, (1, 4), (2, 40)),
+        Repeat(RepeatAxis.DOWN, RepeatKind.CLEAN, 4, 6, (0, 19), (0, 12)),
+        Repeat(RepeatAxis.ACROSS, RepeatKind.CLEAN, 0, 4, (0, 5), (0, 12)),  # its part is cropped away
+    ]
+    s = EditSession(p)
+    s.crop(0, 0, 0, 0)  # columns 6-16 and rows 3-4 (from 1) stay
+    assert s.project.repeats == (
+        Repeat(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 1, 5, (0, 1), (0, 22)),
+        Repeat(RepeatAxis.DOWN, RepeatKind.CLEAN, 0, 2, (0, 10), (0, 4)),
+    )
+    s.undo()
+    assert len(s.project.repeats) == 3
+
+
+def test_a_clean_repeat_puts_backstitches_along_its_ends_on_every_line_where_copies_meet():
+    p = Project(20, 3, colours=[RED])
+    p.set_cell(8, 1, "red")
+    p.add_ornament(Ornament("o1", OrnamentKind.ORTHOGONAL, "red", H(10, 1), H(10, 2)))  # along the end line only
+    spec = RepeatSpec(RepeatAxis.ACROSS, RepeatKind.CLEAN, 16, 20)
+    assert plan_repeat(p, spec).notes == (
+        "Backstitches along the start or the end of the part go on both, and on every line where copies meet: a"
+        " clean repeat makes them one line of the pattern.",
+    )
+    s = EditSession(p)
+    s.repeat(spec)
+    assert sorted(o.p1.x for o in s.project.ornaments) == list(range(0, 21, 2))  # the part's start line too
+    assert sorted(c.x for c in s.project.cells) == list(range(0, 20, 2))
+    s.undo()
+    assert len(s.project.ornaments) == 1
+    # A flipped repeat turns at its ends, so each end line keeps its own backstitches, in turn.
+    s.repeat(RepeatSpec(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 16, 20))
+    assert sorted(o.p1.x for o in s.project.ornaments) == [2, 6, 10, 14, 18]

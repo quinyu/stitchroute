@@ -475,6 +475,76 @@ class SymmetryInfo:
         object.__setattr__(self, "global_generators", tuple(self.global_generators))
 
 
+class RepeatAxis(Enum):
+    """Which way a repeat's copies go: ``ACROSS`` to the left and right, ``DOWN`` up and down."""
+
+    ACROSS = "across"
+    DOWN = "down"
+
+
+class RepeatKind(Enum):
+    """``CLEAN``: every copy as drawn. ``FLIPPED``: every copy mirrored where it meets its neighbour."""
+
+    CLEAN = "clean"
+    FLIPPED = "flipped"
+
+
+@dataclass(frozen=True, slots=True)
+class Repeat:
+    """A repeat made in the editor, kept with the project so routing can use it (SPEC amendment 13).
+
+    Positions count half cells along the axis from the left (``ACROSS``) or top (``DOWN``) edge: even on a grid
+    line, odd in the middle of a cell. ``start`` and ``end`` bound the part repeated; ``extent`` bounds the part
+    and its copies. ``band`` is the first and last row (``ACROSS``) or column (``DOWN``) it covers, from 0. A clean
+    repeat moves the part by its length; a flipped one mirrors it at ``start``, ``end`` and every position a
+    length further on, so it also moves by twice the length.
+    """
+
+    axis: RepeatAxis
+    kind: RepeatKind
+    start: int
+    end: int
+    band: tuple[int, int]
+    extent: tuple[int, int]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.axis, RepeatAxis):
+            raise ModelError(f"repeat axis must be a RepeatAxis, got {self.axis!r}")
+        if not isinstance(self.kind, RepeatKind):
+            raise ModelError(f"repeat kind must be a RepeatKind, got {self.kind!r}")
+        require_int(self.start, "repeat start")
+        require_int(self.end, "repeat end")
+        band = _int_tuple(self.band, 2, "repeat band")
+        extent = _int_tuple(self.extent, 2, "repeat extent")
+        if not 0 <= extent[0] <= self.start < self.end <= extent[1]:
+            raise ModelError(
+                f"a repeat's part ({self.start} to {self.end} half cells) must lie inside its extent"
+                f" ({extent[0]} to {extent[1]}), from 0"
+            )
+        if self.kind is RepeatKind.CLEAN and (self.start % 2 or self.end % 2):
+            raise ModelError("a clean repeat starts and ends on grid lines (even half-cell positions)")
+        if not 0 <= band[0] <= band[1]:
+            raise ModelError(f"a repeat's band must run from a first to a last row or column, from 0, not {band!r}")
+
+    @property
+    def span(self) -> int:
+        """The part's length in half cells."""
+        return self.end - self.start
+
+    def borders(self) -> tuple[int, ...]:
+        """Where one copy meets the next inside the extent, the part's start and end included, in half cells."""
+        first = self.start - (self.start - self.extent[0]) // self.span * self.span
+        return tuple(range(first, self.extent[1] + 1, self.span))
+
+    def turning_lines(self) -> tuple[int, ...]:
+        """A flipped repeat's mirror positions inside its extent, in half cells (none for a clean repeat)."""
+        return () if self.kind is RepeatKind.CLEAN else self.borders()
+
+    def fits(self, width: int, height: int) -> bool:
+        length, other = (width, height) if self.axis is RepeatAxis.ACROSS else (height, width)
+        return self.extent[1] <= 2 * length and self.band[1] < other
+
+
 class Project:
     """A cross-stitch pattern: grid size, fabric, palette, full crosses, ornaments, settings.
 
@@ -504,6 +574,7 @@ class Project:
         self._ornaments: dict[HolePair, Ornament] = {}
         self._ornament_ids: dict[str, HolePair] = {}
         self._symmetry: SymmetryInfo | None = None
+        self._repeats: tuple[Repeat, ...] = ()
         self.fabric_count = fabric_count
         self.route_settings = route_settings if route_settings is not None else RouteSettings()
         for colour in colours:
@@ -563,6 +634,24 @@ class Project:
         if value is not None and not isinstance(value, SymmetryInfo):
             raise ModelError(f"symmetry must be SymmetryInfo or None, got {value!r}")
         self._symmetry = value
+
+    @property
+    def repeats(self) -> tuple[Repeat, ...]:
+        """Repeats made in the editor, kept for routing (amendment 13). Editing the pattern keeps them: routing
+        uses a repeat only where the stitches still follow it."""
+        return self._repeats
+
+    @repeats.setter
+    def repeats(self, value: Iterable[Repeat]) -> None:
+        value = tuple(value)
+        for repeat in value:
+            if not isinstance(repeat, Repeat):
+                raise ModelError(f"repeats must be Repeat objects, got {repeat!r}")
+            if not repeat.fits(self._width, self._height):
+                raise ModelError(f"repeat {repeat} does not fit the {self._width}x{self._height} grid")
+        if len(set(value)) != len(value):
+            raise ModelError("the same repeat is kept twice")
+        self._repeats = value
 
     def _pattern_changed(self) -> None:
         self._symmetry = None
@@ -796,6 +885,7 @@ class Project:
             and self._cells == other._cells
             and self._ornaments == other._ornaments
             and self._route_settings == other._route_settings
+            and self._repeats == other._repeats
         )
 
     __hash__ = None  # type: ignore[assignment]  # mutable

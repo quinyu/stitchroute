@@ -6,7 +6,7 @@ import pytest
 from stitchroute.core import serialization
 from stitchroute.core.errors import ProjectFormatError
 from stitchroute.core.geometry import Diagonal
-from stitchroute.core.model import Colour, Ornament, OrnamentKind, Project, RouteSettings
+from stitchroute.core.model import Colour, Ornament, OrnamentKind, Project, Repeat, RepeatAxis, RepeatKind, RouteSettings
 from stitchroute.core.samples import demo_project
 from support import H, two_colour_project
 
@@ -15,7 +15,7 @@ DIAG, ORTHO = OrnamentKind.DIAGONAL, OrnamentKind.ORTHOGONAL
 TINY_JSON = """\
 {
   "format": "stitchroute.project",
-  "schema_version": 2,
+  "schema_version": 3,
   "name": "Tiny",
   "width": 3,
   "height": 2,
@@ -42,9 +42,13 @@ TINY_JSON = """\
     "colour_change_cost": 2,
     "max_travel_length": null
   },
-  "symmetry": null
+  "symmetry": null,
+  "repeats": []
 }
 """
+
+#: The same project as written by schema version 2, which had no repeats: still read.
+TINY_JSON_V2 = TINY_JSON.replace('"schema_version": 3', '"schema_version": 2').replace(',\n  "repeats": []', "")
 
 
 def tiny_project() -> Project:
@@ -67,6 +71,51 @@ def test_golden_output():
 
 def test_golden_input():
     assert serialization.loads(TINY_JSON) == tiny_project()
+
+
+def test_schema_version_2_is_still_read_without_repeats():
+    assert '"repeats"' not in TINY_JSON_V2 and '"schema_version": 2' in TINY_JSON_V2
+    project = serialization.loads(TINY_JSON_V2)
+    assert project == tiny_project() and project.repeats == ()
+    assert serialization.dumps(project) == TINY_JSON  # written back as version 3
+
+
+def test_repeats_are_kept_one_per_line_and_read_back():
+    project = tiny_project()
+    project.repeats = [
+        Repeat(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 1, 4, (0, 1), (0, 6)),
+        Repeat(RepeatAxis.DOWN, RepeatKind.CLEAN, 0, 2, (0, 2), (0, 4)),
+    ]
+    text = serialization.dumps(project)
+    assert (
+        '  "repeats": [\n'
+        '    {"axis": "across", "kind": "flipped", "start": 1, "end": 4, "band": [0, 1], "extent": [0, 6]},\n'
+        '    {"axis": "down", "kind": "clean", "start": 0, "end": 2, "band": [0, 2], "extent": [0, 4]}\n'
+        "  ]\n}\n"
+    ) in text
+    again = serialization.loads(text)
+    assert again == project and again.repeats == project.repeats
+
+
+def test_repeats_are_read_strictly():
+    data = doc()
+    data["repeats"] = [
+        {"axis": "sideways", "kind": "clean", "start": 0, "end": 2, "band": [0, 1], "extent": [0, 6]},
+        {"axis": "across", "kind": "clean", "start": 1, "end": 4, "band": [0, 1], "extent": [0, 6]},
+        {"axis": "across", "kind": "flipped", "start": 0, "end": 4, "band": [0, 1], "extent": [0, 8]},
+        {"axis": "across", "kind": "flipped", "start": 0, "end": 4, "band": [0, 1]},
+    ]
+    problems = problems_of(data)
+    assert problems[0].startswith("$.repeats[0].axis:")
+    assert problems[1] == "$.repeats[1]: a clean repeat starts and ends on grid lines (even half-cell positions)"
+    assert problems[2] == "$.repeats[3]: missing key 'extent'"
+    assert problems[3].startswith("$.repeats: repeat Repeat(") and "does not fit the 3x2 grid" in problems[3]
+    data = doc(schema_version=2)
+    data["repeats"] = []
+    assert problems_of(data) == ("$.repeats: schema version 2 has no repeats; write version 3",)
+    data = doc()
+    del data["repeats"]
+    assert problems_of(data) == ("$: missing key 'repeats' (schema version 3)",)
 
 
 @pytest.mark.parametrize("factory", [tiny_project, two_colour_project, demo_project])
@@ -161,10 +210,10 @@ def test_rejects_other_formats_and_schema_versions():
     assert problems_of(doc(format="something.else")) == (
         "$.format: expected 'stitchroute.project', got the string 'something.else'",
     )
-    (problem,) = problems_of(doc(schema_version=3))
+    (problem,) = problems_of(doc(schema_version=4))
     assert "newer stitchroute" in problem
     assert problems_of(doc(schema_version=1)) == (
-        "$.schema_version: unsupported schema version 1; this build reads version 2",
+        "$.schema_version: unsupported schema version 1; this build reads versions 2 and 3",
     )
     data = doc(version=1)
     del data["schema_version"]

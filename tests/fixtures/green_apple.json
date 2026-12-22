@@ -1,6 +1,6 @@
 {
   "format": "stitchroute.project",
-  "schema_version": 2,
+  "schema_version": 3,
   "name": "green_apple",
   "width": 23,
   "height": 27,
@@ -468,5 +468,6 @@
     "colour_change_cost": 2,
     "max_travel_length": null
   },
-  "symmetry": null
+  "symmetry": null,
+  "repeats": []
 }

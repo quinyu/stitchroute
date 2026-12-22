@@ -30,6 +30,13 @@ Detection (no floats, no tolerances):
   square box for the diagonal mirrors and quarter turns: testing that one
   candidate per kind is the same as testing every axis and centre.
 
+Repeats kept with the project (amendment 13) add generators for the blocks
+that lie wholly inside them: a clean repeat its translation, a flipped one
+the translation by twice its length and a mirror at each turning line. They
+are used like detected ones, so a route is copied only to a block the repeat
+maps a block onto exactly; a ``repeat_not_followed`` warning names blocks
+whose copy is missing or different.
+
 Routing (:func:`plan_colour`): full-cross blocks of one colour that +1
 generators map exactly onto each other form *orbits*. The representative is
 the orbit's first block in canonical order; it is solved with its canonical
@@ -56,6 +63,9 @@ from stitchroute.core.model import (
     MotifRepeatType,
     OrnamentKind,
     Project,
+    Repeat,
+    RepeatAxis,
+    RepeatKind,
     Segment,
     SymmetryInfo,
     orientation_sign,
@@ -705,6 +715,65 @@ def split_into_bands(project: Project) -> tuple[Band, ...]:
     return _split(project)[0]
 
 
+# -- repeats kept with the project ---------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class DeclaredRepeat:
+    """A repeat kept with the project, as generators for the blocks inside it (amendment 13)."""
+
+    number: int  # from 1, in the project's order
+    repeat: Repeat
+    generators: tuple[Generator, ...]
+
+    def covers(self, cells: Iterable[Cell]) -> bool:
+        """Whether every cell lies inside the repeat: the part and its copies, in its rows (columns)."""
+        r = self.repeat
+        across = r.axis is RepeatAxis.ACROSS
+        for x, y in cells:
+            along, cross = (x, y) if across else (y, x)
+            if not (r.extent[0] <= 2 * along + 1 <= r.extent[1] and r.band[0] <= cross <= r.band[1]):
+                return False
+        return True
+
+    def images(self) -> list[tuple[str, Isometry]]:
+        """Every move the repeat implies inside its extent, named: translations by each multiple of its period,
+        and for a flipped repeat the mirror at each turning line."""
+        r = self.repeat
+        across = r.axis is RepeatAxis.ACROSS
+        period = r.span // 2 if r.kind is RepeatKind.CLEAN else r.span  # in cells
+        reach = (r.extent[1] - r.extent[0]) // (2 * period) + 1
+        out = []
+        for k in range(-reach, reach + 1):
+            if k:
+                out.append((f"moved {k * period} cells", translate(k * period, 0) if across else translate(0, k * period)))
+        for t in r.turning_lines():
+            out.append((f"mirrored at {t / 2:g}", mirror_v(t) if across else mirror_h(t)))
+        return out
+
+    def describe(self) -> str:
+        r = self.repeat
+        unit = "column" if r.axis is RepeatAxis.ACROSS else "row"
+        return f"repeat {self.number} ({r.kind.value}, every {r.span / 2:g} {unit}s)"
+
+
+def declared_repeats(project: Project) -> tuple[DeclaredRepeat, ...]:
+    """The generators of each repeat kept with the project, named ``repeat<n>_...``."""
+    out = []
+    for number, r in enumerate(project.repeats, start=1):
+        across = r.axis is RepeatAxis.ACROSS
+        if r.kind is RepeatKind.CLEAN:
+            isos = [translate(r.span // 2, 0) if across else translate(0, r.span // 2)]
+        else:
+            isos = [translate(r.span, 0) if across else translate(0, r.span)]
+            isos += [mirror_v(t) if across else mirror_h(t) for t in r.turning_lines()]
+        generators = tuple(
+            dataclasses.replace(g, id=f"repeat{number}_{g.id}") for g in (make_generator(iso) for iso in isos)
+        )
+        out.append(DeclaredRepeat(number, r, generators))
+    return tuple(out)
+
+
 # -- the whole analysis -------------------------------------------------------
 
 
@@ -718,6 +787,8 @@ class SymmetryAnalysis:
     band_generators: tuple[tuple[Generator, ...], ...]
     #: Per band: for each colour, the generators only that colour layer has.
     layer_generators: tuple[dict[str, tuple[Generator, ...]], ...]
+    #: Repeats kept with the project, with their generators (amendment 13).
+    declared: tuple[DeclaredRepeat, ...] = ()
 
     def band_index(self, cell: Cell) -> int | None:
         return next((i for i, band in enumerate(self.bands) if band.contains(*cell)), None)
@@ -743,6 +814,21 @@ class SymmetryAnalysis:
                 seen.add(g.geometry)
                 chosen.append(g)
         return tuple(sorted(chosen, key=lambda g: (_KIND_INDEX[g.kind], g.vector or (), g.axis or (), g.id)))
+
+    def for_block(self, cells: Sequence[Cell], colour_id: str) -> tuple[Generator, ...]:
+        """:meth:`applicable`, then the generators of every kept repeat the block lies wholly inside.
+
+        A kept repeat's generator whose geometry a detected one has already is left out.
+        """
+        chosen = list(self.applicable(cells[0], colour_id))
+        seen = {g.geometry for g in chosen}
+        for declared in self.declared:
+            if declared.covers(cells):
+                for g in declared.generators:
+                    if g.geometry not in seen:
+                        seen.add(g.geometry)
+                        chosen.append(g)
+        return tuple(chosen)
 
 
 def _generators(found: Detected, colour_id: str | None = None) -> tuple[Generator, ...]:
@@ -813,7 +899,11 @@ def analyse_symmetry(project: Project) -> SymmetryAnalysis:
         )
 
     analysis = SymmetryAnalysis(
-        SymmetryInfo((), global_generators), bands, tuple(band_generators), tuple(layer_generators)
+        SymmetryInfo((), global_generators),
+        bands,
+        tuple(band_generators),
+        tuple(layer_generators),
+        declared_repeats(project),
     )
     self_symmetric: list[list[Block]] = [[] for _ in bands]
     for colour_id in colours_in_use(project):
@@ -879,8 +969,13 @@ def _signature(items: Sequence[Segment | BacksideMove]) -> list[tuple]:
             out.append(("segment", item.kind, item.role, item.orientation, item.colour_id))
         else:
             kinds = tuple(step_kind(a, b) for a, b in zip(item.path, item.path[1:]))
-            out.append(("move", kinds, item.step_costs))
+            out.append(("move", kinds))
     return out
+
+
+def _step_costs(items: Sequence[Segment | BacksideMove]) -> list[tuple[int, ...]]:
+    """The integer step costs of each move: these depend on the stitches around a block, not only on its shape."""
+    return [item.step_costs for item in items if isinstance(item, BacksideMove)]
 
 
 def _copy_problems(
@@ -891,9 +986,7 @@ def _copy_problems(
     if sorted(set(cells)) != sorted(target.cells) or len(cells) != 2 * len(target.cells):
         problems.append("the copied segments do not cover the block's cells, two diagonals each")
     if _signature(copy) != _signature(original):
-        problems.append(
-            "roles, over-diagonal, move lengths, move kinds or integer costs differ from the representative's"
-        )
+        problems.append("roles, over-diagonal, move lengths or move kinds differ from the representative's")
     return problems
 
 
@@ -920,12 +1013,14 @@ def plan_colour(
     copies) it is worked instead from the entry to the exit it gets when the
     colour is sequenced without symmetry, if that route is exact too
     (amendment 8). Either way the same orbits are copied, unless a copy fails
-    its checks (``symmetry_copy_invalid``).
+    its checks (``symmetry_copy_invalid``). A block whose copied moves would
+    cost differently, because the stitches around it differ, is solved on its
+    own instead (``symmetry_copy_skipped``, amendment 13).
     """
     over = project.route_settings.over_diagonal
     blocks, _ = decompose(project, colour_id)
     by_cells = {frozenset(b.cells): b for b in blocks}
-    generators = {b.id: analysis.applicable(b.cells[0], colour_id) for b in blocks}
+    generators = {b.id: analysis.for_block(b.cells, colour_id) for b in blocks}
     isometries = {g.id: generator_isometry(g) for gs in generators.values() for g in gs}
 
     def images(block: Block, sign: int):
@@ -977,11 +1072,13 @@ def plan_colour(
                 chosen = preferred()
             if rep.id in chosen:
                 entry, exit_ = chosen[rep.id]
-                other, other_problems = block_items(rep_ports, entry, exit_, grid)
-                if not other_problems:
-                    items = other
-        plan.ports[rep.id] = fixed_ports(rep, over, items)
-        described = []
+                # Only a port of the block itself: sequencing without symmetry can fold an ornament into a
+                # block's route, and that route's entry is no entry of the block's own.
+                if entry in rep_ports.entries and exit_ in entry.exits:
+                    other, other_problems = block_items(rep_ports, entry, exit_, grid)
+                    if not other_problems:
+                        items = other
+        described, skipped, copies = [], [], []
         for target, iso, path in members[1:]:
             copy = transform_items(items, iso, grid)
             problems_found = _copy_problems(target, items, copy)
@@ -999,10 +1096,28 @@ def plan_colour(
                     f"copying block {rep.id} to block {target.id} by {_describe_path(path)}: "
                     + "; ".join(problems_found),
                 )
+            if _step_costs(copy) != _step_costs(items):
+                skipped.append(f"{target.id} by {_describe_path(path)}")
+                continue
+            copies.append((target, iso, copy))
+            described.append(f"{target.id} by {_describe_path(path)}")
+        if skipped:
+            plan.diagnostics.append(
+                Diagnostic(
+                    Severity.INFO,
+                    "symmetry_copy_skipped",
+                    f"block {rep.id} ({colour_id}): not copied to {len(skipped)} block(s) whose surrounding"
+                    f" stitches make the same moves cost differently, so each is solved on its own:"
+                    f" {', '.join(skipped)}",
+                )
+            )
+        if not copies:
+            continue
+        plan.ports[rep.id] = fixed_ports(rep, over, items)
+        for target, iso, copy in copies:
             pending.append((rep, target, iso, items, copy))
             plan.ports[target.id] = fixed_ports(target, over, copy)
             plan.copied.append(target.id)
-            described.append(f"{target.id} by {_describe_path(path)}")
         plan.diagnostics.append(
             Diagnostic(
                 Severity.INFO,
@@ -1051,6 +1166,57 @@ def plan_colour(
     return plan
 
 
+def repeat_diagnostics(project: Project, analysis: SymmetryAnalysis) -> list[Diagnostic]:
+    """A ``repeat_not_followed`` warning per kept repeat whose full crosses no longer follow it.
+
+    Every cell of the part repeated (stitched or empty, in the repeat's rows or columns) must look the same, a full
+    cross of the same colour or empty, wherever the repeat puts a copy of it on the grid and inside the repeat:
+    moved by each multiple of its period, and for a flipped repeat mirrored at each turning line. Ornaments are
+    not compared: the router never copies them.
+    """
+    out = []
+    for declared in analysis.declared:
+        r = declared.repeat
+        across = r.axis is RepeatAxis.ACROSS
+        length = project.width if across else project.height
+        images = declared.images()
+        differ: list[tuple[Cell, str]] = []
+        for along in range(length):
+            if not r.start <= 2 * along + 1 <= r.end:
+                continue
+            for cross in range(r.band[0], r.band[1] + 1):
+                cell = (along, cross) if across else (cross, along)
+                if not project.contains_cell(*cell):
+                    continue
+                colour = _colour_at(project, cell)
+                for name, iso in images:
+                    (image,) = _cells_image(iso, (cell,))
+                    if (
+                        project.contains_cell(*image)
+                        and declared.covers((image,))
+                        and _colour_at(project, image) != colour
+                    ):
+                        differ.append((image, name))
+        if differ:
+            places = sorted(set(cell for cell, _ in differ), key=lambda c: (c[1], c[0]))
+            (x, y), name = min(differ, key=lambda d: (d[0][1], d[0][0]))
+            out.append(
+                Diagnostic(
+                    Severity.WARNING,
+                    "repeat_not_followed",
+                    f"{declared.describe()}: {len(places)} cell(s) differ from the part repeated (first: column"
+                    f" {x + 1}, row {y + 1}, the part {name}); routes are copied only where the stitches follow"
+                    " the repeat",
+                )
+            )
+    return out
+
+
+def _colour_at(project: Project, cell: Cell) -> str | None:
+    found = project.cell_at(*cell)
+    return None if found is None else found.colour_id
+
+
 def _validate_copies(project: Project, colour_id: str, pending, grid: TravelGrid) -> None:
     """Every copied block route, checked against every route invariant (one thread each)."""
     threads = []
@@ -1093,12 +1259,14 @@ def seam_diagnostic(
 __all__ = [
     "Band",
     "ColourPlan",
+    "DeclaredRepeat",
     "IDENTITY",
     "Isometry",
     "SymmetryAnalysis",
     "TokenSet",
     "analyse_symmetry",
     "compose",
+    "declared_repeats",
     "detect",
     "detect_symmetry",
     "generator_isometry",
@@ -1113,6 +1281,7 @@ __all__ = [
     "PreferredPorts",
     "pattern_tokens",
     "plan_colour",
+    "repeat_diagnostics",
     "point_candidates",
     "primitive_points",
     "rot180",

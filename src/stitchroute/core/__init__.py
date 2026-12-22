@@ -43,6 +43,9 @@ from .model import (
     Generator,
     GeneratorKind,
     MotifRepeatType,
+    Repeat,
+    RepeatAxis,
+    RepeatKind,
     orientation_sign,
 )
 from .route import (
@@ -101,6 +104,9 @@ __all__ = [
     "Generator",
     "GeneratorKind",
     "MotifRepeatType",
+    "Repeat",
+    "RepeatAxis",
+    "RepeatKind",
     "orientation_sign",
     "Thread",
     "canonical_sorted",

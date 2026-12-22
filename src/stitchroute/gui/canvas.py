@@ -47,6 +47,8 @@ START_COLOUR = QColor("#2e7d32")
 BREAK_COLOUR = QColor("#c62828")
 CHANGE_COLOUR = QColor("#1565c0")
 HIGHLIGHT = QColor("#00b8d4")
+#: Repeats kept with the project for routing.
+KEPT_REPEAT = QColor(122, 79, 191, 210)
 
 MIN_CELL_PX = 2.0
 MAX_CELL_PX = 80.0
@@ -84,7 +86,7 @@ class Tool(Enum):
         return self in (Tool.SLASH, Tool.BACKSLASH, Tool.EDGE_HORIZONTAL, Tool.EDGE_VERTICAL)
 
 
-LAYERS = ("crosses", "ornaments", "route", "backside")
+LAYERS = ("crosses", "ornaments", "route", "backside", "repeats")
 
 
 class PatternCanvas(QAbstractScrollArea):
@@ -484,6 +486,8 @@ class PatternCanvas(QAbstractScrollArea):
                 self._draw_stitches(painter, cells)
         if self.layers["ornaments"]:
             self._draw_ornaments(painter, x0, y0, x1, y1)
+        if self.layers["repeats"] and self.repeat_preview is None:
+            self._draw_kept_repeats(painter)
         if self.repeat_preview is not None:
             self._draw_repeat(painter)
         elif self.route is not None:
@@ -610,6 +614,21 @@ class PatternCanvas(QAbstractScrollArea):
             for c in (b0, b1):
                 line = rect(0, plan.length, c, c)
                 painter.drawLine(QLineF(line.topLeft(), line.bottomRight()))
+
+    def _draw_kept_repeats(self, painter: QPainter) -> None:
+        """Mark each repeat kept for routing: solid lines at the part repeated, dashed where other copies meet."""
+        p = self.project
+        width = max(1.5, self.cell_px * 0.07)
+        for repeat in p.repeats:
+            across = repeat.axis is RepeatAxis.ACROSS
+            c0, c1 = repeat.band[0], repeat.band[1] + 1
+            for t in repeat.borders():
+                a = t / 2
+                x0, y0, x1, y1 = (a, c0, a, c1) if across else (c0, a, c1, a)
+                part = t in (repeat.start, repeat.end)
+                painter.setPen(QPen(KEPT_REPEAT, width if part else width * 0.7,
+                                    Qt.PenStyle.SolidLine if part else Qt.PenStyle.DashLine))
+                painter.drawLine(QLineF(self.to_view(x0, y0), self.to_view(x1, y1)))
 
     def _thread_alpha(self, index: int) -> int:
         return 255 if self.selected_thread is None or self.selected_thread == index else 45

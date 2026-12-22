@@ -44,7 +44,7 @@ from .blocks import Block, Placement, Precedence, assemble, block_ports, decompo
 from .compile import compile_route
 from .ornaments import colour_cost, place_ornaments
 from .segments import colours_in_use
-from .symmetry import ColourPlan, PreferredPorts, analyse_symmetry, plan_colour
+from .symmetry import ColourPlan, PreferredPorts, analyse_symmetry, plan_colour, repeat_diagnostics
 from .travel import TravelGrid
 
 #: Limit on rounds of ornament placement and 2-opt (each round must lower the cost).
@@ -181,7 +181,7 @@ def route_project(project: Project) -> Route:
     analysis = analyse_symmetry(project)
     grid = TravelGrid.for_project(project)
     threads: list[Thread] = []
-    diagnostics: list[Diagnostic] = []
+    diagnostics: list[Diagnostic] = repeat_diagnostics(project, analysis)
     copied: list[str] = []
     re_solved: list[str] = []
     for colour_id in colours:
@@ -194,8 +194,10 @@ def route_project(project: Project) -> Route:
                 )
             except RoutingError:
                 pass  # an alternative whose copies fail a check is only dropped: the default plan stands
-            if alternative is not None and alternative.ports == plan.ports:
-                alternative = None
+            if alternative is not None and (
+                alternative.ports == plan.ports or frozenset(alternative.ports) != frozenset(plan.ports)
+            ):
+                alternative = None  # the same, or it copies other blocks (a copy skipped in one plan only)
         colour_threads, colour_diagnostics = route_colour(
             project, colour_id, grid, first_thread=len(threads), plan=plan, alternative=alternative
         )

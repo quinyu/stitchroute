@@ -1,4 +1,4 @@
-"""JSON save and load for projects (format ``stitchroute.project``, schema version 2).
+"""JSON save and load for projects (format ``stitchroute.project``, schema version 3; version 2 is read too).
 
 Saving is deterministic: the same project content always gives byte-identical
 output, whatever order it was edited in. Cells are written row-major,
@@ -11,6 +11,8 @@ and anything the domain model refuses are errors; a
 A cell cannot carry its own over/under orientation: the only place it can be
 set is ``route_settings.over_diagonal``, which is required. ``symmetry`` is
 reserved and must be ``null``: symmetry is derived from the pattern, not stored.
+``repeats`` (schema version 3, amendment 13) lists the repeats made in the
+editor, kept for routing; a version 2 file has none and no ``repeats`` key.
 
 Routes are written as format ``stitchroute.route``, schema version 2, by
 :func:`dumps_route` and :func:`save_route`, in the same deterministic layout,
@@ -40,6 +42,9 @@ from .model import (
     Ornament,
     OrnamentKind,
     Project,
+    Repeat,
+    RepeatAxis,
+    RepeatKind,
     RouteSettings,
     RoutingMode,
     Segment,
@@ -61,7 +66,9 @@ from .route import (
 )
 
 FORMAT_ID = "stitchroute.project"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+#: Older project schema versions this build still reads.
+READABLE_SCHEMA_VERSIONS = (2, 3)
 
 _TOP_KEYS = (
     "format",
@@ -76,6 +83,7 @@ _TOP_KEYS = (
     "route_settings",
     "symmetry",
 )
+_REPEAT_KEYS = ("axis", "kind", "start", "end", "band", "extent")
 _SETTINGS_FIELDS = tuple(f.name for f in dataclasses.fields(RouteSettings))
 _SETTINGS_ENUMS: dict[str, type[Enum]] = {"over_diagonal": Diagonal, "routing_mode": RoutingMode}
 
@@ -113,6 +121,17 @@ def project_to_dict(project: Project) -> dict[str, Any]:
         ],
         "route_settings": settings_doc,
         "symmetry": None,
+        "repeats": [
+            {
+                "axis": r.axis.value,
+                "kind": r.kind.value,
+                "start": r.start,
+                "end": r.end,
+                "band": list(r.band),
+                "extent": list(r.extent),
+            }
+            for r in project.repeats
+        ],
     }
 
 
@@ -449,6 +468,13 @@ class _Reader:
             return []
         return value
 
+    def as_pair(self, value: Any, path: str) -> tuple[int, int] | None:
+        if not (isinstance(value, list) and len(value) == 2):
+            self.problem(path, f"expected [first, last], got {_describe(value)}")
+            return None
+        a, b = self.as_int(value[0], f"{path}[0]"), self.as_int(value[1], f"{path}[1]")
+        return None if a is None or b is None else (a, b)
+
     def as_hole(self, value: Any, path: str) -> Hole | None:
         if not (isinstance(value, list) and len(value) == 2):
             self.problem(path, f"expected [x, y], got {_describe(value)}")
@@ -484,18 +510,23 @@ def _describe(value: Any) -> str:
 def project_from_dict(data: Any) -> Project:
     """Build a project from a parsed JSON document, or raise :class:`ProjectFormatError`."""
     r = _Reader()
-    if not r.obj(data, "$", _TOP_KEYS):
+    if not r.obj(data, "$", _TOP_KEYS, ("repeats",)):
         r.fail_if_problems()
     if data["format"] != FORMAT_ID:
         r.problem("$.format", f"expected {FORMAT_ID!r}, got {_describe(data['format'])}")
     version = r.as_int(data["schema_version"], "$.schema_version")
+    readable = " and ".join(str(v) for v in READABLE_SCHEMA_VERSIONS)
     if version is not None and version > SCHEMA_VERSION:
         r.problem(
             "$.schema_version",
-            f"schema version {version} was written by a newer stitchroute; this build reads version {SCHEMA_VERSION}",
+            f"schema version {version} was written by a newer stitchroute; this build reads versions {readable}",
         )
-    elif version is not None and version != SCHEMA_VERSION:
-        r.problem("$.schema_version", f"unsupported schema version {version}; this build reads version {SCHEMA_VERSION}")
+    elif version is not None and version not in READABLE_SCHEMA_VERSIONS:
+        r.problem("$.schema_version", f"unsupported schema version {version}; this build reads versions {readable}")
+    elif version == 2 and "repeats" in data:
+        r.problem("$.repeats", "schema version 2 has no repeats; write version 3")
+    elif version == SCHEMA_VERSION and "repeats" not in data:
+        r.problem("$", f"missing key 'repeats' (schema version {SCHEMA_VERSION})")
     r.fail_if_problems()  # do not guess at the layout of another format or version
 
     name = r.as_str(data["name"], "$.name")
@@ -556,6 +587,26 @@ def project_from_dict(data: Any) -> Project:
             project.add_ornament(Ornament(item["id"], kind, colour, p1, p2))
         except ModelError as exc:
             r.problem(path, str(exc))
+
+    repeats = []
+    for i, item in enumerate(r.as_list(data.get("repeats", []), "$.repeats")):
+        path = f"$.repeats[{i}]"
+        if not r.obj(item, path, _REPEAT_KEYS):
+            continue
+        axis = r.as_enum(RepeatAxis, item["axis"], f"{path}.axis")
+        kind = r.as_enum(RepeatKind, item["kind"], f"{path}.kind")
+        start, end = r.as_int(item["start"], f"{path}.start"), r.as_int(item["end"], f"{path}.end")
+        band, extent = r.as_pair(item["band"], f"{path}.band"), r.as_pair(item["extent"], f"{path}.extent")
+        if None in (axis, kind, start, end, band, extent):
+            continue
+        try:
+            repeats.append(Repeat(axis, kind, start, end, band, extent))
+        except ModelError as exc:
+            r.problem(path, str(exc))
+    try:
+        project.repeats = repeats
+    except ModelError as exc:
+        r.problem("$.repeats", str(exc))
 
     r.fail_if_problems()
     return project
