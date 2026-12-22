@@ -73,6 +73,9 @@ class TravelGrid:
         self.occupied = frozenset(occupied)
         #: Finished single-source searches by (source, limit); the grid never changes, so neither do they.
         self._searches: dict[tuple[Hole, int | None], TravelSearch] = {}
+        #: Each hole's search edges as it is first reached: (neighbour x, neighbour y, step cost with the long-jump
+        #: penalty) in :data:`_NEIGHBOURS` order, neighbours on the fabric only.
+        self._edges: dict[tuple[int, int], tuple[tuple[int, int, int], ...]] = {}
 
     @classmethod
     def for_project(cls, project: Project, *, with_ornaments: bool = True) -> TravelGrid:
@@ -95,6 +98,33 @@ class TravelGrid:
         empty = self.settings.empty_cell_penalty if blank else 0
         diagonal = self.settings.diagonal_penalty if kind is StepKind.DIAGONAL else 0
         return StepCost(1, diagonal, empty)
+
+    def edges(self, x: int, y: int) -> tuple[tuple[int, int, int], ...]:
+        """The unit steps from hole ``(x, y)`` as the search weighs them (see :attr:`_edges`)."""
+        found = self._edges.get((x, y))
+        if found is not None:
+            return found
+        settings = self.settings
+        occupied = self.occupied
+        jump = settings.long_jump_penalty
+        steps = []
+        for dx, dy in _NEIGHBOURS:
+            nx, ny = x + dx, y + dy
+            if not (0 <= nx <= self.width and 0 <= ny <= self.height):
+                continue
+            lx, ly = min(x, nx), min(y, ny)
+            if dx and dy:  # diagonal: the cell it crosses
+                blank = (lx, ly) not in occupied
+                cost = 1 + settings.diagonal_penalty
+            elif dy == 0:  # along a horizontal edge: the cells above and below it
+                blank = (lx, y - 1) not in occupied and (lx, y) not in occupied
+                cost = 1
+            else:  # along a vertical edge: the cells left and right of it
+                blank = (x - 1, ly) not in occupied and (x, ly) not in occupied
+                cost = 1
+            steps.append((nx, ny, cost + (settings.empty_cell_penalty if blank else 0) + jump))
+        found = self._edges[(x, y)] = tuple(steps)
+        return found
 
     def breakdown(self, path: tuple[Hole, ...]) -> CostBreakdown:
         """The cost of travelling along ``path``, by component."""
@@ -165,26 +195,30 @@ class TravelSearch:
             pred[(hole.x, hole.y)] = None
             length[(hole.x, hole.y)] = 0
             heapq.heappush(queue, (0, hole.y, hole.x))
+        edges = grid.edges
+        push, pop = heapq.heappush, heapq.heappop
         while queue:
-            d, y, x = heapq.heappop(queue)
-            if (x, y) in done or d > dist[(x, y)]:
+            d, y, x = pop(queue)
+            here = (x, y)
+            if here in done or d > dist[here]:
                 continue
-            done.add((x, y))
-            here = Hole(x, y)
-            for dx, dy in _NEIGHBOURS:
-                nx, ny = x + dx, y + dy
-                if not (0 <= nx <= grid.width and 0 <= ny <= grid.height) or (nx, ny) in done:
+            done.add(here)
+            step_length = length[here] + 1
+            for nx, ny, weight in edges(x, y):
+                there = (nx, ny)
+                if there in done:
                     continue
-                if avoid and HolePair(here, Hole(nx, ny)) in avoid:
+                if avoid and HolePair(Hole(x, y), Hole(nx, ny)) in avoid:
                     continue
-                nd = d + grid.step_cost(here, Hole(nx, ny)).total + jump
+                nd = d + weight
                 if bound is not None and nd > bound:
                     continue
-                if (nx, ny) not in dist or nd < dist[(nx, ny)]:
-                    dist[(nx, ny)] = nd
-                    pred[(nx, ny)] = (x, y)
-                    length[(nx, ny)] = length[(x, y)] + 1
-                    heapq.heappush(queue, (nd, ny, nx))
+                known = dist.get(there)
+                if known is None or nd < known:
+                    dist[there] = nd
+                    pred[there] = here
+                    length[there] = step_length
+                    push(queue, (nd, ny, nx))
         self._dist = dist
         self._pred = pred
         self._length = length

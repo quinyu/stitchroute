@@ -39,8 +39,9 @@ class Hole:
     y: int
 
     def __post_init__(self) -> None:
-        require_int(self.x, "x")
-        require_int(self.y, "y")
+        if type(self.x) is not int or type(self.y) is not int:  # the common case first, then the full check
+            require_int(self.x, "x")
+            require_int(self.y, "y")
 
     @property
     def key(self) -> tuple[int, int]:

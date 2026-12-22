@@ -287,9 +287,7 @@ def _or_opt(a, j, order, near_out, near_in) -> tuple[list[int], int] | None:
             prev = order[first - 1] if first > 0 else None
             nxt = order[last + 1] if last < m - 1 else None
             r = m - length
-
-            def rest(t: int) -> int:
-                return order[t] if t < first else order[t + length]
+            rest = order[:first] + order[last + 1:]  # the order without the run
 
             def rest_pos(x: int) -> int:
                 t = pos[x]
@@ -307,10 +305,10 @@ def _or_opt(a, j, order, near_out, near_in) -> tuple[list[int], int] | None:
                 for g in gaps:
                     if not flipped and g == first:
                         continue
-                    broken = a[rest(g - 1)][rest(g)] if 0 < g < r else 0
-                    added = inner + (a[rest(g - 1)][piece[0]] if g > 0 else 0) + (a[piece[-1]][rest(g)] if g < r else 0)
-                    head = piece[0] if g == 0 else rest(0)
-                    tail = piece[-1] if g == r else rest(r - 1)
+                    broken = a[rest[g - 1]][rest[g]] if 0 < g < r else 0
+                    added = inner + (a[rest[g - 1]][piece[0]] if g > 0 else 0) + (a[piece[-1]][rest[g]] if g < r else 0)
+                    head = piece[0] if g == 0 else rest[0]
+                    tail = piece[-1] if g == r else rest[r - 1]
                     delta = created - broken + added + j[tail][head] - old
                     if delta < 0 and (best is None or delta < best[0]):
                         best = (delta, first, length, flipped, g)

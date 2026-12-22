@@ -30,7 +30,7 @@ outside them (the end and corner pieces), are routed by the engine as usual, whi
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -436,6 +436,11 @@ class _State:
         self.limit = limit
         self.over_c, self.under_c = over_c, under_c
         n = len(successor)
+        #: :meth:`options` as found, without thread breaks and with them.
+        self._options: tuple[list[list[tuple[tuple[int, int | None], ...] | None]], ...] = (
+            [[None] * n for _ in range(n)],
+            [[None] * n for _ in range(n)],
+        )
         #: Few nodes: patching also tries three-node rotations, and local search exchanges with every node, not
         #: only with those a cheap move reaches.
         self.wide = n <= WIDE_SEARCH_NODES
@@ -520,9 +525,15 @@ class _State:
             return None
         return (self.imbalance(), lanes)
 
-    def options(self, i: int, j: int, breaks: bool) -> list[tuple[int, int | None]]:
-        found: list[tuple[int, int | None]] = list(self.moves.shifts(i, j)[:2])
-        return found + [(self.limit, None)] if breaks or not found else found
+    def options(self, i: int, j: int, breaks: bool) -> tuple[tuple[int, int | None], ...]:
+        """(cost, shift) of the two cheapest moves from ``i`` to ``j``, and with ``breaks`` (or if there is none) a
+        thread break (shift ``None``)."""
+        row = self._options[breaks][i]
+        found = row[j]
+        if found is None:
+            moves: list[tuple[int, int | None]] = list(self.moves.shifts(i, j)[:2])
+            found = row[j] = tuple(moves + [(self.limit, None)] if breaks or not moves else moves)
+        return found
 
     def delta(self, changes: list[Change]) -> int:
         return sum(
@@ -543,43 +554,71 @@ class _State:
 
     # -- candidate changes
 
-    def candidates(self, a: int, everyone: bool, rotations: bool = True) -> list[list[Change]]:
-        """Changes that give node ``a`` another move: with ``everyone``, exchanges with every node, not only near;
-        with ``rotations``, three-node rotations too."""
+    def predecessors(self) -> list[int]:
+        pred = [0] * len(self.successor)
+        for i, j in enumerate(self.successor):
+            pred[j] = i
+        return pred
+
+    def candidates(
+        self,
+        a: int,
+        everyone: bool,
+        rotations: bool = True,
+        pred: list[int] | None = None,
+        ceiling: list[int | None] | None = None,
+    ) -> Iterator[tuple[int, list[Change]]]:
+        """Changes that give node ``a`` another move, each with its change in cost (see :meth:`delta`): with
+        ``everyone``, exchanges with every node, not only near; with ``rotations``, three-node rotations too.
+        ``pred``: each node's predecessor, if known. ``ceiling``: changes dearer than ``ceiling[0]`` are left out
+        (read as each change is made, so it may come down meanwhile; ``None``: none left out)."""
         n = len(self.successor)
         s = self.successor
-        pred = [0] * n
-        for i, j in enumerate(s):
-            pred[j] = i
-        out: list[list[Change]] = []
-        for _, k in self.options(a, s[a], True):
-            if k is None and self.edges[a].brk:
+        edges = self.edges
+        options = self.options
+        if pred is None:
+            pred = self.predecessors()
+        top = ceiling if ceiling is not None else [None]
+        edge_a = edges[a]
+        cost_a = edge_a.cost
+        for c, k in options(a, s[a], True):
+            if k is None and edge_a.brk:
                 continue
-            if k is not None and not self.edges[a].brk and k == self.edges[a].shift:
+            if k is not None and not edge_a.brk and k == edge_a.shift:
                 continue
-            out.append([(a, s[a], k)])
+            if top[0] is None or c - cost_a <= top[0]:
+                yield c - cost_a, [(a, s[a], k)]
         partners = range(n) if everyone else [pred[j] for j in self.near[a]]
         for b in partners:
             if b == a:
                 continue
-            for _, k1 in self.options(a, s[b], everyone):
-                for _, k2 in self.options(b, s[a], True):
-                    out.append([(a, s[b], k1), (b, s[a], k2)])
+            first, second = options(a, s[b], everyone), options(b, s[a], True)
+            base = -cost_a - edges[b].cost
+            if top[0] is not None and first[0][0] + second[0][0] + base > top[0]:
+                continue  # the cheapest options first: none of these changes is cheap enough
+            for c1, k1 in first:
+                for c2, k2 in second:
+                    delta = c1 + c2 + base
+                    if top[0] is None or delta <= top[0]:
+                        yield delta, [(a, s[b], k1), (b, s[a], k2)]
         if not rotations:
-            return out
+            return
         for j1 in self.near[a]:
             b = pred[j1]
             if b == a:
                 continue
+            cost_b = edges[b].cost
             for j2 in self.near[b]:
                 c = pred[j2]
                 if c in (a, b):
                     continue
-                for _, k1 in self.options(a, j1, False):
-                    for _, k2 in self.options(b, j2, False):
-                        for _, k3 in self.options(c, s[a], True):
-                            out.append([(a, j1, k1), (b, j2, k2), (c, s[a], k3)])
-        return out
+                base = -cost_a - cost_b - edges[c].cost
+                for c1, k1 in options(a, j1, False):
+                    for c2, k2 in options(b, j2, False):
+                        for c3, k3 in options(c, s[a], True):
+                            delta = c1 + c2 + c3 + base
+                            if top[0] is None or delta <= top[0]:
+                                yield delta, [(a, j1, k1), (b, j2, k2), (c, s[a], k3)]
 
     def reversals(self) -> list[list[Change]]:
         """For each cycle without a thread break, the change that works it the other way: each node's successor
@@ -603,24 +642,51 @@ class _State:
 
     def patch(self) -> None:
         """Until no cycle closes on itself: the cheapest change that leaves fewer such cycles."""
+        successor, edges = self.successor, self.edges
         while True:
-            zero = self.zero_cycles()
+            cycles = _cycles(successor)
+            closed = [not any(edges[i].brk for i in c) and sum(edges[i].shift for i in c) == 0 for c in cycles]
+            zero = [c for c, z in zip(cycles, closed) if z]
             if not zero:
                 return
+            cycle_of = [0] * len(successor)
+            for number, c in enumerate(cycles):
+                for i in c:
+                    cycle_of[i] = number
+
+            def left_after() -> int:
+                """Cycles closing on themselves once ``changes`` are applied: only those through the nodes changed,
+                or the nodes they now lead to, are new."""
+                touched = {cycle_of[i] for i, _, _ in changes} | {cycle_of[j] for _, j, _ in changes}
+                count = len(zero) - sum(closed[number] for number in touched)
+                seen: set[int] = set()
+                for number in touched:
+                    for start in cycles[number]:
+                        if start in seen:
+                            continue
+                        i, brk, winding = start, False, 0
+                        while i not in seen:
+                            seen.add(i)
+                            brk = brk or edges[i].brk
+                            winding += edges[i].shift
+                            i = successor[i]
+                        count += not brk and winding == 0
+                return count
+
+            pred = self.predecessors()
             best: tuple | None = None
+            ceiling: list[int | None] = [None]
             for cycle in zero:
                 for a in cycle:
-                    for changes in self.candidates(a, everyone=True, rotations=self.wide):
-                        delta = self.delta(changes)
-                        if best is not None and delta > best[0][0]:
-                            continue
+                    for delta, changes in self.candidates(a, True, self.wide, pred, ceiling):
                         saved = self.apply(changes)
-                        left = len(self.zero_cycles())
+                        left = left_after()
                         self.revert(saved)
                         if left < len(zero):
                             key = (delta, left, len(changes), [(i, j, 10**9 if k is None else k) for i, j, k in changes])
                             if best is None or key < best[0]:
                                 best = (key, changes)
+                                ceiling[0] = delta
             assert best is not None  # a thread break in place of any move always works
             self.apply(best[1])
 
@@ -632,8 +698,11 @@ class _State:
         for _ in range(MAX_IMPROVEMENT_PASSES):
             improved = False
             for a in range(-1, len(self.successor)):
-                for changes in self.reversals() if a < 0 else self.candidates(a, everyone=self.wide):
-                    delta = self.delta(changes)
+                if a < 0:
+                    found: Iterable[tuple[int, list[Change]]] = [(self.delta(c), c) for c in self.reversals()]
+                else:
+                    found = self.candidates(a, self.wide, ceiling=[0])
+                for delta, changes in found:
                     if delta > 0:
                         continue
                     saved = self.apply(changes)

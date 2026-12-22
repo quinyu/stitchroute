@@ -48,6 +48,7 @@ Sequencing works on ports, never on a block's inside:
 from __future__ import annotations
 
 import heapq
+import itertools
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
@@ -444,8 +445,15 @@ def sequence(
     def ready(block_id: str) -> bool:
         return all(need & placed for need in needs[block_id])
 
+    # The blocks a thread break may go to, best first; those placed are skipped, and dropped from the front.
+    by_entry = sorted(remaining.values(), key=lambda q: (q.first_entry.key, q.block.key))
+    front = 0
+
     def break_candidate() -> tuple[tuple, BlockPorts, Entry]:
-        p = min((q for q in remaining.values() if ready(q.block.id)), key=lambda q: (q.first_entry.key, q.block.key))
+        nonlocal front
+        while by_entry[front].block.id not in remaining:
+            front += 1
+        p = next(q for q in itertools.islice(by_entry, front, None) if q.block.id in remaining and ready(q.block.id))
         e = p.first_entry
         return ((limit, True, *e.key[:3], p.block.key, e.variant), p, e)
 
@@ -715,12 +723,6 @@ def _move_threads(runs: list[list[Placement]], grid: TravelGrid, precedence: Pre
             links[a, b] = (eff, (exit_.x - hole.x) ** 2 + (exit_.y - hole.y) ** 2)
         return links[a, b]
 
-    def plus(*terms: tuple[int, int]) -> tuple[int, int]:
-        return (sum(t[0] for t in terms), sum(t[1] for t in terms))
-
-    def minus(t: tuple[int, int]) -> tuple[int, int]:
-        return (-t[0], -t[1])
-
     def holds(order: list[int]) -> bool:
         return precedence.holds([p.ports for k in order for p in runs[k]])
 
@@ -729,15 +731,21 @@ def _move_threads(runs: list[list[Placement]], grid: TravelGrid, precedence: Pre
         candidates = []
         for k in range(1, n):
             x, before, after = order[k], order[k - 1], order[k + 1] if k + 1 < n else None
-            taken_out = plus(minus(link(before, x)), minus(link(x, after)), link(before, after))
+            # The change in (cost, squared distance) of taking x out, then of putting it between a and b.
+            (in0, in1), (out0, out1), (by0, by1) = link(before, x), link(x, after), link(before, after)
+            taken0, taken1 = by0 - in0 - out0, by1 - in1 - out1
             rest = order[:k] + order[k + 1 :]
             for m in range(1, n):
                 if m == k:
                     continue
                 a, b = rest[m - 1], rest[m] if m < n - 1 else None
-                change = plus(taken_out, link(a, x), link(x, b), minus(link(a, b)))
-                if change < (0, 0):
-                    candidates.append((change, k, m))
+                (to0, to1), (from0, from1), (ab0, ab1) = link(a, x), link(x, b), link(a, b)
+                change0 = taken0 + to0 + from0 - ab0
+                if change0 > 0:
+                    continue
+                change1 = taken1 + to1 + from1 - ab1
+                if change0 < 0 or change1 < 0:
+                    candidates.append(((change0, change1), k, m))
         for _, k, m in sorted(candidates):
             rest = order[:k] + order[k + 1 :]
             candidate = rest[:m] + [order[k]] + rest[m:]
