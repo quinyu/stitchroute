@@ -11,7 +11,9 @@ pypdf = pytest.importorskip("pypdf")
 
 from stitchroute import cli  # noqa: E402
 from stitchroute.core import serialization  # noqa: E402
+from stitchroute.core.geometry import Hole  # noqa: E402
 from stitchroute.core.model import SYMBOL_SHAPES, Colour, Generator, GeneratorKind, Project  # noqa: E402
+from stitchroute.core.route import NeedleStep, NeedleStepKind  # noqa: E402
 from stitchroute.core.samples import demo_project  # noqa: E402
 from stitchroute.export import layout  # noqa: E402
 from stitchroute.export.layout import (  # noqa: E402
@@ -20,13 +22,20 @@ from stitchroute.export.layout import (  # noqa: E402
     chart_area,
     chart_tiles,
     label_interval,
-    label_point,
     plan_document,
     safe_text,
+    stitch_label,
     tile_starts,
 )
 from stitchroute.export.pdf import render_pdf  # noqa: E402
-from stitchroute.export.stats import Length, describe_generator, move_class, route_stats, symmetry_lines  # noqa: E402
+from stitchroute.export.stats import (  # noqa: E402
+    Length,
+    describe_generator,
+    move_class,
+    route_stats,
+    stitch_numbers,
+    symmetry_lines,
+)
 from stitchroute.routing import route_project  # noqa: E402
 
 FIXTURES = ["three_cherries", "slavic_emblem", "two_emblems_mirror_v", "green_apple"]
@@ -155,53 +164,105 @@ def test_a_colour_without_stitches_still_has_a_legend_row():
 
 
 @pytest.mark.parametrize(
-    "cell, every", [(12.0, 1), (8.0, 5), (6.0, 5), (5.9, 10), (3.0, 10), (2.5, 20), (1.0, 50), (0.5, 100)]
+    "cell, every", [(12.0, 1), (8.0, 1), (6.0, 1), (5.9, 5), (3.0, 5), (2.5, 10), (1.0, 25), (0.5, 50)]
 )
 def test_label_interval_follows_the_cell_size(cell, every):
     assert label_interval(cell) == every
 
 
 @pytest.mark.parametrize("name", FIXTURES)
-def test_route_page_step_numbers_match_the_compiled_route(name):
+def test_route_pages_number_the_front_stitches_of_the_compiled_route(name):
     project, route = fixture(name)
     plan = plan_document(project, route)
+    stitches = stitch_numbers(route)
+    fronts = [n for n, step in enumerate(route.steps, start=1) if step.kind is NeedleStepKind.FRONT_STITCH]
+    assert list(stitches) == fronts and list(stitches.values()) == list(range(1, route.segment_count + 1))
     ranges = [(t.first_step, t.last_step) for t in plan.stats.threads]
     assert ranges[0][0] == 1 and ranges[-1][1] == len(route.steps)
     assert all(b[0] == a[1] + 1 for a, b in zip(ranges, ranges[1:]))
+    stitch_ranges = [(t.first_stitch, t.last_stitch) for t in plan.stats.threads]
+    assert stitch_ranges[0][0] == 1 and stitch_ranges[-1][1] == route.segment_count
+    assert all(b[0] == a[1] + 1 for a, b in zip(stitch_ranges, stitch_ranges[1:]))
     for page in plan.of_kind("route"):
         view = page.view
         first, last = ranges[view.thread]
-        assert route.steps[first - 1].kind.value == "thread_start"
-        assert route.steps[last - 1].kind.value == "thread_end"
-        expected = [n for n in range(first, last + 1) if n % view.label_every == 0]
-        assert [n for n, _, _ in view.labels] == expected
-        for n, x, y in view.labels:
-            assert label_point(route.steps[n - 1]) == (x, y)
+        expected = [stitches[n] for n in range(first, last + 1) if n in stitches and stitches[n] % view.label_every == 0]
+        assert [label.stitch for label in view.labels] == expected
+        for label in view.labels:
+            step = route.steps[label.step - 1]
+            assert step.kind is NeedleStepKind.FRONT_STITCH  # backside travel is never numbered
+            assert stitches[label.step] == label.stitch
+            assert label == stitch_label(step, label.stitch, label.step)
     # The numbers drawn on each route page are exactly the planned labels.
     pages = pages_of(render_pdf(project, route, plan=plan))
     for page in plan.of_kind("route"):
         drawn = sorted(int(t) for t in texts_on(pages[page.number - 1]) if t.isdigit())
-        assert drawn == sorted(n for n, _, _ in page.view.labels)
+        assert drawn == sorted(label.stitch for label in page.view.labels)
 
 
-def test_enlarged_pages_number_every_step(demo):
+def test_the_overview_numbers_every_stitch_of_a_small_pattern():
+    project, route = fixture("three_cherries")
+    plan = plan_document(project, route)
+    for page in plan.of_kind("route"):
+        t = plan.stats.threads[page.view.thread]
+        assert page.view.cell_mm == layout.ROUTE_MAX_CELL and page.view.label_every == 1
+        assert [label.stitch for label in page.view.labels] == list(range(t.first_stitch, t.last_stitch + 1))
+        assert page.title.endswith(f"stitches {t.first_stitch}-{t.last_stitch}")
+
+
+def test_enlarged_pages_number_every_stitch(demo):
     project, route = demo
     plan = plan_document(project, route, enlarged=True)
     for index, t in enumerate(plan.stats.threads):
         parts = [p.view for p in plan.of_kind("route") if p.view.thread == index and p.view.part is not None]
         assert parts and all(v.cell_mm == layout.ENLARGED_CELL and v.label_every == 1 for v in parts)
-        assert {n for v in parts for n, _, _ in v.labels} == set(range(t.first_step, t.last_step + 1))
+        assert {label.stitch for v in parts for label in v.labels} == set(range(t.first_stitch, t.last_stitch + 1))
 
 
-def test_a_label_sits_a_third_of_the_way_along_its_step(demo):
+def front(p1, p2):
+    return NeedleStep(NeedleStepKind.FRONT_STITCH, "red", Hole(*p1), Hole(*p2), None)
+
+
+@pytest.mark.parametrize(
+    "p1, p2, angle",
+    [
+        ((0, 0), (1, 1), -45),  # NW to SE: "\"
+        ((1, 1), (0, 0), -45),  # SE to NW: the same line, still read left to right
+        ((0, 1), (1, 0), 45),  # SW to NE: "/"
+        ((1, 0), (0, 1), 45),
+        ((0, 0), (1, 0), 0),  # orthogonal ornaments
+        ((1, 0), (0, 0), 0),
+        ((0, 0), (0, 1), 90),
+        ((0, 1), (0, 0), 90),
+    ],
+)
+def test_a_number_runs_along_its_stitch_and_stays_upright(p1, p2, angle):
+    assert stitch_label(front(p1, p2), 7, 12).angle == angle
+
+
+@pytest.mark.parametrize("p1, p2", [((0, 0), (1, 1)), ((1, 1), (0, 0)), ((0, 1), (1, 0)), ((1, 0), (0, 1))])
+def test_a_number_sits_beside_its_stitch_near_the_arrow_head(p1, p2):
+    label = stitch_label(front(p1, p2), 7, 12)
+    dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+    # Back from the arrow head along the stitch, and to its right, seen in the stitch's direction.
+    along = ((label.x - p1[0]) * dx + (label.y - p1[1]) * dy) / 2
+    side = ((label.x - p1[0]) * -dy + (label.y - p1[1]) * dx) / math.sqrt(2)
+    assert along == pytest.approx(layout.LABEL_ALONG)
+    assert side == pytest.approx(layout.LABEL_SIDE)
+    assert 0 < label.x < 1 and 0 < label.y < 1  # inside the stitch's own cell
+    assert (label.stitch, label.step) == (7, 12)
+
+
+def test_the_two_numbers_of_a_cross_are_in_different_halves_of_its_cell(demo):
     _, route = demo
-    travel = next(s for s in route.steps if s.kind.value == "travel")
-    x, y = label_point(travel)
-    assert (x, y) == pytest.approx(
-        (travel.p1.x + 0.35 * (travel.p2.x - travel.p1.x), travel.p1.y + 0.35 * (travel.p2.y - travel.p1.y))
-    )
-    start = route.steps[0]
-    assert label_point(start) == (start.p1.x, start.p1.y)
+    plan = plan_document(*demo)
+    labels = {label.step: label for p in plan.of_kind("route") for label in p.view.labels}
+    by_cell: dict = {}
+    for n, step in enumerate(route.steps, start=1):
+        if step.segment_ref is not None and step.segment_ref.cell is not None and n in labels:
+            by_cell.setdefault(step.segment_ref.cell, []).append(labels[n])
+    for (cx, cy), (a, b) in by_cell.items():
+        assert math.hypot(a.x - b.x, a.y - b.y) > 0.35, (cx, cy)
 
 
 def test_step_table_pages_list_every_step_once(demo):
@@ -214,6 +275,7 @@ def test_step_table_pages_list_every_step_once(demo):
     texts = texts_on(pages[first.number - 1])
     assert {str(n) for n in range(first.steps[0], first.steps[1] + 1)} <= set(texts)
     assert first.steps == (1, layout.STEP_ROWS)
+    assert {"Step", "Stitch", "Thread"} <= set(texts)  # the stitch column matches the route pages' numbers
 
 
 # -- statistics ------------------------------------------------------------------------

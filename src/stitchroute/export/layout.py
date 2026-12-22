@@ -8,16 +8,19 @@ a PDF.
 * Chart pages tile the pattern at :data:`CHART_CELL` mm a cell. Neighbouring
   pages share :data:`OVERLAP` columns or rows; pages are numbered row by row.
 * Each thread gets a route page showing its cells, scaled to fit (at most
-  :data:`ROUTE_MAX_CELL` mm a cell), with a label every N needle steps, N set
-  by the cell size (:func:`label_interval`). With ``enlarged``, each thread
-  also gets pages at :data:`ENLARGED_CELL` mm a cell, tiled like the chart,
-  with every step labelled.
+  :data:`ROUTE_MAX_CELL` mm a cell). Front stitches are numbered 1, 2, 3, ...
+  in working order (backside travel is not numbered), every N stitches, N set
+  by the cell size (:func:`label_interval`). A number lies along its stitch,
+  beside it near the arrow head (:func:`stitch_label`). With ``enlarged``, each
+  thread also gets pages at :data:`ENLARGED_CELL` mm a cell, tiled like the
+  chart, with every stitch numbered.
 * Report pages hold the statistics and the symmetry report; the optional step
   table lists every needle step.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -26,7 +29,7 @@ from stitchroute.core.geometry import Hole
 from stitchroute.core.model import Project, Segment
 from stitchroute.core.route import NeedleStep, Route, Thread
 
-from .stats import RouteStats, route_stats, symmetry_lines
+from .stats import RouteStats, route_stats, stitch_numbers, symmetry_lines
 
 PAGE_WIDTH = 210.0
 PAGE_HEIGHT = 297.0
@@ -41,10 +44,11 @@ ROUTE_CAPTION = 6.0  # the line under a route drawing saying which columns and r
 ROUTE_MAX_CELL = 8.0
 ENLARGED_CELL = 12.0
 ENLARGED_OVERLAP = 1
-#: ``(smallest cell size in mm, label every N steps)``: denser labels need bigger cells. A cross
-#: and its travel take about four steps, so only enlarged pages (12 mm) number every step.
-LABEL_INTERVALS = ((12.0, 1), (6.0, 5), (3.0, 10), (2.0, 20), (1.0, 50))
-LABEL_OFFSET = 0.35  # a stitch or travel label sits this far along the step from where it starts
+#: ``(smallest cell size in mm, number every N front stitches)``: denser numbers need bigger cells.
+#: A cross is two numbered stitches, one in each half of its cell.
+LABEL_INTERVALS = ((6.0, 1), (3.0, 5), (2.0, 10), (1.0, 25))
+LABEL_ALONG = 0.64  # a stitch's number is centred this far along it, just before the arrow head
+LABEL_SIDE = 0.18  # and this far (in cells) to the right of it, seen in the stitch's direction, clear of the head
 
 TEXT_FONT, BOLD_FONT, TABLE_FONT = "Helvetica", "Helvetica-Bold", "Courier"
 #: ``style: (font, size in points, line height in mm)`` for report lines.
@@ -124,19 +128,40 @@ def label_interval(cell_mm: float) -> int:
     for size, every in LABEL_INTERVALS:
         if cell_mm >= size:
             return every
-    return 100
+    return 50
 
 
-def label_point(step: NeedleStep) -> tuple[float, float] | None:
-    """Where a step's number goes, in hole coordinates."""
-    if step.p1 is None:
-        return None
-    if step.p2 is None:
-        return (float(step.p1.x), float(step.p1.y))
-    return (
-        step.p1.x + LABEL_OFFSET * (step.p2.x - step.p1.x),
-        step.p1.y + LABEL_OFFSET * (step.p2.y - step.p1.y),
-    )
+@dataclass(frozen=True, slots=True)
+class StitchLabel:
+    """A front stitch's number on a route drawing."""
+
+    stitch: int  # 1-based front-stitch number (stats.stitch_numbers)
+    step: int  # 1-based number of the needle step it labels
+    x: float  # the number's centre, in hole coordinates (y down)
+    y: float
+    angle: int  # the baseline's angle on the page in degrees, counter-clockwise: -45, 0, 45 or 90
+
+
+def stitch_label(step: NeedleStep, stitch: int, step_number: int) -> StitchLabel:
+    """The number of a front stitch: along the stitch, beside it, near the arrow head.
+
+    The baseline runs along the stitch, turned so that the number reads left
+    to right or bottom to top: 45 or -45 degrees for a cross diagonal or a
+    diagonal ornament, 0 or 90 for an orthogonal ornament.
+    """
+    dx, dy = step.p2.x - step.p1.x, step.p2.y - step.p1.y
+    length = (dx * dx + dy * dy) ** 0.5
+    ux, uy = dx / length, dy / length
+    # Right of the direction of travel, with y pointing down: (-uy, ux).
+    x = step.p1.x + LABEL_ALONG * dx - uy * LABEL_SIDE
+    y = step.p1.y + LABEL_ALONG * dy + ux * LABEL_SIDE
+    # On the page y points up, so the stitch runs at atan2(-dy, dx); keep the number upright.
+    angle = round(math.degrees(math.atan2(-dy, dx)))
+    if angle > 90:
+        angle -= 180
+    elif angle <= -90:
+        angle += 180
+    return StitchLabel(stitch, step_number, x, y, angle)
 
 
 def thread_holes(thread: Thread) -> list[Hole]:
@@ -163,27 +188,32 @@ def thread_box(thread: Thread) -> tuple[int, int, int, int]:
 
 @dataclass(frozen=True, slots=True)
 class RouteView:
-    """A drawing of one thread: the cells ``box`` covers at ``cell_mm``, labelled every ``label_every`` steps."""
+    """A drawing of one thread: the cells ``box`` covers at ``cell_mm``, every ``label_every``-th stitch numbered."""
 
     thread: int  # 0-based index in the route
     box: tuple[int, int, int, int]  # x0, y0, x1, y1 in holes
     cell_mm: float
     label_every: int
-    labels: tuple[tuple[int, float, float], ...]  # (1-based step number, x, y) in hole coordinates
+    labels: tuple[StitchLabel, ...]
     part: tuple[int, int] | None = None  # (part, parts) of an enlarged thread
 
 
 def route_views(project: Project, route: Route, stats: RouteStats, enlarged: bool) -> list[RouteView]:
     views = []
     area = route_area()
+    stitches = stitch_numbers(route)
     for index, thread in enumerate(route.threads):
         ts = stats.threads[index]
         box = thread_box(thread)
         width, height = box[2] - box[0], box[3] - box[1]
         cell = min(ROUTE_MAX_CELL, area[0] / width, area[1] / height)
         every = label_interval(cell)
-        numbered = [(n, label_point(route.steps[n - 1])) for n in range(ts.first_step, ts.last_step + 1)]
-        labels = tuple((n, p[0], p[1]) for n, p in numbered if p is not None and n % every == 0)
+        numbered = [
+            stitch_label(route.steps[n - 1], stitches[n], n)
+            for n in range(ts.first_step, ts.last_step + 1)
+            if n in stitches
+        ]
+        labels = tuple(label for label in numbered if label.stitch % every == 0)
         views.append(RouteView(index, box, cell, every, labels))
         if not enlarged:
             continue
@@ -191,9 +221,7 @@ def route_views(project: Project, route: Route, stats: RouteStats, enlarged: boo
         parts = tiles(box[0], box[1], box[2], box[3], per_x, per_y, ENLARGED_OVERLAP)
         for tile in parts:
             inside = tuple(
-                (n, p[0], p[1])
-                for n, p in numbered
-                if p is not None and tile.x0 <= p[0] <= tile.x1 and tile.y0 <= p[1] <= tile.y1
+                label for label in numbered if tile.x0 <= label.x <= tile.x1 and tile.y0 <= label.y <= tile.y1
             )
             views.append(
                 RouteView(index, (tile.x0, tile.y0, tile.x1, tile.y1), ENLARGED_CELL, 1, inside, (tile.number, len(parts)))
@@ -262,7 +290,7 @@ def report_lines(project: Project, route: Route, stats: RouteStats) -> list[tupl
     )
     lines.append(("heading", "Threads"))
     lines.append(
-        ("table_head", f"{'#':>3} {'Colour':<14}{'Start':<8}{'Front':>6}{'Travel':>7}{'Orth':>5}{'Diag':>5}{'Long':>5}{'Cost':>6}{'m':>7}  Steps")
+        ("table_head", f"{'#':>3} {'Colour':<14}{'Start':<8}{'Front':>6}{'Travel':>7}{'Orth':>5}{'Diag':>5}{'Long':>5}{'Cost':>6}{'m':>7}  {'Stitches':<11} Steps")
     )
     starts = {"first": "first", "thread_break": "break", "colour_change": "colour"}
     for t in stats.threads:
@@ -271,7 +299,7 @@ def report_lines(project: Project, route: Route, stats: RouteStats) -> list[tupl
                 "table",
                 f"{t.number:>3} {names[t.colour_id][:13]:<14}{starts[t.start]:<8}{t.full_cross_segments + t.ornaments:>6}"
                 f"{t.travel_steps:>7}{t.moves.orthogonal:>5}{t.moves.diagonal:>5}{t.moves.long_jump:>5}{t.cost.total:>6}"
-                f"{_metres(t.length.metres(count)):>7}  {t.first_step}-{t.last_step}",
+                f"{_metres(t.length.metres(count)):>7}  {f'{t.first_stitch}-{t.last_stitch}':<11} {t.first_step}-{t.last_step}",
             )
         )
     lines.append(
@@ -279,7 +307,8 @@ def report_lines(project: Project, route: Route, stats: RouteStats) -> list[tupl
             "text",
             "Start: first thread, a thread break (same colour) or a colour change. Front: front stitches."
             " Travel: backside unit steps. Orth, Diag, Long: backside moves of one orthogonal step, one diagonal"
-            " step, or more than one step (long jumps). Cost: integer backside cost.",
+            " step, or more than one step (long jumps). Cost: integer backside cost. Stitches: the front-stitch"
+            " numbers on the route pages. Steps: the needle steps of the step table.",
         )
     )
     moves = stats.moves
@@ -361,7 +390,7 @@ def plan_document(project: Project, route: Route, *, step_table: bool = False, e
         pages.append(Page(len(pages) + 1, "chart", title, tile=tile))
     for view in route_views(project, route, stats, enlarged):
         t = stats.threads[view.thread]
-        title = f"Thread {t.number} of {len(stats.threads)}: {names[t.colour_id]}, steps {t.first_step}-{t.last_step}"
+        title = f"Thread {t.number} of {len(stats.threads)}: {names[t.colour_id]}, stitches {t.first_stitch}-{t.last_stitch}"
         if view.part is not None:
             title += f", enlarged part {view.part[0]} of {view.part[1]}"
         pages.append(Page(len(pages) + 1, "route", safe_text(title), view=view))
@@ -385,8 +414,9 @@ __all__ = [
     "capacity",
     "chart_area",
     "chart_tiles",
+    "StitchLabel",
     "label_interval",
-    "label_point",
+    "stitch_label",
     "plan_document",
     "report_lines",
     "route_area",

@@ -31,14 +31,18 @@ from .sheet import (
     LABEL_COLOUR,
     MOVE_COLOURS,
     START_COLOUR,
-    WHITE,
     Sheet,
     colour,
     tint,
 )
-from .stats import move_class
+from .stats import move_class, stitch_numbers
 
 TOP = MARGIN + HEADER
+
+
+def label_size(cell_mm: float) -> float:
+    """The font size, in points, of the stitch numbers on a drawing at ``cell_mm``."""
+    return max(3.5, min(6.5, cell_mm * 0.65))
 
 
 class _View:
@@ -147,15 +151,16 @@ def draw_route_page(sheet: Sheet, project: Project, route: Route, page: Page, st
         ex, ey = v.x(end.x), v.y(end.y)
         sheet.rect(ex - marker * 0.7, ey - marker * 0.7, marker * 1.4, marker * 1.4, stroke=BLACK, width=0.45)
 
-    # Step numbers.
-    size = max(3.5, min(6.0, cell * 1.1))
-    c.setFont("Helvetica", size)
-    for number, hx, hy in view_plan.labels:
-        text = str(number)
-        width = c.stringWidth(text, "Helvetica", size) / MM
-        lx, ly = v.x(hx), v.y(hy)
-        sheet.rect(lx - width / 2 - 0.2, ly - size * 0.2, width + 0.4, size * 0.4, fill=WHITE)
-        sheet.text(lx, ly + size * 0.13, text, size=size, align="centre", fill=LABEL_COLOUR)
+    # Front-stitch numbers: no ground behind them, turned to run along their stitch.
+    size = label_size(cell)
+    for label in view_plan.labels:
+        c.saveState()
+        c.translate(sheet.x(v.x(label.x)), sheet.y(v.y(label.y)))
+        c.rotate(label.angle)
+        c.setFillColor(LABEL_COLOUR)
+        c.setFont("Helvetica", size)
+        c.drawCentredString(0, -0.36 * size, str(label.stitch))  # centred on the point: half the cap height
+        c.restoreState()
     c.restoreState()
     sheet.rect(v.x(x0), v.y(y0), (x1 - x0) * cell, (y1 - y0) * cell, stroke=BLACK, width=0.3)
 
@@ -223,8 +228,10 @@ def draw_route_legend(sheet: Sheet, project: Project, route: Route, page: Page, 
         size=7.5,
     )
     y += 4.2
-    every = "every step" if page.view.label_every == 1 else f"every {page.view.label_every}th step"
-    sheet.text(col, y, f"Numbers: needle steps, {every}, as in the step table.", size=7.5)
+    every = "every stitch" if page.view.label_every == 1 else f"every {page.view.label_every}th stitch"
+    sheet.text(col, y, f"Numbers: front stitches in working order, {every},", size=7.5)
+    y += 4.2
+    sheet.text(col + 3, y, "beside the stitch near its arrow head; travel is not numbered.", size=7.5)
 
 
 def draw_report_page(sheet: Sheet, page: Page) -> None:
@@ -239,13 +246,15 @@ def draw_report_page(sheet: Sheet, page: Page) -> None:
 
 
 #: ``(x in mm from the margin, heading, alignment)``: right-aligned columns are anchored at their right edge.
-STEP_COLUMNS = ((10, "Step", "right"), (24, "Thread", "right"), (28, "Kind", "left"), (66, "Colour", "left"),
-                (102, "From", "left"), (120, "To", "left"), (146, "Cost", "right"), (150, "Flags", "left"))
+STEP_COLUMNS = ((10, "Step", "right"), (23, "Stitch", "right"), (35, "Thread", "right"), (39, "Kind", "left"),
+                (74, "Colour", "left"), (106, "From", "left"), (123, "To", "left"), (148, "Cost", "right"),
+                (152, "Flags", "left"))
 
 
 def draw_steps_page(sheet: Sheet, project: Project, route: Route, page: Page, stats) -> None:
     first, last = page.steps
     names = {c.id: c.name for c in project.colours}
+    stitches = stitch_numbers(route)
     thread_of = {}
     for t in stats.threads:
         for n in range(t.first_step, t.last_step + 1):
@@ -263,6 +272,7 @@ def draw_steps_page(sheet: Sheet, project: Project, route: Route, page: Page, st
             kind += " (diagonal)" if step_kind(step.p1, step.p2) is StepKind.DIAGONAL else " (edge)"
         values = (
             str(n),
+            str(stitches.get(n, "")),
             str(thread_of.get(n, "")),
             kind,
             names.get(step.colour_id, "") if step.colour_id else "",

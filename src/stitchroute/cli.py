@@ -174,7 +174,7 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("-o", "--output", required=True, help="path of the PDF file to write")
     export.add_argument("--step-table", action="store_true", help="add an appendix listing every needle step")
     export.add_argument(
-        "--enlarged", action="store_true", help="add 12 mm pages for each thread with every step numbered"
+        "--enlarged", action="store_true", help="add 12 mm pages for each thread with every stitch numbered"
     )
     export.add_argument("--no-tint", action="store_true", help="draw chart symbols on white, without colour tint")
     export.set_defaults(handler=_export_pdf)

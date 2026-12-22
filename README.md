@@ -40,7 +40,7 @@ exactly as before.
 
 Milestone 5 exports a project and its route to PDF (`export-pdf`): a cover
 with the colour key and page map, symbol chart pages with page overlap,
-one route page per thread with arrows, dashed travel and step numbers,
+one route page per thread with arrows, dashed travel and stitch numbers,
 report pages with stitch counts, thread lengths, move classes and the
 symmetry report, and an optional step table. Route files are read back
 strictly (route schema 2). The output is byte for byte reproducible.
@@ -197,9 +197,11 @@ tools/
 * A4 portrait. Chart pages at 3 mm a cell, up to 58 x 81 cells a page;
   neighbouring pages share two columns or rows. Symbols are vector shapes on
   a light tint of their colour (`--no-tint`: on white); ornaments are lines.
-* Route pages show each thread at up to 8 mm a cell. Step numbers are the
-  1-based indices of the compiled steps, every N steps by cell size;
-  `--enlarged` adds 12 mm pages with every step numbered.
+* Route pages show each thread at up to 8 mm a cell. Only front stitches
+  are numbered (1, 2, 3, ... in working order; travel is not), every N
+  stitches by cell size, every stitch from 6 mm. Each number runs along its
+  stitch, kept upright, beside it near the arrow head, without a background.
+  `--enlarged` adds 12 mm pages with every stitch numbered.
 * Thread lengths are the stitched path, front and back, without tails.
 * `export-pdf` exits 0 when written, 1 for an invalid project or route file
   or a route that is not a valid route of the project, and 2 for read, write

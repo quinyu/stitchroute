@@ -664,7 +664,8 @@ For each thread path:
 - route overview on a grid;
 - arrows for front diagonals;
 - dashed lines for backside travel;
-- step numbers every N steps, or every step on enlarged pages;
+- front-stitch numbers every N stitches, or every stitch on enlarged pages (backside travel is not numbered;
+  amendment 7);
 - penalty legend;
 - thread-break markers.
 
@@ -699,7 +700,7 @@ All commands must be deterministic.
 
 `export-pdf` (milestone 5): validates the project, reads the route file strictly, checks that the route is a valid
 route of that project with `validate_route` and `check_compiled`, and writes the PDF (8). Options: `--step-table`
-(the step-table appendix), `--enlarged` (12 mm route pages with every step numbered) and `--no-tint`. Exit status 0
+(the step-table appendix), `--enlarged` (12 mm route pages with every stitch numbered) and `--no-tint`. Exit status 0
 written; 1 for an invalid project, an invalid route file or a route that does not fit the project (nothing is
 written); 2 for read or write errors, usage errors and a missing ReportLab.
 
@@ -1132,8 +1133,15 @@ Implementation choices made for amendment 6 that the rulings did not cover (to c
 
 ### Amendment 7: milestone 5, PDF export
 
-No new rulings: section 8 as written, with the command of section 9. Implementation choices made for milestone 5
-that the specification did not cover (to confirm):
+Rulings applied to this specification, after review of the first exported PDF:
+
+1. Backside steps are not numbered, only front stitches.
+2. The numbers are written without a background, near the arrow head.
+3. Each number is turned so that its baseline runs the same way as its stitch (usually a +45 or -45 degree
+   rotation).
+
+Otherwise section 8 as written, with the command of section 9. Implementation choices made for milestone 5 that
+the specification and the rulings did not cover (to confirm):
 
 Route files:
 
@@ -1179,25 +1187,32 @@ Route pages:
 - Markers: thread start (green circle), thread end (black square), thread break (red cross on a start that is a
   break in the same colour). The legend gives the move counts, how the thread starts (first thread, thread break or
   colour change) and its cost breakdown (step cost and the diagonal, long-jump and empty-cell penalties).
-- Step numbers are 1-based indices into the compiled route's steps, the same numbers as the step table. A number is
-  shown for every step whose index is a multiple of N, N set by the cell size: 1 from 12 mm, 5 from 6 mm, 10 from
-  3 mm, 20 from 2 mm, 50 from 1 mm, otherwise 100. It sits 35 % along its step from where the step starts (a thread
-  start or end at its hole), on a white ground.
+- Stitch numbers (rulings 1 to 3): the route's front stitches are counted 1, 2, 3, ... in working order across all
+  threads, so a thread's numbers continue from the one before; the step table gives each front stitch's number in
+  its Stitch column. A number is shown for every stitch whose number is a multiple of N, N set by the cell size:
+  1 from 6 mm, 5 from 3 mm, 10 from 2 mm, 25 from 1 mm, otherwise 50. So patterns drawn at the largest overview
+  size (8 mm) have every stitch numbered.
+- A number's centre is 64 % along its stitch, just before the arrow head, and 0.18 of a cell to the right of the
+  stitch, seen in the direction it is worked, so it stays clear of the line and the head and inside its cell; the
+  two numbers of a cross fall in different halves of the cell. Font size 0.65 pt per mm of cell, from 3.5 to
+  6.5 pt, dark blue, no background.
+- The baseline runs along the stitch but is kept upright: +45 or -45 degrees for diagonals, 0 or 90 for orthogonal
+  ornaments, never upside down. The arrow head gives the direction.
 - `--enlarged` adds, for each thread, parts at 12 mm a cell, tiled like the chart with one shared column or row,
-  every step numbered.
+  every stitch numbered.
 
 Report pages:
 
 - Stitches and thread per colour (every palette colour, also unused ones), per thread (start kind, front stitches,
-  travel steps, move classes, cost, length, step range), backside move totals, colour changes and their cost,
+  travel steps, move classes, cost, length, stitch and step ranges), backside move totals, colour changes and their cost,
   thread breaks (the router's messages), warnings.
 - Symmetry: for the whole pattern and for each band, periods, mirrors and rotations with axis, centre or vector in
   grid-line coordinates, generator id and orientation sign; colour-layer generators name their layer. Then the
   orientation-preserving and -reversing generator ids, the composite translation, the motif repeat type, the
   self-symmetric blocks, and how many blocks were copied or re-solved.
 
-Step table: 64 steps a page; step number, thread, kind (front stitches marked diagonal or edge), colour, holes,
-cost and flags. In the CLI it is the `--step-table` option; the checkbox of section 8 comes with the GUI.
+Step table: 64 steps a page; step number, stitch number (front stitches), thread, kind (front stitches marked
+diagonal or edge), colour, holes, cost and flags. In the CLI it is the `--step-table` option; the checkbox of section 8 comes with the GUI.
 
 Determinism: ReportLab's invariant mode (fixed dates and document id) and only the standard fonts, so the same
 project and route give the same bytes. Characters outside Windows-1252 are shown as `?`.

@@ -87,6 +87,8 @@ class ThreadStats:
     back: Length
     first_step: int  # 1-based numbers of the thread's first and last needle steps
     last_step: int
+    first_stitch: int  # 1-based numbers of the thread's first and last front stitches (stitch_numbers)
+    last_stitch: int
 
     @property
     def length(self) -> Length:
@@ -128,6 +130,18 @@ def thread_step_ranges(route: Route) -> list[tuple[int, int]]:
     return ranges
 
 
+def stitch_numbers(route: Route) -> dict[int, int]:
+    """Step number to front-stitch number: the route's front stitches counted 1, 2, 3, ... in working order.
+
+    Both are 1-based. Travel steps and thread starts and ends have no stitch number.
+    """
+    numbers: dict[int, int] = {}
+    for step_number, step in enumerate(route.steps, start=1):
+        if step.kind.value == "front_stitch":
+            numbers[step_number] = len(numbers) + 1
+    return numbers
+
+
 def _thread_start(route: Route, first_step: int) -> str:
     flags = route.steps[first_step - 1].flags
     if StepFlag.THREAD_BREAK in flags:
@@ -137,7 +151,9 @@ def _thread_start(route: Route, first_step: int) -> str:
     return "first"
 
 
-def thread_stats(route: Route, index: int, thread: Thread, steps: tuple[int, int]) -> ThreadStats:
+def thread_stats(
+    route: Route, index: int, thread: Thread, steps: tuple[int, int], stitches: dict[int, int]
+) -> ThreadStats:
     segments = thread.segments
     moves = thread.backside_moves
     counts = MoveCounts(
@@ -158,12 +174,15 @@ def thread_stats(route: Route, index: int, thread: Thread, steps: tuple[int, int
         back=sum((move_length(m) for m in moves), Length()),
         first_step=steps[0],
         last_step=steps[1],
+        first_stitch=min(stitches[n] for n in range(steps[0], steps[1] + 1) if n in stitches),
+        last_stitch=max(stitches[n] for n in range(steps[0], steps[1] + 1) if n in stitches),
     )
 
 
 def route_stats(project: Project, route: Route) -> RouteStats:
     ranges = thread_step_ranges(route)
-    threads = tuple(thread_stats(route, i, t, ranges[i]) for i, t in enumerate(route.threads))
+    stitches = stitch_numbers(route)
+    threads = tuple(thread_stats(route, i, t, ranges[i], stitches) for i, t in enumerate(route.threads))
     colours = []
     for colour in project.colours:
         mine = [t for t in threads if t.colour_id == colour.id]
@@ -296,6 +315,7 @@ __all__ = [
     "describe_generator",
     "move_class",
     "route_stats",
+    "stitch_numbers",
     "symmetry_lines",
     "thread_step_ranges",
 ]
