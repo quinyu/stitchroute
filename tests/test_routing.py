@@ -262,6 +262,23 @@ def test_thread_breaks_only_when_travel_costs_strictly_more():
     assert [s.flags for s in starts] == [(), (StepFlag.THREAD_BREAK,)]
 
 
+def test_threads_follow_each_other_nearest_first():
+    """Six dominoes too far apart to join, three down the left and three down the right (amendment 8).
+
+    In row-major order they alternate between the columns; the threads go down
+    one column and up the other instead, each starting at the domino nearest to
+    where the last thread ended. Every gap is a thread break, so the order
+    changes no cost.
+    """
+    cells = [(x + dx, y) for x in (0, 20) for y in (0, 7, 14) for dx in (0, 1)]
+    p = project(cells, width=22, height=16)
+    route = route_project(p)
+    assert_valid(p, route)
+    starts = [next(i.cell for i in t.items if not isinstance(i, BacksideMove)) for t in route.threads]
+    assert [(x < 10, y) for x, y in starts] == [(True, 0), (True, 7), (True, 14), (False, 14), (False, 7), (False, 0)]
+    assert len([d for d in route.diagnostics if d.code == "thread_break"]) == 5
+
+
 def test_thread_breaks_when_travel_is_longer_than_max_travel_length():
     join = max(moves(route_project(_two_blocks(thread_break_cost=100))), key=lambda m: m.length)
     p = _two_blocks(thread_break_cost=100, max_travel_length=join.length)

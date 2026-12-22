@@ -11,13 +11,15 @@ window.
 
 Milestone 2 adds the single-colour routing engine and the `route` command.
 4-connected regions are stitched perfectly by Lemma 3 of Biedl, Horton and
-López-Ortiz, "Cross-Stitching Using Little Thread" (CCCG 2005): every backside
-move inside a region is one orthogonal step. Straight chains of separate
-cells (diagonal, or with a one-cell gap) are stitched one cross at a time by
-Lemma 2. Blocks are ordered by nearest neighbour and 2-opt on integer travel
-costs. Ornaments are worked along the path of their colour (amendment 5):
-between blocks, or inside a block when one orthogonal step leads to the
-ornament and one leads on to the next cross.
+López-Ortiz, "Cross-Stitching Using Little Thread" (CCCG 2005): every
+backside move inside a region is one orthogonal step. Straight chains of
+separate cells (diagonal, or with a one-cell gap) are stitched one cross at
+a time by Lemma 2. Blocks are ordered by nearest neighbour and 2-opt on
+integer travel costs, then whole threads by nearest neighbour, so threads
+follow each other across the pattern without jumping (amendment 8).
+Ornaments are worked along the path of their colour (amendment 5): between
+blocks, or inside a block when one orthogonal step leads to the ornament and
+one leads on to the next cross.
 
 Milestone 3 routes every colour: each colour independently with the
 single-colour engine, the colour groups stitched in palette order, each

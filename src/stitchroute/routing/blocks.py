@@ -563,6 +563,63 @@ def two_opt(
     return [placements[i] for i in order]
 
 
+def order_threads(
+    placements: Sequence[Placement], grid: TravelGrid, *, precedence: Precedence = NO_PRECEDENCE
+) -> list[Placement]:
+    """Put whole threads in nearest-neighbour order, keeping each thread's blocks, ports and direction.
+
+    The threads are the runs of consecutive blocks that travel joins (a
+    thread break splits them). The first thread stays first; after each, the
+    next is the ready thread with the cheapest connection from its last
+    block's exit to its first block's entry, then the nearest by squared
+    straight-line distance, then the earlier one. A break counts
+    ``thread_break_cost`` wherever it falls, so no new neighbour costs more
+    than the break it replaces: the total connection cost never rises, and
+    threads that come to lie next to each other may be joined by travel
+    (amendment 8).
+    """
+    if len(placements) < 3:
+        return list(placements)
+    limit = grid.settings.thread_break_cost
+    runs: list[list[Placement]] = [[placements[0]]]
+    for a, b in zip(placements, placements[1:]):
+        if _connection(grid.search((a.exit,), limit), b.entry.hole, grid)[1]:
+            runs.append([b])
+        else:
+            runs[-1].append(b)
+    if len(runs) < 3:
+        return list(placements)
+    order = [runs[0]]
+    rest = runs[1:]
+    placed = {p.block.id for p in runs[0]}
+
+    def ready(run: list[Placement]) -> bool:
+        seen = set(placed)
+        for p in run:
+            if not all(need & seen for need in precedence.needs(p.ports)):
+                return False
+            seen.add(p.block.id)
+        return True
+
+    while rest:
+        last = order[-1][-1]
+        search = grid.search((last.exit,), limit)
+        best: tuple[tuple, int] | None = None
+        for k, run in enumerate(rest):
+            if not ready(run):
+                continue
+            hole = run[0].entry.hole
+            eff, brk, _ = _connection(search, hole, grid)
+            key = (eff, brk, (hole.x - last.exit.x) ** 2 + (hole.y - last.exit.y) ** 2, k)
+            if best is None or key < best[0]:
+                best = (key, k)
+        assert best is not None, "a thread's needs are always met by the threads before it"
+        run = rest.pop(best[1])
+        order.append(run)
+        placed.update(p.block.id for p in run)
+    return [p for run in order for p in run]
+
+
 # -- threads ------------------------------------------------------------------
 
 
@@ -670,6 +727,7 @@ __all__ = [
     "connection_cost",
     "fixed_ports",
     "decompose",
+    "order_threads",
     "sequence",
     "two_opt",
 ]

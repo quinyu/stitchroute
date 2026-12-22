@@ -143,6 +143,27 @@ def test_route_is_valid_and_perfect_inside_every_block(project, route):
     assert inside and all(m.length == 1 and step_kind(m.p1, m.p2) is StepKind.ORTHOGONAL for m in inside)
 
 
+def test_each_corner_star_is_worked_in_one_stretch_of_threads(route):
+    """Most motifs are a thread break apart; the threads still finish one star before moving on (amendment 8)."""
+    stars = [(0, 27, 0, 26), (107, 134, 0, 26), (0, 27, 48, 74), (107, 134, 48, 74)]
+    for colour in ("red", "black"):
+        threads = [t for t in route.threads if t.colour_id == colour]
+        for x0, x1, y0, y1 in stars:
+            inside = [
+                k
+                for k, t in enumerate(threads)
+                if all(x0 <= s.cell[0] <= x1 and y0 <= s.cell[1] <= y1 for s in t.items if isinstance(s, Segment))
+            ]
+            assert inside and inside == list(range(inside[0], inside[-1] + 1)), (colour, x0, y0)
+
+
+def test_the_diamond_rings_have_no_seam_warnings(route):
+    """Each small ring is three diagonal chains; copied by the half turn, they keep alternating directions."""
+    seams = [d.message for d in route.diagnostics if d.code == "symmetry_seam_nonunit"]
+    assert not [m for m in seams if m.count("block chain-dr-") == 2]
+    assert len(seams) == 6
+
+
 def test_routing_is_deterministic():
     first = route_project(serialization.load(JSON))
     second = route_project(serialization.load(JSON))

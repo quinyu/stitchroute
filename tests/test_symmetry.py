@@ -684,11 +684,47 @@ def test_chains_are_copied_and_a_fallback_chain_is_not(monkeypatch):
 # -- seams ---------------------------------------------------------------------------
 
 
+def test_a_copied_ring_keeps_the_ports_it_gets_without_symmetry():
+    """Two diamond rings related only by a half turn (an L-tromino pair rules out a translation).
+
+    Each ring is three diagonal chains of three crosses. Without symmetry the
+    chains are worked in alternating directions, one orthogonal step apart. The
+    representative keeps those ports and the copy gets their image (amendment
+    8), so both rings are worked that way; with the first entry and its default
+    exit every chain ran the same way and each seam took five travel steps.
+    """
+    ring = [(2, 0), (1, 1), (3, 1), (0, 2), (2, 2), (4, 2), (1, 3), (3, 3), (2, 4)]
+    ell = [(8, 3), (8, 4), (9, 4)]
+    w, h = 20, 10
+    cells = set(ring) | set(ell)
+    cells |= {(w - 1 - x, h - 1 - y) for x, y in cells}
+    p = project({c: "red" for c in cells}, width=w, height=h)
+    route = route_project(p)
+    assert_valid(p, route)
+    assert [g.kind for g in route.symmetry.info.global_generators] == [K.ROT180]
+    copied = set(route.symmetry.copied_blocks)
+    assert {b for b in copied if b.startswith("chain-")} == {"chain-dr-17-5", "chain-dr-16-6", "chain-dr-15-7"}
+    assert not [d for d in route.diagnostics if d.code == "symmetry_seam_nonunit"]
+    for ring_cells in (set(ring), {(w - 1 - x, h - 1 - y) for x, y in ring}):
+        holes = {(x + dx, y + dy) for x, y in ring_cells for dx in (0, 1) for dy in (0, 1)}
+        inside = [
+            m
+            for t in route.threads
+            for m in t.items
+            if isinstance(m, BacksideMove) and {(m.p1.x, m.p1.y), (m.p2.x, m.p2.y)} <= holes
+        ]
+        assert len(inside) == 17  # 9 crosses: 9 moves inside them, 6 along the chains, 2 between the chains
+        assert all(m.length == 1 for m in inside)
+
+
 def test_a_non_unit_seam_that_free_ports_could_avoid_is_a_warning():
     """An L-tromino and its half-turn image (no translation relates them): the copy enters at its far corner.
 
     Two dominoes did this before every minimal independent translation was
     reported (amendment 6); a domino pair is always related by a translation too.
+    Since amendment 8 the representative may keep the ports it gets without
+    symmetry: here that shortens the seam from 5 travel steps to 3, but a
+    half turn still cannot make it one step.
     """
     p = project({c: "red" for c in [(0, 0), (0, 1), (1, 1), (2, 0), (3, 0), (3, 1)]})
     route = route_project(p)
@@ -699,8 +735,8 @@ def test_a_non_unit_seam_that_free_ports_could_avoid_is_a_warning():
     assert [(d.severity.value, d.message) for d in seams] == [
         (
             "warning",
-            "seam from block solid-0-0 to block solid-2-0: symmetry fixed their ports, and (0, 0) to (3, 2)"
-            " takes 5 travel step(s) where the free ports allow one orthogonal step",
+            "seam from block solid-0-0 to block solid-2-0: symmetry fixed their ports, and (1, 1) to (3, 2)"
+            " takes 3 travel step(s) where the free ports allow one orthogonal step",
         )
     ]
 

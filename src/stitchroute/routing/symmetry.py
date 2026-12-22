@@ -38,7 +38,7 @@ ornaments and thread-level connections are never copied.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from math import gcd
 
@@ -58,7 +58,7 @@ from stitchroute.core.model import (
 )
 from stitchroute.core.route import BacksideMove, CostBreakdown, Diagnostic, Route, Severity, Thread
 
-from .blocks import Block, BlockPorts, block_items, block_ports, decompose, fixed_ports
+from .blocks import Block, BlockPorts, Entry, block_items, block_ports, decompose, fixed_ports
 from .segments import colours_in_use
 from .travel import TravelGrid
 
@@ -839,8 +839,27 @@ def _describe_path(path: Sequence[Generator]) -> str:
     return " then ".join(g.id for g in path) if path else "identity"
 
 
-def plan_colour(project: Project, colour_id: str, analysis: SymmetryAnalysis, grid: TravelGrid) -> ColourPlan:
-    """Orbits of this colour's full-cross blocks under +1 generators, their copied routes, and -1 relations."""
+#: The entry and exit each block gets when its colour is sequenced without symmetry, by block id.
+PreferredPorts = Mapping[str, tuple[Entry, Hole]]
+
+
+def plan_colour(
+    project: Project,
+    colour_id: str,
+    analysis: SymmetryAnalysis,
+    grid: TravelGrid,
+    preferred: Callable[[], PreferredPorts] | None = None,
+) -> ColourPlan:
+    """Orbits of this colour's full-cross blocks under +1 generators, their copied routes, and -1 relations.
+
+    A copied orbit's representative is worked from its first entry to that
+    entry's default exit, and an orbit is copied only if that route is exact.
+    With ``preferred`` (called at most once, and only if some orbit has
+    copies) it is worked instead from the entry to the exit it gets when the
+    colour is sequenced without symmetry, if that route is exact too
+    (amendment 8). Either way the same orbits are copied, unless a copy fails
+    its checks (``symmetry_copy_invalid``).
+    """
     over = project.route_settings.over_diagonal
     blocks, _ = decompose(project, colour_id)
     by_cells = {frozenset(b.cells): b for b in blocks}
@@ -881,6 +900,7 @@ def plan_colour(project: Project, colour_id: str, analysis: SymmetryAnalysis, gr
 
     plan = ColourPlan({}, [], [], [])
     pending: list[tuple[Block, Block, Isometry, list[Segment | BacksideMove], list[Segment | BacksideMove]]] = []
+    chosen: PreferredPorts | None = None
     for members in orbits:
         if len(members) < 2:
             continue
@@ -890,6 +910,14 @@ def plan_colour(project: Project, colour_id: str, analysis: SymmetryAnalysis, gr
         items, problems = block_items(rep_ports, entry, entry.default_exit, grid)
         if problems:
             continue  # a chain that needed weighted travel: no exact route to copy
+        if preferred is not None:
+            if chosen is None:
+                chosen = preferred()
+            if rep.id in chosen:
+                entry, exit_ = chosen[rep.id]
+                other, other_problems = block_items(rep_ports, entry, exit_, grid)
+                if not other_problems:
+                    items = other
         plan.ports[rep.id] = fixed_ports(rep, over, items)
         described = []
         for target, iso, path in members[1:]:
@@ -1020,6 +1048,7 @@ __all__ = [
     "mirror_diag_fs",
     "mirror_h",
     "mirror_v",
+    "PreferredPorts",
     "pattern_tokens",
     "plan_colour",
     "point_candidates",

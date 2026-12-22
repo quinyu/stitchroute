@@ -394,6 +394,8 @@ Milestone 2 details:
   ports fixed. The scan order is deterministic, and passes stop when one improves nothing (at most 100 passes).
 - A new thread starts when the cheapest travel costs strictly more than `thread_break_cost`, is longer than
   `max_travel_length`, or would have zero length. Each break is reported as an info diagnostic `thread_break`.
+- After 2-opt (and ornament placement, amendment 5), whole threads are put in nearest-neighbour order, each keeping
+  its blocks, ports and direction (amendment 8).
 - One colour per thread; `Thread.items` alternate segments and backside moves.
 
 ### 5.6 Multi-colour ordering
@@ -1038,7 +1040,8 @@ Implementation choices made in milestone 4 that the rulings did not cover (to co
 - Orbits: breadth-first from the representative over each applicable `+1` generator and the inverse of each
   translation, in canonical generator order; each block is copied by the composed isometry of the path that first
   reaches it. The representative gets fixed ports too, with its first entry and that entry's default exit. If the
-  representative needs a `perfect_fallback` (chains only), its orbit is not copied.
+  representative needs a `perfect_fallback` (chains only), its orbit is not copied. (Amendment 8: or with the entry
+  and exit it gets without symmetry, whichever gives the cheaper colour.)
 - A copy maps segments through their holes and backside paths hole by hole, with step costs recomputed on the
   travel layer. It must cover its block's cells, two diagonals each, keep roles, orientation, move lengths,
   step kinds and step costs, and pass `validate_route`. A copy by a half turn or diagonal mirror can be entered
@@ -1225,3 +1228,37 @@ project and route give the same bytes. Characters outside Windows-1252 are shown
 Dependencies: ReportLab is the optional extra `stitchroute[pdf]`, imported only by `export-pdf` and
 `stitchroute.export.pdf`; the core, the router and the other commands do not load it. The tests read the pages back
 with pypdf and are skipped without ReportLab or pypdf.
+
+### Amendment 8: thread order and copied representatives
+
+Rulings applied to this specification, after routing the `folk_panel` fixture:
+
+1. Threads follow each other nearest first. Where the blocks of a colour are a thread break apart, the next thread
+   does not jump to the far side of the pattern: each corner star of the panel is finished before the next.
+2. A block copied by symmetry is worked with ports that suit its neighbours: the diagonal chains of the panel's
+   small rings alternate directions, one orthogonal step apart, instead of all running one way with a long jump back
+   after each.
+
+Implementation choices made for amendment 8 that the rulings did not cover (to confirm):
+
+- Thread order (5.5): after 2-opt and ornament placement, the colour's threads (runs of consecutive blocks that
+  travel joins) are put in nearest-neighbour order, each keeping its blocks, ports and direction. The first thread
+  stays first. The next is the ready thread (amendment 6: an outline waits for its cross) with the cheapest
+  connection from the last block's exit to its first block's entry, then the least squared straight-line distance
+  between those holes, then the earlier one. A thread break counts `thread_break_cost` wherever it falls, so the
+  total connection cost never rises; threads that come to lie next to each other may be joined by travel.
+- Nearest neighbour itself is unchanged: ties among thread breaks still go by the entry hole `(y, x)`. Choosing the
+  nearest block there as well was tried; it changed which blocks later threads join, cost `three_cherries` 5 more
+  travel and gave the panel more threads than the thread order alone.
+- Representatives: amendment 4's ports (first entry, its default exit) stay the default, and only orbits whose
+  default route is exact are copied. The colour is also sequenced once without symmetry; each copied orbit's
+  representative may instead take the entry and exit it gets there, if that route is exact too, and its copies the
+  images. The colour is sequenced with both sets of fixed ports, and the second is kept only if its colour cost
+  (connections plus moves inside blocks, as for the forward and reverse starts) is strictly lower. The same blocks
+  are copied either way; if a copy of the second fails its checks, the second is dropped, not reported. Free ports alone did worse where a copy's neighbours differ from the representative's:
+  two congruent 2 x 2 blocks and a single cross needed three threads instead of two.
+- Results: `folk_panel` 106 threads to 76, 104 thread breaks to 74, 40 `symmetry_seam_nonunit` warnings to 6 (none
+  between ring chains), backside cost 6831 to 6721. `three_cherries` and `red_currant` keep the same threads in a
+  different order; the other fixtures' routes are unchanged. The seam-warning test's L-tromino copy now takes 3 travel
+  steps instead of 5 (a half turn cannot make it one). A colour with copies is sequenced up to three more times
+  (panel: about 0.8 s to 1.5 s).
