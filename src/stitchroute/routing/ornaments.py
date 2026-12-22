@@ -16,7 +16,8 @@ for it, when that strictly lowers the colour's cost:
   diagonal move is introduced, so a perfect block stays perfect.
 
 Blocks whose route symmetry fixed, and blocks with a ``perfect_fallback``,
-are never changed. The cost is the colour's total: the effective cost of each
+are never changed. An outline ornament only moves to a place after a full
+cross it borders is complete (amendment 6, :class:`~.blocks.Precedence`). The cost is the colour's total: the effective cost of each
 connection between consecutive blocks (a thread break counts
 ``thread_break_cost``) plus every backside move inside a block. Ties go to the
 earliest place in route order, then to the earlier move inside a block, then
@@ -28,9 +29,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from stitchroute.core.geometry import Hole, StepKind, step_kind
+from stitchroute.core.model import Segment, SegmentRole
 from stitchroute.core.route import BacksideMove
 
-from .blocks import BlockKind, Placement, _connection, block_items, fixed_ports
+from .blocks import NO_PRECEDENCE, BlockKind, Placement, Precedence, _connection, block_items, fixed_ports
 from .travel import TravelGrid
 
 #: Limit on passes over the ornaments (each pass after the first follows a move that lowered the cost).
@@ -78,11 +80,20 @@ def colour_cost(placements: Sequence[Placement], grid: TravelGrid) -> int:
 class _Order:
     """The working order with its lookup tables, rebuilt after every move."""
 
-    def __init__(self, placements: list[Placement], grid: TravelGrid, costs: _Costs, frozen: frozenset[str]) -> None:
+    def __init__(
+        self,
+        placements: list[Placement],
+        grid: TravelGrid,
+        costs: _Costs,
+        frozen: frozenset[str],
+        precedence: Precedence,
+    ) -> None:
         self.grid = grid
         self.costs = costs
         self.frozen = frozen
+        self.precedence = precedence
         self._items: dict[str, list | None] = {}
+        self._over_at: dict[str, dict[tuple[int, int], int]] = {}
         self.rebuild(placements)
 
     def rebuild(self, placements: list[Placement]) -> None:
@@ -119,17 +130,34 @@ class _Order:
 
     def set_items(self, block_id: str, items: list) -> None:
         self._items[block_id] = items
+        self._over_at.pop(block_id, None)
+
+    def over_at(self, p: Placement) -> dict[tuple[int, int], int]:
+        """Where in a full-cross block's items each cross is completed (its over diagonal)."""
+        key = p.block.id
+        if key not in self._over_at:
+            self._over_at[key] = {
+                item.cell: i
+                for i, item in enumerate(self.items(p) or ())
+                if isinstance(item, Segment) and item.role is SegmentRole.OVER and item.cell is not None
+            }
+        return self._over_at[key]
 
 
 def place_ornaments(
-    placements: Sequence[Placement], grid: TravelGrid, *, frozen: frozenset[str] = frozenset()
+    placements: Sequence[Placement],
+    grid: TravelGrid,
+    *,
+    frozen: frozenset[str] = frozenset(),
+    precedence: Precedence = NO_PRECEDENCE,
 ) -> tuple[list[Placement], bool]:
     """Move ornaments to cheaper places along the path; ``frozen`` blocks are never changed.
 
-    Returns the new order and whether anything moved.
+    ``placements`` must keep ``precedence``; so does every move. Returns the
+    new order and whether anything moved.
     """
     costs = _Costs(grid)
-    order = _Order(list(placements), grid, costs, frozen)
+    order = _Order(list(placements), grid, costs, frozen, precedence)
     ornaments = [p.block.id for p in placements if p.block.kind is BlockKind.ORNAMENT]
     changed = False
     for _ in range(MAX_ORNAMENT_PASSES):
@@ -164,6 +192,19 @@ def _move_one(order: _Order, k: int) -> bool:
     here = ends(k)
     saving = costs.connect(here[0], o.entry.hole) + costs.connect(o.exit, here[1]) - costs.connect(*here)
 
+    # An outline ornament may only follow a complete cross it borders: after
+    # the first block holding one, or inside such a block after that cross.
+    assert o.block.ornament is not None
+    support = order.precedence.support.get(o.block.ornament.holes, frozenset())
+    support_blocks = order.precedence.blocks(support) if support else frozenset()
+    first_support = min((rest_index(order.position[b]) for b in support_blocks), default=-1)
+
+    def inside_after_support(r: int, i: int) -> bool:
+        if r != first_support:  # the host is after (or before) the first block holding a cross it borders
+            return r > first_support
+        over_at = order.over_at(rest[r])
+        return any(over_at.get(c, i) < i for c in support)
+
     # Gaps worth trying: next to a hole the ornament is cheaply reached from or
     # leaves cheaply to, at a thread break, at either end, and its own place.
     # Any other gap costs more than the end of the route.
@@ -177,6 +218,8 @@ def _move_one(order: _Order, k: int) -> bool:
 
     best: tuple | None = None
     for g in sorted(gaps):
+        if g <= first_support:
+            continue
         a, b = ends(g)
         base = costs.connect(a, b)
         for e in o.ports.entries:
@@ -194,7 +237,7 @@ def _move_one(order: _Order, k: int) -> bool:
                 assert items is not None
                 move = items[i]
                 b = move.path[-1]
-                if step_kind(e.default_exit, b) is not StepKind.ORTHOGONAL:
+                if step_kind(e.default_exit, b) is not StepKind.ORTHOGONAL or not inside_after_support(r, i):
                     continue
                 delta = grid.step_cost(a, e.hole).total + grid.step_cost(e.default_exit, b).total - move.cost
                 candidate = (delta, 2 * r + 1, i, e.key)

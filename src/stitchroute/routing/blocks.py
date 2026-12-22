@@ -48,12 +48,12 @@ Sequencing works on ports, never on a block's inside:
 from __future__ import annotations
 
 import heapq
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from enum import Enum
 
-from stitchroute.core.geometry import Corner, Diagonal, Hole
-from stitchroute.core.model import Ornament, Project, Segment
+from stitchroute.core.geometry import Corner, Diagonal, Hole, HolePair
+from stitchroute.core.model import Ornament, Project, Segment, SegmentKind, SegmentRole
 from stitchroute.core.route import BacksideMove, CostBreakdown, Diagnostic, Severity, Thread
 
 from . import perfect
@@ -316,6 +316,66 @@ def block_items(
     return perfect.stitch_items(stitches, block.colour_id, over, grid, f"block {block.id}", strict=True)
 
 
+# -- precedence ---------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Precedence:
+    """Outline ornaments that wait for a full cross they border (amendment 6).
+
+    ``support`` maps an ornament's hole pair to the cells of this colour's
+    full crosses beside its edge: one of them must be complete (its over
+    diagonal worked) before the ornament. ``block_of`` maps those cells to
+    their blocks.
+    """
+
+    support: Mapping[HolePair, frozenset[Cell]] = field(default_factory=dict)
+    block_of: Mapping[Cell, str] = field(default_factory=dict)
+
+    def blocks(self, cells: frozenset[Cell]) -> frozenset[str]:
+        return frozenset(self.block_of[c] for c in cells)
+
+    def needs(self, ports: BlockPorts) -> tuple[frozenset[str], ...]:
+        """Sets of block ids: before this block, each set must have one of its blocks.
+
+        An ornament block needs a block holding a cross it borders. A
+        full-cross block with an ornament worked inside it needs the same,
+        unless a cross the ornament borders is completed earlier in the block.
+        """
+        if not self.support:
+            return ()
+        block = ports.block
+        if block.ornament is not None:
+            cells = self.support.get(block.ornament.holes)
+            return (self.blocks(cells),) if cells else ()
+        if ports.fixed_items is None:
+            return ()
+        needs = []
+        complete: set[Cell] = set()
+        for item in ports.fixed_items:
+            if not isinstance(item, Segment):
+                continue
+            if item.kind is SegmentKind.ORNAMENT:
+                cells = self.support.get(HolePair(item.p1, item.p2))
+                if cells and not cells & complete:
+                    needs.append(self.blocks(cells) - {block.id})
+            elif item.role is SegmentRole.OVER and item.cell is not None:
+                complete.add(item.cell)
+        return tuple(needs)
+
+    def holds(self, order: Sequence[BlockPorts]) -> bool:
+        """Whether every block in ``order`` comes after what it needs."""
+        placed: set[str] = set()
+        for ports in order:
+            if any(not need & placed for need in self.needs(ports)):
+                return False
+            placed.add(ports.block.id)
+        return True
+
+
+NO_PRECEDENCE = Precedence()
+
+
 # -- sequencing ---------------------------------------------------------------
 
 
@@ -351,23 +411,30 @@ def sequence(
     *,
     anchor: Hole | None = None,
     start: str | None = None,
+    precedence: Precedence = NO_PRECEDENCE,
 ) -> list[Placement]:
     """Nearest-neighbour order of the blocks, starting after ``anchor``.
 
     Without an anchor the order starts at block ``start`` (an id), or at the
-    first block in canonical order.
+    first block in canonical order. A block is a candidate only once what it
+    needs (``precedence``) is placed.
     """
     if not ports:
         return []
     limit = grid.settings.thread_break_cost
     remaining = {p.block.id: p for p in sorted(ports, key=lambda p: p.block.key)}
+    needs = {p.block.id: precedence.needs(p) for p in remaining.values()}
+    placed: set[str] = set()
     index: dict[Hole, list[tuple[BlockPorts, Entry]]] = {}
     for p in remaining.values():
         for entry in p.entries:
             index.setdefault(entry.hole, []).append((p, entry))
 
+    def ready(block_id: str) -> bool:
+        return all(need & placed for need in needs[block_id])
+
     def break_candidate() -> tuple[tuple, BlockPorts, Entry]:
-        p = min(remaining.values(), key=lambda q: (q.first_entry.key, q.block.key))
+        p = min((q for q in remaining.values() if ready(q.block.id)), key=lambda q: (q.first_entry.key, q.block.key))
         e = p.first_entry
         return ((limit, True, *e.key[:3], p.block.key, e.variant), p, e)
 
@@ -375,7 +442,9 @@ def sequence(
     current: BlockPorts | None = None
     current_entry: Entry | None = None
     if anchor is None:
-        current = remaining.pop(start if start is not None else next(iter(remaining)))
+        first = start if start is not None else next(b for b in remaining if ready(b))
+        current = remaining.pop(first)
+        placed.add(first)
         sources: tuple[Hole, ...] = current.all_exits
     else:
         sources = (anchor,)
@@ -390,7 +459,7 @@ def sequence(
         best = break_candidate()
         for hole in search.reached():
             for p, entry in index.get(hole, ()):
-                if p.block.id not in remaining:
+                if p.block.id not in remaining or not ready(p.block.id):
                     continue
                 eff, brk, _ = _connection(search, hole, grid)
                 key = (eff, brk, *entry.key[:3], p.block.key, entry.variant)
@@ -408,6 +477,7 @@ def sequence(
                 entry = current_entry or current.entry_for_exit[exit_]
             placements.append(Placement(current, entry, exit_))
         current = remaining.pop(chosen.block.id)
+        placed.add(chosen.block.id)
         current_entry = None if brk else chosen_entry
         sources = current_entry.exits if current_entry is not None else current.all_exits
 
@@ -420,8 +490,18 @@ def connection_cost(placements: Sequence[Placement], grid: TravelGrid) -> int:
     )
 
 
-def two_opt(placements: list[Placement], grid: TravelGrid, *, anchor: Hole | None = None) -> list[Placement]:
-    """Reverse runs of the block order while that strictly lowers the total connection cost."""
+def two_opt(
+    placements: list[Placement],
+    grid: TravelGrid,
+    *,
+    anchor: Hole | None = None,
+    precedence: Precedence = NO_PRECEDENCE,
+) -> list[Placement]:
+    """Reverse runs of the block order while that strictly lowers the total connection cost.
+
+    A reversal that would put a block before everything one of its needs
+    names (``precedence``) is skipped.
+    """
     k = len(placements)
     if k < 2:
         return list(placements)
@@ -438,6 +518,18 @@ def two_opt(placements: list[Placement], grid: TravelGrid, *, anchor: Hole | Non
         start = [_connection(search, q.entry.hole, grid)[0] for q in placements]
 
     order = list(range(k))
+    needs = [precedence.needs(p.ports) for p in placements]
+    ids = [p.block.id for p in placements]
+    constrained = any(needs)
+    position = {b: m for m, b in enumerate(ids)}
+
+    def reversal_keeps_precedence(i: int, j: int) -> bool:
+        """After reversing ``order[i..j]``, the block now at ``m`` has before it ``order[:i]`` and ``order[m+1..j]``."""
+        for m in range(i, j + 1):
+            for need in needs[order[m]]:
+                if not any(position[b] < i or m < position[b] <= j for b in need):
+                    return False
+        return True
 
     def prefix() -> tuple[list[int], list[int]]:
         forward, backward = [0], [0]
@@ -460,9 +552,11 @@ def two_opt(placements: list[Placement], grid: TravelGrid, *, anchor: Hole | Non
                     after_in + (backward[j] - backward[i]) + after_out
                     - before_in - (forward[j] - forward[i]) - before_out
                 )
-                if delta < 0:
+                if delta < 0 and (not constrained or reversal_keeps_precedence(i, j)):
                     order[i : j + 1] = reversed(order[i : j + 1])
                     forward, backward = prefix()
+                    if constrained:
+                        position = {ids[n]: m for m, n in enumerate(order)}
                     improved = True
         if not improved:
             break
@@ -563,11 +657,13 @@ def assemble(
 
 __all__ = [
     "MAX_TWO_OPT_PASSES",
+    "NO_PRECEDENCE",
     "Block",
     "BlockKind",
     "BlockPorts",
     "Entry",
     "Placement",
+    "Precedence",
     "assemble",
     "block_items",
     "block_ports",

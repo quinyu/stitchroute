@@ -1,30 +1,50 @@
-"""Ornaments worked along the path of their colour (amendment 5)."""
+"""Ornaments worked along the path of their colour (amendment 5), outlines after a cross they border (amendment 6)."""
 
 from hypothesis import example, given
 
-from stitchroute.core.geometry import Hole, HolePair, StepKind, step_kind
+from stitchroute.core.geometry import Hole, HolePair, StepKind, cells_beside_step, step_kind
 from stitchroute.core.invariants import validate_route
-from stitchroute.core.model import Ornament, OrnamentKind, Project, RouteSettings, Segment, SegmentKind
+from stitchroute.core.model import Ornament, OrnamentKind, Project, RouteSettings, Segment, SegmentKind, SegmentRole
 from stitchroute.routing import route_project
 from stitchroute.routing.blocks import BlockKind, block_ports, decompose, sequence, two_opt
 from stitchroute.routing.compile import check_compiled
+from stitchroute.routing.engine import outline_precedence
 from stitchroute.routing.ornaments import colour_cost, place_ornaments
 from stitchroute.routing.segments import colours_in_use
 from stitchroute.routing.travel import TravelGrid
-from support import RED
+from support import BLUE, RED
 from test_properties import add_ornaments, cell_lists, ornament_specs, project_with
 
 DIAG, ORTHO = OrnamentKind.DIAGONAL, OrnamentKind.ORTHOGONAL
 ROW = [(1, 1), (2, 1), (3, 1)]
 
 
-def project(cells, ornaments=(), *, width=20, height=12, **settings) -> Project:
-    p = Project(width, height, colours=[RED], route_settings=RouteSettings(**settings))
-    for x, y in cells:
-        p.set_cell(x, y, "red")
+def project(cells, ornaments=(), *, width=20, height=12, palette=(RED,), **settings) -> Project:
+    """``cells`` are positions (red) or a mapping of positions to colours."""
+    p = Project(width, height, colours=list(palette), route_settings=RouteSettings(**settings))
+    colours = cells if isinstance(cells, dict) else {c: "red" for c in cells}
+    for (x, y), colour in colours.items():
+        p.set_cell(x, y, colour)
     for o in ornaments:
         p.add_ornament(o)
     return p
+
+
+def outlines_out_of_order(p, route) -> set[str]:
+    """Orthogonal ornaments on a cross's edge worked before every cross beside them is complete."""
+    order = [i for t in route.threads for i in t.items if isinstance(i, Segment)]
+    complete_at = {i.cell: k for k, i in enumerate(order) if i.role is SegmentRole.OVER}
+    worked_at = {HolePair(i.p1, i.p2): k for k, i in enumerate(order) if i.kind is SegmentKind.ORNAMENT}
+    late = set()
+    for o in p.ornaments:
+        beside = [c for c in cells_beside_step(o.p1, o.p2) if c in complete_at] if o.kind is ORTHO else []
+        if beside and all(complete_at[c] > worked_at[o.holes] for c in beside):
+            late.add(o.id)
+    return late
+
+
+def warned(route) -> set[str]:
+    return {d.message.split()[1] for d in route.diagnostics if d.code == "ornament_before_cross"}
 
 
 def assert_valid(p, route):
@@ -61,9 +81,44 @@ def test_an_ornament_can_be_worked_inside_a_block():
     route = route_project(p)
     assert_valid(p, route)
     (t,) = route.threads
-    assert kinds(t) == ["x", "x", "o", "x", "x", "x", "x"]
+    # The ornament is on the right edge of (3, 1), so it waits for that cross (amendment 6).
+    assert kinds(t) == ["x", "x", "x", "x", "o", "x", "x"]
+    segments = [i for i in t.items if isinstance(i, Segment)]
+    assert (segments[3].cell, segments[3].role) == ((3, 1), SegmentRole.OVER)
     assert all(m.length == 1 and step_kind(m.p1, m.p2) is StepKind.ORTHOGONAL for m in t.backside_moves)
     assert t.cost_breakdown.total == 6  # stitched after the row, it would need a travel costing 5 more
+
+
+def test_an_outline_waits_for_a_cross_it_borders():
+    """On the edge of one cross it waits for that cross; between two crosses, one of them complete is enough."""
+    p = project(ROW, [Ornament("o", ORTHO, "red", Hole(2, 1), Hole(3, 1))])  # top edge of (2, 1)
+    q = project(ROW, [Ornament("o", ORTHO, "red", Hole(3, 1), Hole(3, 2))])  # between (2, 1) and (3, 1)
+    for pattern in (p, q):
+        route = route_project(pattern)
+        assert_valid(pattern, route)
+        assert outlines_out_of_order(pattern, route) == set() and warned(route) == set()
+
+
+def test_an_outline_beside_an_earlier_colour_need_not_wait():
+    """Blue is stitched first, so a red outline on a blue cross's edge is free to go anywhere on red's path."""
+    cells = {(5, 1): "blue", (1, 1): "red", (2, 1): "red"}
+    p = project(cells, [Ornament("o", ORTHO, "red", Hole(5, 1), Hole(5, 2))], palette=(BLUE, RED))
+    route = route_project(p)
+    assert_valid(p, route)
+    assert outlines_out_of_order(p, route) == set() and warned(route) == set()
+    assert outline_precedence(p, "red", *decompose(p, "red"))[0].support == {}
+
+
+def test_an_outline_beside_only_later_colours_is_reported():
+    """Red is stitched first, so a red outline on a blue cross's edge cannot wait for it: a warning says so."""
+    cells = {(5, 1): "blue", (1, 1): "red", (2, 1): "red"}
+    p = project(cells, [Ornament("o", ORTHO, "red", Hole(5, 1), Hole(5, 2))], palette=(RED, BLUE))
+    route = route_project(p)
+    assert_valid(p, route)
+    assert outlines_out_of_order(p, route) == warned(route) == {"o"}
+    (warning,) = [d for d in route.diagnostics if d.code == "ornament_before_cross"]
+    assert warning.severity.value == "warning"
+    assert "put red after blue in the palette" in warning.message
 
 
 def test_an_ornament_far_from_every_block_stays_on_its_own_thread():
@@ -114,9 +169,13 @@ def test_placing_ornaments_lowers_the_cost_or_changes_nothing(cells, specs):
     over = p.route_settings.over_diagonal
     for colour_id in colours_in_use(p):
         crosses, ornaments = decompose(p, colour_id)
+        precedence, _ = outline_precedence(p, colour_id, crosses, ornaments)
         start = min(crosses, key=lambda b: b.key).id if crosses else None
-        before = two_opt(sequence([block_ports(b, over) for b in crosses + ornaments], grid, start=start), grid)
-        after, moved = place_ornaments(before, grid)
+        ports = [block_ports(b, over) for b in crosses + ornaments]
+        before = two_opt(sequence(ports, grid, start=start, precedence=precedence), grid, precedence=precedence)
+        assert precedence.holds([q.ports for q in before])
+        after, moved = place_ornaments(before, grid, precedence=precedence)
+        assert precedence.holds([q.ports for q in after])
         if moved:
             assert colour_cost(after, grid) < colour_cost(before, grid)
         else:
@@ -134,3 +193,4 @@ def test_placing_ornaments_lowers_the_cost_or_changes_nothing(cells, specs):
             assert (b.id in between) + inside.count(b.ornament.holes) == 1
     route = route_project(p)
     assert validate_route(p, route) == () and check_compiled(route) == ()
+    assert outlines_out_of_order(p, route) == warned(route)

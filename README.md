@@ -125,6 +125,10 @@ tests/
   block stays perfect. Blocks fixed by symmetry are never changed. The cost
   is the connections between blocks (a thread break counts
   `thread_break_cost`) plus the moves inside them.
+* An outline (an orthogonal ornament on an edge of a full cross) waits until
+  a cross it borders is complete. A cross of an earlier colour already is; an
+  outline beside only later colours' crosses cannot wait and is reported
+  (`ornament_before_cross` warning).
 * Colours are routed independently and stitched in palette order. A colour
   change always ends a thread, so it costs `colour_change_cost` and no
   travel; every colour order has the same number of changes.

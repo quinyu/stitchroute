@@ -11,6 +11,11 @@ For each colour in use, in palette order (``Project.colours``):
 4. Move each ornament to its cheapest place, between blocks or inside a
    full-cross block (:mod:`.ornaments`), and repeat 2-opt, until neither
    lowers the colour's cost.
+
+An outline ornament (an orthogonal ornament on an edge of a full cross)
+waits until a cross it borders is complete (amendment 6). A cross of an
+earlier colour is complete already; if it borders only crosses of later
+colours it cannot wait, and an ``ornament_before_cross`` warning says so.
 5. Join its blocks into threads (strict thread-break rule).
 
 All travel uses one occupancy layer, fixed before any routing starts: the
@@ -26,10 +31,11 @@ introduced). Within a colour, the single-colour thread order is kept.
 
 from __future__ import annotations
 
-from stitchroute.core.model import Project
+from stitchroute.core.geometry import cells_beside_step
+from stitchroute.core.model import OrnamentKind, Project
 from stitchroute.core.route import Diagnostic, Route, RouteSymmetry, Severity, Thread
 
-from .blocks import Placement, assemble, block_ports, decompose, sequence, two_opt
+from .blocks import Block, Placement, Precedence, assemble, block_ports, decompose, sequence, two_opt
 from .compile import compile_route
 from .ornaments import colour_cost, place_ornaments
 from .segments import colours_in_use
@@ -40,15 +46,59 @@ from .travel import TravelGrid
 MAX_IMPROVEMENT_ROUNDS = 10
 
 
-def _improve(placements: list[Placement], grid: TravelGrid, frozen: frozenset[str]) -> list[Placement]:
+def _improve(
+    placements: list[Placement], grid: TravelGrid, frozen: frozenset[str], precedence: Precedence
+) -> list[Placement]:
     """2-opt, then ornament placement and 2-opt again while ornaments move."""
-    placements = two_opt(placements, grid)
+    placements = two_opt(placements, grid, precedence=precedence)
     for _ in range(MAX_IMPROVEMENT_ROUNDS):
-        placements, moved = place_ornaments(placements, grid, frozen=frozen)
+        placements, moved = place_ornaments(placements, grid, frozen=frozen, precedence=precedence)
         if not moved:
             break
-        placements = two_opt(placements, grid)
+        placements = two_opt(placements, grid, precedence=precedence)
     return placements
+
+
+def outline_precedence(
+    project: Project, colour_id: str, cross_blocks: tuple[Block, ...], ornament_blocks: tuple[Block, ...]
+) -> tuple[Precedence, list[Diagnostic]]:
+    """Which ornaments of ``colour_id`` wait for a full cross they border, and which cannot.
+
+    An orthogonal ornament borders the full crosses in the two cells beside
+    its edge. If one of them is of a colour stitched earlier (palette order),
+    it is already there. Otherwise the ornament waits for one of its own
+    colour's; if all of them are of later colours, a warning is reported and
+    the ornament does not wait.
+    """
+    used = colours_in_use(project)
+    earlier = frozenset(used[: used.index(colour_id)])
+    crosses = {cell.position: cell.colour_id for cell in project.cells}
+    block_of = {cell: block.id for block in cross_blocks for cell in block.cells}
+    support = {}
+    diagnostics: list[Diagnostic] = []
+    for block in ornament_blocks:
+        o = block.ornament
+        assert o is not None
+        if o.kind is not OrnamentKind.ORTHOGONAL:
+            continue
+        beside = [c for c in cells_beside_step(o.p1, o.p2) if c in crosses]
+        if not beside or any(crosses[c] in earlier for c in beside):
+            continue
+        own = frozenset(c for c in beside if crosses[c] == colour_id)
+        if own:
+            support[o.holes] = own
+            continue
+        later = sorted({crosses[c] for c in beside}, key=used.index)
+        diagnostics.append(
+            Diagnostic(
+                Severity.WARNING,
+                "ornament_before_cross",
+                f"ornament {o.id} ({colour_id}) borders only full crosses of colours stitched later"
+                f" ({', '.join(later)}), so it is worked before them; put {colour_id} after"
+                f" {' and '.join(later)} in the palette to stitch it last",
+            )
+        )
+    return Precedence(support, block_of), diagnostics
 
 
 def route_colour(
@@ -69,18 +119,22 @@ def route_colour(
     fixed = plan.ports if plan is not None else {}
     frozen = frozenset(fixed)
 
+    precedence, warnings = outline_precedence(project, colour_id, cross_blocks, ornament_blocks)
+
     ports = [fixed.get(b.id) or block_ports(b, over) for b in cross_blocks]
     ports += [block_ports(b, over) for b in ornament_blocks]
     first = min(cross_blocks, key=lambda b: b.key).id if cross_blocks else None
-    placements = _improve(sequence(ports, grid, start=first), grid, frozen)
+    placements = _improve(sequence(ports, grid, start=first, precedence=precedence), grid, frozen, precedence)
     if fixed and len(cross_blocks) > 1:
         # Fixed ports make the direction of a repeat matter: also start from the last block.
-        reverse = _improve(sequence(ports, grid, start=cross_blocks[-1].id), grid, frozen)
+        reverse = sequence(ports, grid, start=cross_blocks[-1].id, precedence=precedence)
+        reverse = _improve(reverse, grid, frozen, precedence)
         if colour_cost(reverse, grid) < colour_cost(placements, grid):
             placements = reverse
+    assert precedence.holds([p.ports for p in placements])
 
     threads, diagnostics = assemble(placements, grid, colour_id, first_thread=first_thread, fixed_blocks=frozen)
-    return threads, (list(plan.diagnostics) if plan is not None else []) + diagnostics
+    return threads, (list(plan.diagnostics) if plan is not None else []) + warnings + diagnostics
 
 
 def route_project(project: Project) -> Route:
@@ -111,4 +165,4 @@ def route_project(project: Project) -> Route:
     return compile_route(threads, diagnostics, colour_change_cost=settings.colour_change_cost, symmetry=symmetry)
 
 
-__all__ = ["MAX_IMPROVEMENT_ROUNDS", "route_colour", "route_project"]
+__all__ = ["MAX_IMPROVEMENT_ROUNDS", "outline_precedence", "route_colour", "route_project"]

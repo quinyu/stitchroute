@@ -225,7 +225,7 @@ These are non-negotiable. Route invariants are checked and reported by `validate
 
 4. **Ornament length invariant.** A single diagonal ornament is exactly one cell diagonal: endpoints differ by `(±1, ±1)`. A single orthogonal ornament is exactly one cell edge: endpoints differ by `(±1, 0)` or `(0, ±1)`. Reject any ornament longer than that, and any ornament whose stated `kind` does not match its endpoints.
 
-5. **Ornament separation invariant.** Ornaments are not included in the full-cross connected-region graph. They are routed as separate one-segment blocks. An ornament may be worked anywhere along its colour's path (amendment 5): between blocks, or inside a full-cross block between two of its segments when it is reached and left by one orthogonal step each. A block's full-cross segments keep their order, and an ornament never adds a diagonal or longer move to a perfect block.
+5. **Ornament separation invariant.** Ornaments are not included in the full-cross connected-region graph. They are routed as separate one-segment blocks. An ornament may be worked anywhere along its colour's path (amendment 5): between blocks, or inside a full-cross block between two of its segments when it is reached and left by one orthogonal step each. A block's full-cross segments keep their order, and an ornament never adds a diagonal or longer move to a perfect block. An orthogonal ornament on an edge of a full cross (an outline) is worked only after at least one full cross it borders is complete (amendment 6).
 
 6. **Determinism invariant.** No RNG anywhere. No floating-point cost comparisons. Tie-breaking is canonical and row-major: sort by `(y, x)`, then `port_index` in the fixed order NW, NE, SW, SE, then stable ID. No `(x, y)` ordering anywhere. All costs are integers.
 
@@ -451,6 +451,7 @@ Each ornament is a one-segment block with two possible traversal directions. Orn
   - between two other blocks, or before the first or after the last, in either direction, with every block's ports kept;
   - inside a full-cross block, between two of its segments, when the ornament is reached from the end of the first segment by one orthogonal step and the start of the next segment is reached from the ornament by one orthogonal step. The block's cross segments keep their order and no diagonal move is introduced.
 - Blocks whose route symmetry fixed (copies and their representatives), and blocks with a `perfect_fallback`, are never changed.
+- Outlines wait (amendment 6). An orthogonal ornament borders the full crosses in the two cells beside its edge. It is worked only after at least one of them is complete (its over-diagonal worked); if both are, that is also fine. A cross of a colour stitched earlier is complete already. Otherwise the ornament waits for one of its own colour's crosses beside it: nearest neighbour, 2-opt and placement never put it before them, and inside a block it goes only after such a cross. If it borders only crosses of colours stitched later, it cannot wait in palette order: it is routed freely and an `ornament_before_cross` warning names it and the colours.
 - Placement and 2-opt alternate until neither lowers the cost.
 - If the best connection is too costly, a new thread starts (5.7).
 - The colour's cost is the effective cost of each connection between consecutive blocks (a thread break counts `thread_break_cost`) plus every backside move inside a block. Ties: the earliest place in route order, then the earlier move inside a block, then the ornament's direction in entry order.
@@ -798,6 +799,7 @@ Ornament tests (amendment 5):
 - An ornament next to a block is worked inside it when that is cheapest, reached and left by one orthogonal step.
 - Blocks fixed by symmetry never take an ornament.
 - Placing ornaments lowers the colour's cost or changes nothing (property test).
+- An outline waits for a cross it borders: on one cross's edge for that cross, between two crosses for one of them; beside an earlier colour's cross it need not wait; beside only later colours' crosses it is reported (`ornament_before_cross`). On every generated project, exactly the reported outlines come before all the crosses they border (property test).
 
 ### Symmetry tests
 
@@ -839,6 +841,7 @@ Hypothesis runs derandomised globally: `settings(derandomize=True, database=None
 - Colours are routed independently and stitched in palette order; threads of different colours are never joined by travel.
 - Occupancy: one layer, the full crosses and diagonal ornaments of all colours, fixed before routing (amendment 5).
 - Ornaments are worked along their colour's path; inside a block only between two segments, reached and left by one orthogonal step.
+- An outline (an orthogonal ornament on a full cross's edge) waits until at least one cross it borders is complete (amendment 6).
 - Route copying is allowed only across orientation-preserving (`+1`) generators; orientation-reversing (`−1`) generators require deterministic re-solving.
 - Front-back pairs: solve the pair’s members independently, then copy the solved pair across composite `+1` translations.
 - Symmetry detection runs per band and per colour layer.
@@ -1075,6 +1078,29 @@ Implementation choices made for amendment 5 that the ruling did not cover (to co
   cost 117 instead of 128 (two thread breaks at 10 against one: 137 against 138).
 - Single-source travel searches are kept on the travel grid and reused; the grid never changes during routing.
 
-Open question: an orthogonal ornament on an edge of a full cross (an outline) can now be worked before that cross,
-which then covers the ends of the outline stitch. Should such an ornament wait until the crosses it borders are
-stitched, as outlines usually are?
+Open question (answered in amendment 6): an orthogonal ornament on an edge of a full cross (an outline) can now be
+worked before that cross, which then covers the ends of the outline stitch. Should such an ornament wait until the
+crosses it borders are stitched, as outlines usually are?
+
+### Amendment 6: outlines wait for a cross
+
+Rulings applied to this specification:
+
+1. Each outline stroke (an orthogonal ornament on an edge of a full cross) waits until at least one full cross it
+   touches is already there; if both crosses beside it are there, that is also fine (5.8, invariant 5).
+
+Implementation choices made for amendment 6 that the rulings did not cover (to confirm):
+
+- "Touching" means sharing the stroke's edge: the crosses in the two cells beside it. A cross that only shares an
+  end hole does not count, and diagonal ornaments (never in a full-cross cell) have no such rule.
+- A cross is there once it is complete: its over-diagonal has been worked (its under-diagonal always comes first).
+- Colours: a cross of a colour stitched earlier in palette order is already there. A stroke that borders only crosses
+  of colours stitched later cannot wait without changing the colour order or splitting its colour group; it is
+  routed freely and reported as an `ornament_before_cross` warning that suggests moving its colour after theirs in
+  the palette.
+- The rule holds in nearest neighbour (a stroke is a candidate only once one of its crosses' blocks is placed),
+  2-opt (a reversal that would break it is skipped) and placement (a stroke moves only to places after such a
+  cross; inside a block only after one of its crosses beside it, or inside a later block). The router checks the
+  rule before joining threads; `validate_route` does not, because routes built by hand need not follow it.
+- The demo is unchanged: none of its outlines borders a cross.
+
