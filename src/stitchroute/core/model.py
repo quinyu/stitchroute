@@ -56,6 +56,17 @@ def _require_str(value: object, what: str) -> str:
     return value
 
 
+def _require_text(value: object, what: str) -> str:
+    """A string that can be saved: one with a lone surrogate (``"\\ud800"`` in JSON) has no UTF-8 form."""
+    _require_str(value, what)
+    assert isinstance(value, str)
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ModelError(f"{what} must be valid Unicode text, got {value!r}") from None
+    return value
+
+
 def _require_id(value: object, what: str) -> str:
     _require_str(value, what)
     if not _ID_RE.fullmatch(value):  # type: ignore[arg-type]
@@ -84,7 +95,7 @@ class Colour:
 
     def __post_init__(self) -> None:
         _require_id(self.id, "colour id")
-        _require_str(self.name, "colour name")
+        _require_text(self.name, "colour name")
         _require_str(self.rgb, "colour rgb")
         if not _RGB_RE.fullmatch(self.rgb):
             raise ModelError(f"colour rgb {self.rgb!r} must look like #rrggbb")
@@ -643,7 +654,7 @@ class Project:
                 raise ModelError(f"project {what} must be between 1 and {MAX_GRID_SIZE} cells, got {value}")
         self._width = width
         self._height = height
-        self._name = _require_str(name, "project name")
+        self._name = _require_text(name, "project name")
         self._colours: dict[str, Colour] = {}  # insertion order is palette order
         self._cells: dict[tuple[int, int], Cell] = {}
         self._ornaments: dict[HolePair, Ornament] = {}
@@ -674,7 +685,7 @@ class Project:
 
     @name.setter
     def name(self, value: str) -> None:
-        self._name = _require_str(value, "project name")
+        self._name = _require_text(value, "project name")
 
     @property
     def fabric_count(self) -> int:

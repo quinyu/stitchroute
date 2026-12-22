@@ -300,9 +300,12 @@ tools/
 
 ## PDF export (milestone 5)
 
-* A4 portrait. Chart pages at 3 mm a cell, up to 58 x 81 cells a page;
-  neighbouring pages share two columns or rows. Symbols are vector shapes on
-  a light tint of their colour (`--no-tint`: on white); ornaments are lines.
+* A4 portrait. Chart pages at 3 mm a cell, up to 58 x 76 cells a page, with
+  three lines under the grid for a key of the page's symbols (what does not
+  fit is counted there, and the cover lists every colour); neighbouring pages
+  share two columns or rows. Symbols are vector shapes on a light tint of
+  their colour (`--no-tint`: on white); ornaments are lines. Names too long
+  for their column are cut short with an ellipsis.
 * Route pages show each thread at up to 8 mm a cell. Only front stitches
   are numbered, each thread from 1 in working order (travel is not); the
   title gives the route-wide numbers in brackets. A number is shown every N

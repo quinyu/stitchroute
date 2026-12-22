@@ -120,6 +120,8 @@ def parse_colour(text: str) -> str | None:
     if not match:
         return None
     first, second, third = (float(v) for v in match.groups())
+    if model == "rgb" and ("%" in text or "°" in text):
+        return None  # RGB channels are 0-255, not percent or degrees
     if model == "rgb":
         if max(first, second, third) > 255 or any(v != int(v) for v in (first, second, third)):
             return None

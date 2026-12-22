@@ -37,6 +37,11 @@ MARGIN = 12.0
 HEADER = 10.0  # the title line at the top of every page
 FOOTER = 8.0  # the page number line
 LABEL = 6.0  # the band for row and column numbers on each side of a chart
+KEY_LINES = 3  # lines of the symbol key under a chart grid
+KEY_LINE = 4.5
+#: The key's band under a chart's bottom numbers: its first baseline 5 mm down, each line's boxes 0.8 mm under
+#: its baseline, the last clear of the footer.
+KEY_BAND = 6.0 + (KEY_LINES - 1) * KEY_LINE
 CHART_CELL = 3.0
 OVERLAP = 2  # cells shared by neighbouring chart pages
 ROUTE_LEGEND = 30.0  # the legend strip under a route drawing
@@ -67,8 +72,8 @@ MM = 72 / 25.4  # points per millimetre
 
 
 def chart_area() -> tuple[float, float]:
-    """The width and height a chart grid may take on a page."""
-    return PAGE_WIDTH - 2 * MARGIN - 2 * LABEL, PAGE_HEIGHT - 2 * MARGIN - HEADER - FOOTER - 2 * LABEL
+    """The width and height a chart grid may take on a page, above its symbol key."""
+    return PAGE_WIDTH - 2 * MARGIN - 2 * LABEL, PAGE_HEIGHT - 2 * MARGIN - HEADER - FOOTER - 2 * LABEL - KEY_BAND
 
 
 def route_area() -> tuple[float, float]:
@@ -237,14 +242,30 @@ def safe_text(text: str) -> str:
     return text.encode("cp1252", "replace").decode("cp1252")
 
 
+def fit(text: str, font: str, size: float, width_mm: float) -> str:
+    """``text`` (as :func:`safe_text` gives it), cut short with an ellipsis if it is wider than ``width_mm``."""
+    text = safe_text(text)
+    limit = width_mm * MM
+    if stringWidth(text, font, size) <= limit:
+        return text
+    cut = len(text)
+    while cut > 0 and stringWidth(text[:cut].rstrip() + "\u2026", font, size) > limit:
+        cut -= 1
+    return text[:cut].rstrip() + "\u2026"
+
+
 def wrap(text: str, style: str, width_mm: float) -> list[str]:
-    """``text`` broken into lines that fit ``width_mm`` in ``style``; words longer than a line are split."""
+    """``text`` broken into lines that fit ``width_mm`` in ``style``; words longer than a line are split.
+
+    Spaces at the start of the text are kept (table columns are lined up with them)."""
     font, size, _ = STYLES[style]
     limit = (width_mm - INDENT.get(style, 0.0)) * MM
     lines: list[str] = []
     current = ""
+    started = False  # a word, even an empty one from a leading space, is on the current line
     for word in safe_text(text).split(" "):
-        candidate = word if not current else f"{current} {word}"
+        candidate = f"{current} {word}" if started else word
+        started = True
         if stringWidth(candidate, font, size) <= limit:
             current = candidate
             continue
@@ -418,6 +439,7 @@ __all__ = [
     "capacity",
     "chart_area",
     "chart_tiles",
+    "fit",
     "StitchLabel",
     "label_interval",
     "stitch_label",

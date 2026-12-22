@@ -81,6 +81,7 @@ def test_colours_typed_by_hand(text, rgb):
 @pytest.mark.parametrize("text", [
     "", "310", "B5200", "red", "#12345", "#ggg", "256 0 0", "1.5 2 3", "hsv 361 50 50", "hsv 10 101 50", "1 2",
     "1 2 3 4", "rgb(1, 2)",
+    "rgb 255 100% 100%", "rgb(255, 50%, 0%)", "10 20% 30%", "rgb(10°, 20, 30)",  # RGB is 0-255, not percent
 ])
 def test_texts_that_are_not_colours(text):
     assert parse_colour(text) is None

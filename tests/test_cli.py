@@ -73,6 +73,15 @@ def one_colour_project() -> Project:
     return project
 
 
+def test_a_route_that_cannot_be_written_leaves_no_temporary_file(tmp_path, capsys):
+    path, out_dir = tmp_path / "heart.json", tmp_path / "out"
+    serialization.save(one_colour_project(), path)
+    out_dir.mkdir()  # the output is a directory: writing it fails
+    assert cli.main(["route", str(path), "-o", str(out_dir)]) == 2
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["heart.json", "out"]
+    capsys.readouterr()
+
+
 def test_route_writes_deterministic_json(tmp_path, capsys):
     path, out_path = tmp_path / "heart.json", tmp_path / "route.json"
     serialization.save(one_colour_project(), path)

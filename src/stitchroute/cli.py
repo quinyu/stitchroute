@@ -138,11 +138,16 @@ MAX_LISTED = 20  # route problems listed by export-pdf; a route of another proje
 
 def _write_bytes_atomically(path: str, data: bytes) -> None:
     temporary = f"{path}.tmp"
-    with open(temporary, "wb") as handle:
-        handle.write(data)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temporary, path)
+    try:
+        with open(temporary, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        if os.path.isfile(temporary):
+            os.remove(temporary)  # leave nothing behind
+        raise
 
 
 def _export_pdf(args: argparse.Namespace) -> int:

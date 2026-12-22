@@ -19,6 +19,7 @@ from .layout import (
     FOOTER,
     STYLES,
     Page,
+    fit,
     route_area,
 )
 from .sheet import (
@@ -283,7 +284,10 @@ def draw_steps_page(sheet: Sheet, project: Project, route: Route, page: Page, st
             str(step.cost) if step.cost else "",
             ", ".join(f.value.replace("_", " ") for f in step.flags),
         )
-        for (x, _, align), value in zip(STEP_COLUMNS, values):
+        for k, ((x, _, align), value) in enumerate(zip(STEP_COLUMNS, values)):
+            if align == "left":  # cut to end 2 mm before the next column, or at the margin
+                end = STEP_COLUMNS[k + 1][0] - 2 if k + 1 < len(STEP_COLUMNS) else PAGE_WIDTH - 2 * MARGIN
+                value = fit(value, "Helvetica", 7, end - x)
             sheet.text(MARGIN + x, y, value, size=7, align=align)
 
 

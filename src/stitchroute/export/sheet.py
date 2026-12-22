@@ -5,7 +5,7 @@ from __future__ import annotations
 from reportlab.lib.colors import Color, HexColor
 from reportlab.pdfgen.canvas import Canvas
 
-from .layout import FOOTER, HEADER, MARGIN, MM, PAGE_HEIGHT, PAGE_WIDTH, safe_text
+from .layout import FOOTER, HEADER, MARGIN, MM, PAGE_HEIGHT, PAGE_WIDTH, fit, safe_text
 
 BLACK = Color(0, 0, 0)
 WHITE = Color(1, 1, 1)
@@ -112,10 +112,11 @@ class Sheet:
 
     def frame(self, title: str, page: int, pages: int, project_name: str) -> None:
         """The title line at the top and the page line at the bottom."""
-        self.text(MARGIN, MARGIN + HEADER - 3.5, title, font="Helvetica-Bold", size=11)
+        width = PAGE_WIDTH - 2 * MARGIN
+        self.text(MARGIN, MARGIN + HEADER - 3.5, fit(title, "Helvetica-Bold", 11, width), font="Helvetica-Bold", size=11)
         self.line(MARGIN, MARGIN + HEADER - 1.5, PAGE_WIDTH - MARGIN, MARGIN + HEADER - 1.5, stroke=GRID, width=0.2)
         foot = PAGE_HEIGHT - MARGIN - FOOTER + 5.5
-        self.text(MARGIN, foot, f"{project_name} - stitchroute", size=7.5, fill=GRID)
+        self.text(MARGIN, foot, fit(f"{project_name} - stitchroute", "Helvetica", 7.5, width - 30), size=7.5, fill=GRID)
         self.text(PAGE_WIDTH - MARGIN, foot, f"page {page} of {pages}", size=7.5, align="right", fill=GRID)
 
 

@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from reportlab.pdfbase.pdfmetrics import stringWidth
+
 from stitchroute.core.model import Project
 
 from .layout import (
     CHART_CELL,
     HEADER,
+    KEY_LINE,
+    KEY_LINES,
     LABEL,
     MARGIN,
     MM,
@@ -17,6 +21,8 @@ from .layout import (
     Tile,
     capacity,
     chart_area,
+    fit,
+    safe_text,
 )
 from .sheet import BLACK, GRID, OVERLAP_SHADE, WHITE, Sheet, colour, tint
 from .symbols import draw_symbol
@@ -66,7 +72,9 @@ def draw_cover(sheet: Sheet, project: Project, plan: DocumentPlan) -> None:
                     (row - 2) * MM, line_width=0.25 * MM)
         sheet.rect(columns[1], top + 0.5, row - 1, row - 1, fill=colour(c.rgb), stroke=GRID, width=0.15)
         base = top + row - 1.6
-        sheet.text(columns[2], base, f"{c.name} ({c.rgb})", size=8.5)
+        rgb = f" ({c.rgb})"
+        room = columns[3] - columns[2] - 2 - _width(rgb, 8.5)
+        sheet.text(columns[2], base, fit(c.name, "Helvetica", 8.5, room) + rgb, size=8.5)
         sheet.text(columns[3], base, c.dmc_code or "-", size=8.5)
         sheet.text(columns[4], base, c.anchor_code or "-", size=8.5)
         for x, value in zip(columns[5:], (stats.full_crosses, stats.ornaments, stats.threads)):
@@ -83,7 +91,8 @@ def draw_cover(sheet: Sheet, project: Project, plan: DocumentPlan) -> None:
     contents = [
         f"Chart: {_range_text(plan.page_range('chart'))} ({len(plan.tiles)} page(s) of up to {per_x} x {per_y}"
         f" stitches; neighbouring pages share {OVERLAP} columns or rows, shaded in the number margins)",
-        f"Route: {_range_text(plan.page_range('route'))} (one page per thread, in working order)",
+        f"Route: {_range_text(plan.page_range('route'))} (one page per thread, in working order"
+        f"{', then enlarged parts of each' if any(p.view.part is not None for p in plan.of_kind('route')) else ''})",
         f"Report: {_range_text(plan.page_range('report'))}",
     ]
     if plan.page_range("steps") is not None:
@@ -226,18 +235,38 @@ def draw_chart_page(sheet: Sheet, project: Project, page: Page, *, use_tint: boo
             found = project.cell_at(x, y)
             if found is not None and found.colour_id not in used:
                 used.append(found.colour_id)
+    # At most KEY_LINES lines, each name cut to fit a line. When the rest does not fit, the last line ends with
+    # a count of what is left out, which the cover's colour key lists.
     key_y = py(tile.y1) + LABEL + 5
-    x = gx - LABEL
-    for colour_id in [c.id for c in project.colours if c.id in used]:
-        col = colours[colour_id]
+    left, right = gx - LABEL, PAGE_WIDTH - MARGIN
+    entries = [colours[c.id] for c in project.colours if c.id in used]
+    line, x = 0, left
+    for i, col in enumerate(entries):
+        name = fit(col.name, "Helvetica", 7.5, right - left - 5.5)
+        need = 5.5 + _width(name, 7.5)
+        rest = len(entries) - i - 1  # entries after this one
+        if x > left and x + need > right:
+            if line == KEY_LINES - 1:
+                sheet.text(x, key_y, _more(rest + 1), size=7.5)  # the entry before left room for this
+                break
+            line, x, key_y = line + 1, left, key_y + KEY_LINE
+        if line == KEY_LINES - 1 and rest and x + need + 5.5 + _width(_more(rest), 7.5) > right:
+            sheet.text(x, key_y, _more(rest + 1), size=7.5)
+            break
         sheet.rect(x, key_y - 3.2, 4, 4, fill=tint(col.rgb) if use_tint else WHITE, stroke=GRID, width=0.1)
         c.setStrokeColor(BLACK)
         draw_symbol(c, col.symbol, sheet.x(x + 2), sheet.y(key_y - 1.2), 2.9 * MM, line_width=0.18 * MM)
-        sheet.text(x + 5.5, key_y, col.name, size=7.5)
-        x += 7 + c.stringWidth(col.name, "Helvetica", 7.5) / MM + 4
-        if x > PAGE_WIDTH - MARGIN - 30:
-            x = gx - LABEL
-            key_y += 5
+        sheet.text(x + 5.5, key_y, name, size=7.5)
+        x += need + 5.5
+
+
+def _more(count: int) -> str:
+    return f"and {count} more: see the colour key on page 1"
+
+
+def _width(text: str, size: float, font: str = "Helvetica") -> float:
+    """The width of ``text`` in mm."""
+    return stringWidth(safe_text(text), font, size) / MM
 
 
 __all__ = ["draw_chart_page", "draw_cover", "draw_page_map"]

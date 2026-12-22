@@ -5,7 +5,7 @@ import json
 import pytest
 
 from stitchroute.core import serialization
-from stitchroute.core.errors import ProjectFormatError
+from stitchroute.core.errors import ProjectFormatError, RouteFormatError
 from stitchroute.core.geometry import Diagonal
 from stitchroute.core.model import (
     Colour,
@@ -157,13 +157,17 @@ def test_repeats_are_read_strictly():
     assert problems[3].startswith("$.repeats: repeat Repeat(") and "does not fit the 3x2 grid" in problems[3]
     data = doc(schema_version=2)
     data["repeats"] = []
+    del data["open_repeats"]
     assert problems_of(data) == ("$.repeats: schema version 2 has no repeats; write version 3 or later",)
     data = doc()
     del data["repeats"]
     assert problems_of(data) == ("$: missing key 'repeats' (schema version 5)",)
     data = doc(schema_version=3)
     del data["repeats"]
-    assert problems_of(data) == ("$: missing key 'repeats' (schema version 3)",)
+    assert problems_of(data) == (
+        "$: missing key 'repeats' (schema version 3)",
+        "$.open_repeats: schema version 3 has no open repeats; write version 5 or later",
+    )
 
 
 def test_schema_version_4_is_still_read_without_open_repeats():
@@ -359,7 +363,53 @@ def test_settings_values_are_checked_on_load(field, value, fragment):
     data = doc()
     data["route_settings"][field] = value
     (problem,) = problems_of(data)
-    assert fragment in problem
+    assert fragment in problem and problem.startswith(f"$.route_settings.{field}: "), problem
+
+
+@pytest.mark.parametrize("version", [2, 3, 4])
+def test_route_settings_open_repeats_is_only_read_from_schema_version_5(version):
+    data = doc(schema_version=version)
+    del data["open_repeats"]
+    if version == 2:
+        del data["repeats"]
+    if version < 4:
+        for colour in data["colours"]:
+            colour.pop("anchor_code", None)
+    data["route_settings"]["open_repeats"] = "stencil_by_stencil"
+    assert problems_of(data) == ("$.route_settings.open_repeats: unknown key",)
+
+
+def test_every_key_out_of_place_for_the_version_is_reported():
+    data = doc()
+    del data["repeats"], data["open_repeats"]
+    assert problems_of(data) == (
+        "$: missing key 'repeats' (schema version 5)",
+        "$: missing key 'open_repeats' (schema version 5)",
+    )
+
+
+def test_deeply_nested_json_is_a_format_error_not_a_crash():
+    text = "[" * 200_000 + "]" * 200_000
+    with pytest.raises(ProjectFormatError, match="nested too deeply"):
+        serialization.loads(text)
+    with pytest.raises(RouteFormatError, match="nested too deeply"):
+        serialization.loads_route(text)
+
+
+@pytest.mark.parametrize("where", ["name", "colour"])
+def test_text_that_cannot_be_saved_is_refused_on_load(where):
+    text = TINY_JSON.replace('"Tiny"', '"\\ud800"') if where == "name" else TINY_JSON.replace('"Red"', '"R\\udfffd"')
+    assert text != TINY_JSON
+    with pytest.raises(ProjectFormatError, match="must be valid Unicode text"):
+        serialization.loads(text)
+
+
+def test_a_failed_save_leaves_no_temporary_file(tmp_path):
+    target = tmp_path / "taken"
+    target.mkdir()  # a directory where the file should go: the last step, the rename, fails
+    with pytest.raises(OSError):
+        serialization.save(demo_project(), target)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["taken"]
 
 
 def test_symmetry_is_reserved():
@@ -425,4 +475,6 @@ def test_reports_every_item_problem_with_its_path():
 def test_project_level_problem_is_reported():
     with pytest.raises(ProjectFormatError, match=r"invalid project file \(1 problem\)") as info:
         serialization.project_from_dict(doc(fabric_count=0))
-    assert info.value.problems == ("$: fabric_count must be positive, got 0",)
+    assert info.value.problems == ("$.fabric_count: fabric_count must be positive, got 0",)
+    assert problems_of(doc(width=0)) == ("$.width: project width must be between 1 and 2000 cells, got 0",)
+    assert problems_of(doc(height=2001)) == ("$.height: project height must be between 1 and 2000 cells, got 2001",)

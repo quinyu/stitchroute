@@ -70,8 +70,9 @@ def texts_on(page) -> list[str]:
 # -- the chart tiling --------------------------------------------------------------
 
 
-def test_a_chart_page_holds_58_by_81_cells_at_3_mm():
-    assert capacity(layout.CHART_CELL, chart_area()) == (58, 81)
+def test_a_chart_page_holds_58_by_76_cells_at_3_mm():
+    # Room is left under the grid for three lines of symbol key, clear of the footer.
+    assert capacity(layout.CHART_CELL, chart_area()) == (58, 76)
 
 
 @pytest.mark.parametrize(
@@ -82,7 +83,7 @@ def test_pages_along_an_axis_overlap_by_two_cells(size, per, starts):
     assert tile_starts(size, per, OVERLAP) == starts
 
 
-@pytest.mark.parametrize("width, height, count", [(22, 23, 1), (84, 55, 2), (58, 81, 1), (59, 82, 4), (120, 200, 9)])
+@pytest.mark.parametrize("width, height, count", [(22, 23, 1), (84, 55, 2), (58, 76, 1), (59, 77, 4), (120, 200, 9)])
 def test_page_count_for_known_grid_sizes(width, height, count):
     tiles = chart_tiles(width, height)
     assert len(tiles) == count
@@ -133,6 +134,40 @@ def all_symbols_project() -> Project:
     for i, colour in enumerate(colours):
         project.set_cell(1 + i, 1, colour.id)
     return project
+
+
+#: DMC numbers with long catalogue names, as the floss picker sets them.
+LONG_NAMED = ("321", "310", "3865", "825", "347", "435", "3893", "3047", "3770", "712", "3823")
+
+
+def long_names_project(numbers: tuple[str, ...] = LONG_NAMED) -> Project:
+    """Taller than a chart page, every colour on both chart pages, the names as long as the catalogue's."""
+    from stitchroute.flosses import find
+
+    colours = []
+    for i, number in enumerate(numbers):
+        floss = find(number)
+        colours.append(Colour(f"c{i}", floss.name, floss.rgb, SYMBOL_SHAPES[i], number))
+    project = Project(len(colours) + 2, 100, name="Long names", colours=colours)
+    for i, colour in enumerate(colours):
+        for y in (2 + i, 90 - i):
+            project.set_cell(1 + i, y, colour.id)
+    return project
+
+
+def test_a_chart_key_too_long_for_its_lines_counts_what_it_leaves_out():
+    from stitchroute.flosses import catalogue
+
+    longest = sorted(catalogue(), key=lambda f: (-stringWidth(safe_text(f.name), "Helvetica", 7.5), f.number))
+    project = long_names_project(tuple(f.number for f in longest[: len(SYMBOL_SHAPES)]))
+    pages = pages_of(render_pdf(project, route_project(project)))
+    for page in pages[1:3]:  # both chart pages, each with every colour
+        texts = texts_on(page)
+        shown = [c for c in project.colours if safe_text(c.name) in texts]
+        notes = [t for t in texts if t.endswith(" more: see the colour key on page 1")]
+        assert len(notes) == 1 and shown, texts
+        assert len(shown) + int(notes[0].split()[1]) == len(project.colours)
+        assert shown == list(project.colours[: len(shown)])  # in palette order
 
 
 def test_every_palette_colour_is_in_the_legend_with_its_counts():
@@ -363,6 +398,28 @@ def test_the_symmetry_report_has_the_whole_pattern_and_each_band():
     assert symmetry_lines(None) == [("heading", "Symmetry"), ("text", "Not detected for this route.")]
 
 
+def test_wrapping_keeps_the_spaces_that_line_up_a_table():
+    assert layout.wrap("  1 Red", "table", 186) == ["  1 Red"]
+    assert layout.wrap(" 10 Red  break", "table", 186) == [" 10 Red  break"]
+
+
+def test_a_long_name_is_cut_to_fit_with_an_ellipsis():
+    name = "Beige Brown \u2013 Ultra Very Light (US only)"
+    cut = layout.fit(name, "Helvetica", 8.5, 30)
+    assert cut.endswith("\u2026") and name.startswith(cut[:-1]) and stringWidth(cut, "Helvetica", 8.5) <= 30 * layout.MM
+    assert layout.fit("Red", "Helvetica", 8.5, 30) == "Red"
+
+
+def test_thread_breaks_are_counted_from_the_route_not_its_diagnostics():
+    project = serialization.load("tests/fixtures/three_cherries.json")
+    route = route_project(project)
+    breaks = route_stats(project, route).thread_breaks
+    flagged = [t for t in route_stats(project, route).threads if t.start == "thread_break"]
+    assert breaks and len(breaks) == len(flagged)
+    bare = route_stats(project, dataclasses.replace(route, diagnostics=()))  # diagnostics are free data in a file
+    assert bare.thread_breaks == tuple(f"thread {t.number} starts after a thread break" for t in flagged)
+
+
 def test_text_outside_the_standard_fonts_is_replaced():
     assert safe_text("Rosé – Ψ") == "Rosé – ?"
 
@@ -384,12 +441,14 @@ def text_boxes(page) -> list[tuple[str, float, float, float, float]]:
     return boxes
 
 
-@pytest.mark.parametrize("name", ["three_cherries", "green_apple", "red_currant", "demo", "symbols"])
+@pytest.mark.parametrize("name", ["three_cherries", "green_apple", "red_currant", "demo", "symbols", "long_names"])
 def test_no_two_texts_on_a_page_overlap(name):
     if name == "demo":
         project = demo_project()
     elif name == "symbols":
         project = all_symbols_project()
+    elif name == "long_names":
+        project = long_names_project()
     else:
         project = serialization.load(f"tests/fixtures/{name}.json")
     route = route_project(project)
@@ -400,6 +459,10 @@ def test_no_two_texts_on_a_page_overlap(name):
         # Only the footer's two texts may reach down into the footer band.
         in_footer = sorted(b[0] for b in boxes if b[2] < footer_top + 1.0)
         assert in_footer == sorted([f"{project.name} - stitchroute", f"page {number} of {len(pages)}"]), (number, in_footer)
+        # Everything stays inside the side margins.
+        for text, left, _, right, _ in boxes:
+            assert layout.MARGIN * layout.MM - 0.5 <= left and right <= (layout.PAGE_WIDTH - layout.MARGIN) * layout.MM + 0.5, (
+                number, text, left / layout.MM, right / layout.MM)
         for i, a in enumerate(boxes):
             for b in boxes[i + 1:]:
                 if b[2] >= a[4] - 0.3:

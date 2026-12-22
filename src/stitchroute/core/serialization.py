@@ -22,7 +22,7 @@ direction; files of earlier versions have none and no such key. So does
 copies are worked: ``unit_by_unit`` if omitted, ``out_and_back`` or
 ``stencil_by_stencil`` (amendment 19).
 
-Routes are written as format ``stitchroute.route``, schema version 2, by
+Routes are written as format ``stitchroute.route``, schema version 3, by
 :func:`dumps_route` and :func:`save_route`, in the same deterministic layout,
 and read back by :func:`loads_route` and :func:`load_route`. Reading is
 strict in the same way, and every derived field (the summary, move lengths and
@@ -46,6 +46,7 @@ from .model import (
     Colour,
     Generator,
     GeneratorKind,
+    MAX_GRID_SIZE,
     MotifRepeatType,
     OpenRepeatRouting,
     Ornament,
@@ -174,11 +175,16 @@ def save(project: Project, path: str | os.PathLike[str]) -> None:
 def _write_atomically(path: str | os.PathLike[str], text: str) -> None:
     target = Path(path)
     temporary = target.with_name(target.name + ".tmp")
-    with open(temporary, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temporary, target)
+    try:
+        with open(temporary, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    except BaseException:
+        if temporary.is_file():
+            temporary.unlink()  # leave nothing behind
+        raise
 
 
 ROUTE_FORMAT_ID = "stitchroute.route"
@@ -430,6 +436,8 @@ def loads(text: str) -> Project:
         raise ProjectFormatError([f"$: duplicate key {exc.args[0]!r}"]) from None
     except ValueError as exc:  # includes json.JSONDecodeError
         raise ProjectFormatError([f"$: invalid JSON: {exc}"]) from None
+    except RecursionError:
+        raise ProjectFormatError(["$: invalid JSON: nested too deeply"]) from None
     return project_from_dict(data)
 
 
@@ -549,35 +557,37 @@ def project_from_dict(data: Any) -> Project:
         )
     elif version is not None and version not in READABLE_SCHEMA_VERSIONS:
         r.problem("$.schema_version", f"unsupported schema version {version}; this build reads versions {readable}")
-    elif version == 2 and "repeats" in data:
-        r.problem("$.repeats", "schema version 2 has no repeats; write version 3 or later")
-    elif version is not None and version >= 3 and "repeats" not in data:
-        r.problem("$", f"missing key 'repeats' (schema version {version})")
-    elif version is not None and version < 5 and "open_repeats" in data:
-        r.problem("$.open_repeats", f"schema version {version} has no open repeats; write version 5 or later")
-    elif version is not None and version >= 5 and "open_repeats" not in data:
-        r.problem("$", f"missing key 'open_repeats' (schema version {version})")
+    elif version is not None:  # every key out of place for this version
+        if version == 2 and "repeats" in data:
+            r.problem("$.repeats", "schema version 2 has no repeats; write version 3 or later")
+        if version >= 3 and "repeats" not in data:
+            r.problem("$", f"missing key 'repeats' (schema version {version})")
+        if version < 5 and "open_repeats" in data:
+            r.problem("$.open_repeats", f"schema version {version} has no open repeats; write version 5 or later")
+        if version >= 5 and "open_repeats" not in data:
+            r.problem("$", f"missing key 'open_repeats' (schema version {version})")
     r.fail_if_problems()  # do not guess at the layout of another format or version
 
     name = r.as_str(data["name"], "$.name")
     width = r.as_int(data["width"], "$.width")
     height = r.as_int(data["height"], "$.height")
     fabric_count = r.as_int(data["fabric_count"], "$.fabric_count")
-    settings = _read_settings(r, data["route_settings"], "$.route_settings")
+    settings = _read_settings(r, data["route_settings"], "$.route_settings", version)
     if data["symmetry"] is not None:
         r.problem("$.symmetry", "is reserved and must be null: symmetry is derived from the pattern, not stored")
     if width is None or height is None:
         r.fail_if_problems()
     try:
-        project = Project(
-            width,
-            height,
-            name=name if name is not None else "",
-            fabric_count=fabric_count if fabric_count is not None else 14,
-            route_settings=settings,
-        )
+        project = Project(width, height, route_settings=settings)
     except ModelError as exc:
-        raise ProjectFormatError([*r.problems, f"$: {exc}"]) from None
+        width_ok = 1 <= width <= MAX_GRID_SIZE
+        raise ProjectFormatError([*r.problems, f"{'$.height' if width_ok else '$.width'}: {exc}"]) from None
+    for key, value in (("name", name), ("fabric_count", fabric_count)):
+        if value is not None:
+            try:
+                setattr(project, key, value)
+            except ModelError as exc:
+                r.problem(f"$.{key}", str(exc))
 
     for i, item in enumerate(r.as_list(data["colours"], "$.colours")):
         path = f"$.colours[{i}]"
@@ -666,10 +676,13 @@ def project_from_dict(data: Any) -> Project:
     return project
 
 
-def _read_settings(r: _Reader, value: Any, path: str) -> RouteSettings:
-    """Route settings: ``over_diagonal`` is required; the other fields take defaults if omitted."""
+def _read_settings(r: _Reader, value: Any, path: str, version: int | None) -> RouteSettings:
+    """Route settings: ``over_diagonal`` is required; the other fields take defaults if omitted.
+
+    ``open_repeats`` is only known from schema version 5 (amendment 18)."""
     defaults = RouteSettings()
-    optional = tuple(n for n in _SETTINGS_FIELDS if n != "over_diagonal")
+    later = () if version is None or version >= 5 else ("open_repeats",)
+    optional = tuple(n for n in _SETTINGS_FIELDS if n != "over_diagonal" and n not in later)
     if not r.obj(value, path, ("over_diagonal",), optional):
         return defaults
     changes: dict[str, Any] = {}
@@ -694,8 +707,18 @@ def _read_settings(r: _Reader, value: Any, path: str) -> RouteSettings:
     try:
         return defaults.replace(**changes)
     except ModelError as exc:
-        r.problem(path, str(exc))
+        objected = [n for n in changes if _settings_field_objection(defaults, n, changes[n])]
+        r.problem(f"{path}.{objected[0]}" if len(objected) == 1 else path, str(exc))
         return defaults
+
+
+def _settings_field_objection(defaults: RouteSettings, name: str, value: Any) -> bool:
+    """Whether the model objects to ``name`` set to ``value`` alone."""
+    try:
+        defaults.replace(**{name: value})
+    except ModelError:
+        return True
+    return False
 
 
 # -- reading routes ---------------------------------------------------------
@@ -726,6 +749,8 @@ def loads_route(text: str) -> Route:
         raise RouteFormatError([f"$: duplicate key {exc.args[0]!r}"]) from None
     except ValueError as exc:  # includes json.JSONDecodeError
         raise RouteFormatError([f"$: invalid JSON: {exc}"]) from None
+    except RecursionError:
+        raise RouteFormatError(["$: invalid JSON: nested too deeply"]) from None
     return route_from_dict(data)
 
 

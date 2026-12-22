@@ -759,11 +759,13 @@ class MainWindow(QMainWindow):
         stitched = self.stitched
         plan = plan_document(stitched, route, step_table=step_table, enlarged=enlarged)
         data = render_pdf(stitched, route, tint=tint, plan=plan)
+        temporary = Path(f"{path}.tmp")
         try:
-            temporary = Path(f"{path}.tmp")
             temporary.write_bytes(data)
             os.replace(temporary, path)
         except OSError as exc:
+            if temporary.is_file():
+                temporary.unlink()  # leave nothing behind
             QMessageBox.critical(self, "Export PDF", f"Cannot write {path}: {exc}")
             return False
         self.statusBar().showMessage(f"Wrote {path}: {len(plan.pages)} pages", 6000)

@@ -109,7 +109,9 @@ class RouteStats:
     colours: tuple[ColourStats, ...]  # every palette colour, in palette order
     threads: tuple[ThreadStats, ...]
     moves: MoveCounts
-    thread_breaks: tuple[str, ...]  # the router's thread_break messages
+    #: One line per thread that starts with a thread break (flagged on its first step): the router's
+    #: ``thread_break`` messages if there is one for each, else a line naming the thread.
+    thread_breaks: tuple[str, ...]
     warnings: tuple[str, ...]  # "[code] message" of every warning
 
     @property
@@ -211,11 +213,15 @@ def route_stats(project: Project, route: Route) -> RouteStats:
                 length=sum((t.length for t in mine), Length()),
             )
         )
+    breaks = [t for t in threads if t.start == "thread_break"]
+    messages = [d.message for d in route.diagnostics if d.code == "thread_break"]
+    if len(messages) != len(breaks):  # diagnostics are free data in a route file: count the flags
+        messages = [f"thread {t.number} starts after a thread break" for t in breaks]
     return RouteStats(
         colours=tuple(colours),
         threads=threads,
         moves=sum((t.moves for t in threads), MoveCounts()),
-        thread_breaks=tuple(d.message for d in route.diagnostics if d.code == "thread_break"),
+        thread_breaks=tuple(messages),
         warnings=tuple(f"[{d.code}] {d.message}" for d in route.diagnostics if d.severity is Severity.WARNING),
     )
 

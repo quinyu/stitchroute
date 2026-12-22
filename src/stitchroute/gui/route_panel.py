@@ -283,10 +283,8 @@ class RoutePanel(QWidget):
         warnings = [d for d in route.diagnostics if d.severity is Severity.WARNING]
         group("Warnings", [(f"[{d.code}] {d.message}", None) for d in warnings])
         breaks = [t for t in stats.threads if t.start == "thread_break"]
-        messages = list(stats.thread_breaks)
-        if len(messages) != len(breaks):
-            messages = [f"thread {t.number} starts after a thread break" for t in breaks]
-        group("Thread breaks", [(m, route.threads[t.number - 1].start_hole) for m, t in zip(messages, breaks)])
+        starts = [route.threads[t.number - 1].start_hole for t in breaks]
+        group("Thread breaks", list(zip(stats.thread_breaks, starts)))
         for kind, title in (("diagonal", "Diagonal backside moves"), ("long_jump", "Long jumps")):
             entries = []
             for number, thread in enumerate(route.threads, start=1):
