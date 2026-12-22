@@ -151,6 +151,13 @@ def crop_box(project: Project, top: int, bottom: int, left: int, right: int) -> 
     width, height = x1 - x0 + left + right, y1 - y0 + top + bottom
     if width > MAX_GRID_SIZE or height > MAX_GRID_SIZE:
         raise ModelError(f"the cropped grid would be {width}x{height}; the limit is {MAX_GRID_SIZE} cells a side")
+    for stretch in project.stretches:  # the rule Project.stretches keeps, checked before anything changes
+        size = stretch.length(width, height) + stretch.inserted
+        if size > MAX_GRID_SIZE:
+            raise ModelError(
+                f"the cropped grid with {stretch.copies} copies of its open repeat would be {size} cells long;"
+                f" at most {MAX_GRID_SIZE}"
+            )
     return (x0 - left, y0 - top, width, height)
 
 
@@ -159,11 +166,12 @@ def cropped(project: Project, x0: int, y0: int, width: int, height: int) -> Proj
 
     Every stitch must fit: cropping only ever drops empty cells. Name, fabric count, palette, settings and
     ornament ids stay as they are; kept repeats and open repeats move with the stitches (see :func:`moved_repeat`
-    and :func:`moved_stretch`).
+    and :func:`moved_stretch`). Kept repeats that differ only outside the new grid become one.
     """
     new = Project(width, height, name=project.name, fabric_count=project.fabric_count, colours=project.colours,
                   route_settings=project.route_settings)
-    new.repeats = [r for r in (moved_repeat(r, x0, y0, width, height) for r in project.repeats) if r is not None]
+    moved = (moved_repeat(r, x0, y0, width, height) for r in project.repeats)
+    new.repeats = list(dict.fromkeys(r for r in moved if r is not None))  # in order, each once
     new.stretches = [s for s in (moved_stretch(s, x0, y0, width, height) for s in project.stretches) if s is not None]
     for cell in project.cells:
         new.set_cell(cell.x - x0, cell.y - y0, cell.colour_id)

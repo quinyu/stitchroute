@@ -90,6 +90,11 @@ its choices listed in amendment 7.
   mirrored and worked backwards, turning on a cross on the mirror line where
   that costs least, no turn on another back step; "stencil by stencil" as a
   route setting.
+- [x] Amendment 20: an audit by three independent reviews (routing, the
+  core and its files with the PDF, the editor), with each fault found put
+  right and tested (1107d62 and after), and faster routing with every route
+  the same (601e8d9): chart pages hold 58 x 76 cells to keep the symbol key
+  off the footer.
 - [ ] Amendments 18 and 19, back steps: other back steps of a unit or a
   stencil's period may still lie on each other, and those of different
   colours or of the end pieces on a chain's; they are counted, not avoided.

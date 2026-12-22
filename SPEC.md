@@ -1183,11 +1183,12 @@ Pages (A4 portrait, 12 mm margins, standard Helvetica and Courier fonts):
 - Order: cover, chart pages, one route page per thread in working order (plus enlarged parts with `--enlarged`),
   report pages, then the step table if asked for. Every page has a title line and "page n of N"; the PDF outline
   lists every page.
-- Chart pages: 3 mm cells, up to 58 x 81 cells a page; neighbouring pages share 2 columns or rows, shaded in the
-  number margins. Pages are numbered row by row; along each axis a new page starts 2 cells before the previous one
-  ends, and the last page ends at the pattern's edge (84 x 55: 2 pages; 120 x 200: 9 pages). Row and column
-  numbers every 10 lines on all four sides, counted from 0 at the top-left corner like hole coordinates; centre
-  arrows on each side where the pattern's centre line falls on the page; a key of the page's symbols under it.
+- Chart pages: 3 mm cells, up to 58 x 76 cells a page (amendment 20; 58 x 81 before); neighbouring pages share 2
+  columns or rows, shaded in the number margins. Pages are numbered row by row; along each axis a new page starts 2
+  cells before the previous one ends, and the last page ends at the pattern's edge (84 x 55: 2 pages; 120 x 200: 9
+  pages). Row and column numbers every 10 lines on all four sides, counted from 0 at the top-left corner like hole
+  coordinates; centre arrows on each side where the pattern's centre line falls on the page; a key of the page's
+  symbols under it, in at most three lines (amendment 20).
 - Tint: a cell's background is its colour mixed with white (35 %, less for dark colours so that the luminance
   stays at least 0.72); the symbol is black. `--no-tint` draws symbols on white.
 - Ornaments: a line in the ornament's colour with a black edge, from hole to hole, over the grid.
@@ -1860,3 +1861,42 @@ Implementation choices made for amendment 19 (to confirm):
   same way; red turning on the middle of the diamond; the diamond band routed stencil by stencil with 2, 3 and 6
   copies, one thread of each colour; unit by unit taking stencils where they cost less; a clean repeat unit by unit
   when stencils are asked for; the setting kept in the project and in the route panel.
+
+### Amendment 20: an audit, and faster routing
+
+Ruling (from the user): "audit and optimise the code in the meantime". Three independent reviews read and fuzzed
+the routing, the core and its files, the PDF and the editor; what they found that was wrong is put right here, each
+with a test. Routing itself is faster, with every route the same as before.
+
+Implementation choices made for amendment 20 (to confirm):
+
+- Speed: the travel search works out each hole's step weights once a grid; the lane solver counts only the cycles
+  a change touches, prices each change as it makes it and drops those dearer than the best so far; unit chains and
+  the block order do less work a step. The routes of the eight fixtures and of 21 open-repeat cases, in all three
+  ways, are byte for byte the same. CPU time on the user's earlier band and the diamond band: lanes 4.5 s to 1.3 s,
+  unit chains 8.6 s to 2.0 s, stencils 1.4 s to 0.7 s; the folk panel 2.3 s to 1.3 s, the three bands 3.1 s to
+  1.6 s. The test suite: 84 s to 64 s.
+- Chart pages: the symbol key under the grid ran into the footer on a full page, and long names past the page's
+  edge. A page now holds 58 x 76 cells, leaving three lines for the key; a name too long for a line is cut short
+  with an ellipsis, and when the key does not fit, its last line counts what it leaves out ("and 3 more: see the
+  colour key on page 1"), in palette order. The cover's colour key, the step table, page titles and the footer cut
+  long names the same way. Wrapped report lines keep their leading spaces, so the threads table lines up past
+  thread 9. The cover says when enlarged parts follow the route pages.
+- Thread breaks in the PDF and the route panel are counted from the route's flags: a route file may leave its
+  diagnostics out. With one `thread_break` diagnostic for each flagged thread, their messages are shown; otherwise
+  "thread N starts after a thread break".
+- Loading: `route_settings.open_repeats` is an unknown key before schema version 5 (amendment 18 says so);
+  every key out of place for the file's version is reported at once, not only the first; nesting too deep for the
+  JSON reader is a format error, not a crash; a project or colour name with a lone surrogate (`"\ud800"`), which
+  cannot be saved as UTF-8, is refused; size and fabric count problems are reported at `$.width`, `$.height` and
+  `$.fabric_count`, and a route setting the model objects to at its own key. A save, route or PDF that cannot be
+  written leaves no temporary file behind.
+- Colours typed by hand: `rgb` with percent or degrees (`rgb 255 100% 100%`) is not a colour, where it was read
+  as 0-255.
+- Crop: one that would make an open repeat's grid longer than 2000 cells with its copies is refused before
+  anything changes (it was refused only after the dialog had deleted the solution); kept repeats that differ only
+  outside the new grid become one, where the crop failed.
+- Found sound, among others: CIEDE2000 against Sharma, Wu and Dalal's 34 pairs; route files read back byte for
+  byte, with 14 kinds of damage refused; routes valid on about 5,000 generated projects (symmetric, noisy, with
+  ornaments, with kept repeats, with extreme settings), the same across hash seeds and when shifted on the canvas;
+  undo and redo over 600 random editing sessions.

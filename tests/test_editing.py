@@ -6,7 +6,7 @@ from support import BLUE, GOLD, RED, H, two_colour_project
 from stitchroute.core import serialization
 from stitchroute.core.errors import ModelError
 from stitchroute.core.geometry import Diagonal, HolePair
-from stitchroute.core.model import Colour, Ornament, OrnamentKind, Project, Repeat, RouteSettings
+from stitchroute.core.model import Colour, Ornament, OrnamentKind, Project, Repeat, RouteSettings, Stretch
 from stitchroute.editing import (
     EditSession,
     RepeatAxis,
@@ -575,6 +575,36 @@ def test_cropping_moves_kept_repeats_with_the_stitches():
     )
     s.undo()
     assert len(s.project.repeats) == 3
+
+
+def test_kept_repeats_that_a_crop_makes_the_same_become_one():
+    p = Project(10, 8, colours=[RED])
+    for x in range(10):
+        p.set_cell(x, 0, "red")
+        p.set_cell(x, 3, "red")
+    # Two kept repeats that differ only in rows the crop takes away.
+    p.repeats = [
+        Repeat(RepeatAxis.ACROSS, RepeatKind.CLEAN, 0, 4, (0, 3), (0, 20)),
+        Repeat(RepeatAxis.ACROSS, RepeatKind.CLEAN, 0, 4, (0, 6), (0, 20)),
+    ]
+    s = EditSession(p)
+    s.crop(0, 0, 0, 0)
+    assert (s.project.width, s.project.height) == (10, 4)
+    assert s.project.repeats == (Repeat(RepeatAxis.ACROSS, RepeatKind.CLEAN, 0, 4, (0, 3), (0, 20)),)
+
+
+def test_crop_box_refuses_a_crop_whose_open_repeat_would_grow_too_long():
+    p = Project(100, 10, colours=[RED])
+    p.set_cell(0, 0, "red")
+    p.set_cell(99, 0, "red")
+    p.stretches = [Stretch(RepeatAxis.ACROSS, RepeatKind.CLEAN, 20, 40, 191)]  # 100 + 1900 = 2000 cells, the limit
+    assert crop_box(p, 0, 0, 0, 0) == (0, 0, 100, 1)
+    with pytest.raises(ModelError, match="would be 2003 cells long; at most 2000"):
+        crop_box(p, 0, 0, 3, 0)  # padding would make it longer than the limit: refused before anything changes
+    s = EditSession(p)
+    with pytest.raises(ModelError):
+        s.crop(0, 0, 3, 0)
+    assert s.project.width == 100 and not s.can_undo
 
 
 def test_a_clean_repeat_puts_backstitches_along_its_ends_on_every_line_where_copies_meet():
