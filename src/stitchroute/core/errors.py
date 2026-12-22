@@ -31,6 +31,16 @@ class ProjectFormatError(StitchrouteError):
         super().__init__("\n  ".join([header + ":", *self.problems]))
 
 
+class RouteFormatError(StitchrouteError):
+    """A route file cannot be loaded. ``problems`` lists every problem found."""
+
+    def __init__(self, problems: Iterable[str]) -> None:
+        self.problems: tuple[str, ...] = tuple(problems)
+        count = len(self.problems)
+        header = f"invalid route file ({count} problem{'s' if count != 1 else ''})"
+        super().__init__("\n  ".join([header + ":", *self.problems]))
+
+
 class RouteInvariantError(StitchrouteError):
     """A route breaks one or more route invariants. ``issues`` lists them all."""
 

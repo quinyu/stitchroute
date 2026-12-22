@@ -162,7 +162,8 @@ Diagnostic
 
 JSON serialization must be deterministic: stable key order, stable list order, no set iteration.
 
-**Route JSON** (`core/serialization.py`, written by `route`): `format: "stitchroute.route"`, `schema_version: 1`, then
+**Route JSON** (`core/serialization.py`, written by `route`, read back by `load_route`): `format: "stitchroute.route"`,
+`schema_version: 2` (amendment 7), then
 `summary` (threads, front_segments, backside_moves, travel_steps, steps, backside_cost, present_colours,
 colour_changes, colour_change_cost, colour_change_cost_total), `symmetry` (amendment 4), `threads` (each with
 `colour`, `cost_breakdown` including `total`, and `items`: `segment` items, and `backside_move` items with p1, p2,
@@ -694,7 +695,13 @@ All commands must be deterministic.
 
 `validate`: exit status 0 valid, 1 invalid, 2 unreadable file or usage error.
 
-`route` (milestones 2 and 3): validates the project first, routes every colour (5.6), checks the route with `validate_route` and `check_compiled`, and writes the route JSON (3.1). Exit status 0 on success; 1 for an invalid project, a project that cannot be routed (a routing error) or a route that breaks an invariant (nothing is written); 2 for read or write errors and usage errors. Warnings go to stderr and do not change the exit status. `export-pdf` comes in a later milestone.
+`route` (milestones 2 and 3): validates the project first, routes every colour (5.6), checks the route with `validate_route` and `check_compiled`, and writes the route JSON (3.1). Exit status 0 on success; 1 for an invalid project, a project that cannot be routed (a routing error) or a route that breaks an invariant (nothing is written); 2 for read or write errors and usage errors. Warnings go to stderr and do not change the exit status.
+
+`export-pdf` (milestone 5): validates the project, reads the route file strictly, checks that the route is a valid
+route of that project with `validate_route` and `check_compiled`, and writes the PDF (8). Options: `--step-table`
+(the step-table appendix), `--enlarged` (12 mm route pages with every step numbered) and `--no-tint`. Exit status 0
+written; 1 for an invalid project, an invalid route file or a route that does not fit the project (nothing is
+written); 2 for read or write errors, usage errors and a missing ReportLab.
 
 ---
 
@@ -721,9 +728,14 @@ src/stitchroute/
     engine.py           # route_project: every colour in palette order; route_colour
     colours.py          # later: a spatial colour order, if a cross-colour cost is introduced
     symmetry.py         # bands, generators, orientation signs, route copying
-  export/               # later
-    chart_pdf.py
-    route_pdf.py
+  export/               # milestone 5: ReportLab, imported only by export-pdf
+    stats.py            # stitch counts, thread lengths, move classes, symmetry report text
+    layout.py           # the page plan: chart tiles, page map, route views and step labels, report pages
+    symbols.py          # the chart symbols of 3.2 as vector paths
+    sheet.py            # millimetre drawing helpers, colours
+    chart_pdf.py        # cover and chart pages
+    route_pdf.py        # route, report and step-table pages
+    pdf.py              # render_pdf: the plan drawn page by page
   gui/                  # PySide6 only here; milestone 1 has a placeholder window
     app.py
     main_window.py
@@ -1031,7 +1043,7 @@ Implementation choices made in milestone 4 that the rulings did not cover (to co
   step kinds and step costs, and pass `validate_route`. A copy by a half turn or diagonal mirror can be entered
   away from its block's canonical root: these are fixed ports, not flexible exits.
 - Re-solved blocks: `-1` relations between orbits are joined into classes, and every orbit after the first of its
-  class (canonical order) is re-solved. `re_solved_blocks` counts their first blocks, each with one
+  class (canonical order) is re-solved. `re_solved_blocks` counts their first blocks (lists them since amendment 7), each with one
   `symmetry_resolved` info; each copied orbit gets one `symmetry_copied` info that names every copy and its
   generator path.
 - `symmetry_copy_invalid` is a `RoutingError` (CLI exit 1) rather than a diagnostic in an emitted route.
@@ -1045,6 +1057,7 @@ Implementation choices made in milestone 4 that the rulings did not cover (to co
 - Route JSON: `symmetry` follows `summary`; generators are objects with `id`, `kind`, `vector`, `axis`,
   `orientation_sign`, `preserves_all_colours` and `colour_id`; `copied_blocks` and `re_solved_blocks` are counts.
   The route schema version stays 1: the addition is backward compatible, and there is no route reader yet.
+  (Amendment 7 replaces the counts with block-id lists and moves the route schema to version 2.)
 - Older tests whose fixtures are symmetric now see fixed ports: the parity-join test expects the copy's join and
   has a twin on a non-symmetric variant; the thread-break tests use a single cross and a domino instead of two
   single crosses (any two single crosses are related by a translation or a half turn).
@@ -1117,3 +1130,78 @@ Implementation choices made for amendment 6 that the rulings did not cover (to c
   are always related by a translation, so the seam-warning test now uses an L-tromino and its half-turn image; a
   pattern of two 2x2 blocks and a single cross now joins the blocks in one thread.
 
+### Amendment 7: milestone 5, PDF export
+
+No new rulings: section 8 as written, with the command of section 9. Implementation choices made for milestone 5
+that the specification did not cover (to confirm):
+
+Route files:
+
+- Route JSON schema version 2: `symmetry.copied_blocks` and `symmetry.re_solved_blocks` are lists of block ids
+  (the blocks routed as copies, and the blocks solved on their own because only `-1` generators relate them)
+  instead of counts. Version 1 files are refused with a message to route the project again: they cannot be read
+  back exactly.
+- `load_route` reads a route file as strictly as a project file (unknown and duplicate keys, wrong types and bad
+  references are errors with their JSON path, `RouteFormatError`). The summary and every derived field (move
+  lengths, diagonal flags, costs) are checked by writing the route again: the first difference is reported. Path
+  continuity, coverage and the other invariants are left to `validate_route`, which `export-pdf` runs against the
+  project. Writing a route that was read gives the same text.
+
+Pages (A4 portrait, 12 mm margins, standard Helvetica and Courier fonts):
+
+- Order: cover, chart pages, one route page per thread in working order (plus enlarged parts with `--enlarged`),
+  report pages, then the step table if asked for. Every page has a title line and "page n of N"; the PDF outline
+  lists every page.
+- Chart pages: 3 mm cells, up to 58 x 81 cells a page; neighbouring pages share 2 columns or rows, shaded in the
+  number margins. Pages are numbered row by row; along each axis a new page starts 2 cells before the previous one
+  ends, and the last page ends at the pattern's edge (84 x 55: 2 pages; 120 x 200: 9 pages). Row and column
+  numbers every 10 lines on all four sides, counted from 0 at the top-left corner like hole coordinates; centre
+  arrows on each side where the pattern's centre line falls on the page; a key of the page's symbols under it.
+- Tint: a cell's background is its colour mixed with white (35 %, less for dark colours so that the luminance
+  stays at least 0.72); the symbol is black. `--no-tint` draws symbols on white.
+- Ornaments: a line in the ornament's colour with a black edge, from hole to hole, over the grid.
+- Cover: title, fabric count and stitch size, stitch area in stitches and cm, counts, the colour key (symbol on its
+  tint, a colour swatch, name and rgb, DMC code, full crosses, ornaments, threads, thread length in m), the contents
+  and a page map (the pattern, with each chart page's part and page number).
+- Thread length: the stitched path, front and back, at `25.4 / fabric_count` mm a cell: a cross diagonal, a
+  diagonal ornament or a diagonal backside step is `sqrt(2)` cells, an orthogonal one 1 cell. No allowance for
+  tails or for starting and ending a thread.
+- Move classes: a backside move of one orthogonal step, of one diagonal step, or a long jump (more than one step,
+  of any kind).
+
+Route pages:
+
+- Each thread is drawn on the cells around it (one cell of margin, which may reach past the stitch area), scaled
+  to fit, at most 8 mm a cell. Its own cells are tinted in its colour, other stitched cells light grey.
+- Front stitches are arrows from where the needle comes up to where it goes down; the over-diagonal is a little
+  heavier; ornaments are drawn in their colour with a black edge and an arrow head. Backside travel is dashed, by
+  move class in the replay colours (7): orthogonal green, diagonal red, long jump orange.
+- Markers: thread start (green circle), thread end (black square), thread break (red cross on a start that is a
+  break in the same colour). The legend gives the move counts, how the thread starts (first thread, thread break or
+  colour change) and its cost breakdown (step cost and the diagonal, long-jump and empty-cell penalties).
+- Step numbers are 1-based indices into the compiled route's steps, the same numbers as the step table. A number is
+  shown for every step whose index is a multiple of N, N set by the cell size: 1 from 12 mm, 5 from 6 mm, 10 from
+  3 mm, 20 from 2 mm, 50 from 1 mm, otherwise 100. It sits 35 % along its step from where the step starts (a thread
+  start or end at its hole), on a white ground.
+- `--enlarged` adds, for each thread, parts at 12 mm a cell, tiled like the chart with one shared column or row,
+  every step numbered.
+
+Report pages:
+
+- Stitches and thread per colour (every palette colour, also unused ones), per thread (start kind, front stitches,
+  travel steps, move classes, cost, length, step range), backside move totals, colour changes and their cost,
+  thread breaks (the router's messages), warnings.
+- Symmetry: for the whole pattern and for each band, periods, mirrors and rotations with axis, centre or vector in
+  grid-line coordinates, generator id and orientation sign; colour-layer generators name their layer. Then the
+  orientation-preserving and -reversing generator ids, the composite translation, the motif repeat type, the
+  self-symmetric blocks, and how many blocks were copied or re-solved.
+
+Step table: 64 steps a page; step number, thread, kind (front stitches marked diagonal or edge), colour, holes,
+cost and flags. In the CLI it is the `--step-table` option; the checkbox of section 8 comes with the GUI.
+
+Determinism: ReportLab's invariant mode (fixed dates and document id) and only the standard fonts, so the same
+project and route give the same bytes. Characters outside Windows-1252 are shown as `?`.
+
+Dependencies: ReportLab is the optional extra `stitchroute[pdf]`, imported only by `export-pdf` and
+`stitchroute.export.pdf`; the core, the router and the other commands do not load it. The tests read the pages back
+with pypdf and are skipped without ReportLab or pypdf.

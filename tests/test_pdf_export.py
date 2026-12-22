@@ -1,0 +1,363 @@
+"""PDF export (SPEC 8 and 11): page plan, statistics, drawing and the export-pdf command."""
+
+import io
+import math
+import sys
+
+import pytest
+
+pytest.importorskip("reportlab")
+pypdf = pytest.importorskip("pypdf")
+
+from stitchroute import cli  # noqa: E402
+from stitchroute.core import serialization  # noqa: E402
+from stitchroute.core.model import SYMBOL_SHAPES, Colour, Generator, GeneratorKind, Project  # noqa: E402
+from stitchroute.core.samples import demo_project  # noqa: E402
+from stitchroute.export import layout  # noqa: E402
+from stitchroute.export.layout import (  # noqa: E402
+    OVERLAP,
+    capacity,
+    chart_area,
+    chart_tiles,
+    label_interval,
+    label_point,
+    plan_document,
+    safe_text,
+    tile_starts,
+)
+from stitchroute.export.pdf import render_pdf  # noqa: E402
+from stitchroute.export.stats import Length, describe_generator, move_class, route_stats, symmetry_lines  # noqa: E402
+from stitchroute.routing import route_project  # noqa: E402
+
+FIXTURES = ["three_cherries", "slavic_emblem", "two_emblems_mirror_v", "green_apple"]
+
+
+def fixture(name):
+    project = serialization.load(f"tests/fixtures/{name}.json")
+    return project, route_project(project)
+
+
+@pytest.fixture(scope="module")
+def demo():
+    project = demo_project()
+    return project, route_project(project)
+
+
+def pages_of(data: bytes) -> list:
+    return pypdf.PdfReader(io.BytesIO(data)).pages
+
+
+def texts_on(page) -> list[str]:
+    """Every text-showing operation on a page, one string each (labels are not run together)."""
+    found: list[str] = []
+    page.extract_text(visitor_text=lambda text, *_: found.append(text) if text.strip() else None)
+    return [t.strip() for t in found]
+
+
+# -- the chart tiling --------------------------------------------------------------
+
+
+def test_a_chart_page_holds_58_by_81_cells_at_3_mm():
+    assert capacity(layout.CHART_CELL, chart_area()) == (58, 81)
+
+
+@pytest.mark.parametrize(
+    "size, per, starts",
+    [(10, 58, [0]), (58, 58, [0]), (59, 58, [0, 56]), (84, 58, [0, 56]), (120, 58, [0, 56, 112]), (200, 81, [0, 79, 158])],
+)
+def test_pages_along_an_axis_overlap_by_two_cells(size, per, starts):
+    assert tile_starts(size, per, OVERLAP) == starts
+
+
+@pytest.mark.parametrize("width, height, count", [(22, 23, 1), (84, 55, 2), (58, 81, 1), (59, 82, 4), (120, 200, 9)])
+def test_page_count_for_known_grid_sizes(width, height, count):
+    tiles = chart_tiles(width, height)
+    assert len(tiles) == count
+    # Every cell is on a page, pages are numbered row by row, and neighbours share exactly two cells.
+    covered = {(x, y) for t in tiles for x in range(t.x0, t.x1) for y in range(t.y0, t.y1)}
+    assert covered == {(x, y) for x in range(width) for y in range(height)}
+    assert [t.number for t in tiles] == list(range(1, count + 1))
+    assert [(t.row, t.column) for t in tiles] == sorted((t.row, t.column) for t in tiles)
+    for a in tiles:
+        for b in tiles:
+            if a.row == b.row and b.column == a.column + 1:
+                assert a.x1 - b.x0 == OVERLAP
+            if a.column == b.column and b.row == a.row + 1:
+                assert a.y1 - b.y0 == OVERLAP
+
+
+def test_the_page_map_of_two_emblems():
+    project, route = fixture("two_emblems_mirror_v")
+    plan = plan_document(project, route)
+    charts = plan.of_kind("chart")
+    assert [(p.number, p.tile.x0, p.tile.x1, p.tile.y0, p.tile.y1) for p in charts] == [
+        (2, 0, 58, 0, 55),
+        (3, 56, 84, 0, 55),
+    ]
+    assert [p.kind for p in plan.pages] == ["cover", "chart", "chart", "route", "route", "report"]
+    assert charts[0].title == "Chart 1 of 2: columns 1-58, rows 1-55"
+
+
+def test_the_pdf_has_the_planned_pages_and_the_cover_lists_them(demo):
+    project, route = demo
+    plan = plan_document(project, route, step_table=True)
+    data = render_pdf(project, route, step_table=True)
+    pages = pages_of(data)
+    assert len(pages) == len(plan.pages) == 1 + 1 + len(route.threads) + len(plan.of_kind("report")) + 4
+    cover = " ".join(texts_on(pages[0]))
+    assert "Chart: page 2" in cover
+    assert f"Route: pages 3-{2 + len(route.threads)}" in cover
+    for page, planned in zip(pages[1:], plan.pages[1:]):
+        assert planned.title in texts_on(page)
+
+
+# -- the legend ---------------------------------------------------------------------
+
+
+def all_symbols_project() -> Project:
+    colours = [Colour(f"c{i}", f"Colour {shape}", f"#{(i * 20):02x}4080", shape) for i, shape in enumerate(SYMBOL_SHAPES)]
+    project = Project(len(SYMBOL_SHAPES) + 2, 3, name="Symbols", colours=colours)
+    for i, colour in enumerate(colours):
+        project.set_cell(1 + i, 1, colour.id)
+    return project
+
+
+def test_every_palette_colour_is_in_the_legend_with_its_counts():
+    project = all_symbols_project()
+    route = route_project(project)
+    plan = plan_document(project, route)
+    assert [c.colour_id for c in plan.stats.colours] == [c.id for c in project.colours]
+    assert all(c.full_crosses == 1 and c.threads == 1 for c in plan.stats.colours)
+    pages = pages_of(render_pdf(project, route, plan=plan))
+    cover = texts_on(pages[0])
+    chart = texts_on(pages[1])
+    for colour in project.colours:
+        assert f"{colour.name} ({colour.rgb})" in cover
+        assert colour.name in chart  # the key under the chart
+    # Symbols are vector paths: the only fonts are the standard text fonts.
+    fonts = {
+        str(f["/BaseFont"]) for page in pages for f in page["/Resources"].get("/Font", {}).values()
+    }
+    assert fonts <= {"/Helvetica", "/Helvetica-Bold", "/Courier", "/Courier-Bold"}
+
+
+def test_a_colour_without_stitches_still_has_a_legend_row():
+    project = demo_project()
+    project.add_colour(Colour("spare", "Spare blue", "#1565c0", project.free_symbols()[0]))
+    route = route_project(project)
+    stats = route_stats(project, route)
+    spare = stats.colours[-1]
+    assert (spare.colour_id, spare.full_crosses, spare.ornaments, spare.threads, spare.length) == ("spare", 0, 0, 0, Length())
+    assert "Spare blue (#1565c0)" in texts_on(pages_of(render_pdf(project, route))[0])
+
+
+# -- route pages -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "cell, every", [(12.0, 1), (8.0, 5), (6.0, 5), (5.9, 10), (3.0, 10), (2.5, 20), (1.0, 50), (0.5, 100)]
+)
+def test_label_interval_follows_the_cell_size(cell, every):
+    assert label_interval(cell) == every
+
+
+@pytest.mark.parametrize("name", FIXTURES)
+def test_route_page_step_numbers_match_the_compiled_route(name):
+    project, route = fixture(name)
+    plan = plan_document(project, route)
+    ranges = [(t.first_step, t.last_step) for t in plan.stats.threads]
+    assert ranges[0][0] == 1 and ranges[-1][1] == len(route.steps)
+    assert all(b[0] == a[1] + 1 for a, b in zip(ranges, ranges[1:]))
+    for page in plan.of_kind("route"):
+        view = page.view
+        first, last = ranges[view.thread]
+        assert route.steps[first - 1].kind.value == "thread_start"
+        assert route.steps[last - 1].kind.value == "thread_end"
+        expected = [n for n in range(first, last + 1) if n % view.label_every == 0]
+        assert [n for n, _, _ in view.labels] == expected
+        for n, x, y in view.labels:
+            assert label_point(route.steps[n - 1]) == (x, y)
+    # The numbers drawn on each route page are exactly the planned labels.
+    pages = pages_of(render_pdf(project, route, plan=plan))
+    for page in plan.of_kind("route"):
+        drawn = sorted(int(t) for t in texts_on(pages[page.number - 1]) if t.isdigit())
+        assert drawn == sorted(n for n, _, _ in page.view.labels)
+
+
+def test_enlarged_pages_number_every_step(demo):
+    project, route = demo
+    plan = plan_document(project, route, enlarged=True)
+    for index, t in enumerate(plan.stats.threads):
+        parts = [p.view for p in plan.of_kind("route") if p.view.thread == index and p.view.part is not None]
+        assert parts and all(v.cell_mm == layout.ENLARGED_CELL and v.label_every == 1 for v in parts)
+        assert {n for v in parts for n, _, _ in v.labels} == set(range(t.first_step, t.last_step + 1))
+
+
+def test_a_label_sits_a_third_of_the_way_along_its_step(demo):
+    _, route = demo
+    travel = next(s for s in route.steps if s.kind.value == "travel")
+    x, y = label_point(travel)
+    assert (x, y) == pytest.approx(
+        (travel.p1.x + 0.35 * (travel.p2.x - travel.p1.x), travel.p1.y + 0.35 * (travel.p2.y - travel.p1.y))
+    )
+    start = route.steps[0]
+    assert label_point(start) == (start.p1.x, start.p1.y)
+
+
+def test_step_table_pages_list_every_step_once(demo):
+    project, route = demo
+    plan = plan_document(project, route, step_table=True)
+    numbers = [n for p in plan.of_kind("steps") for n in range(p.steps[0], p.steps[1] + 1)]
+    assert numbers == list(range(1, len(route.steps) + 1))
+    pages = pages_of(render_pdf(project, route, plan=plan))
+    first = plan.of_kind("steps")[0]
+    texts = texts_on(pages[first.number - 1])
+    assert {str(n) for n in range(first.steps[0], first.steps[1] + 1)} <= set(texts)
+    assert first.steps == (1, layout.STEP_ROWS)
+
+
+# -- statistics ------------------------------------------------------------------------
+
+
+def test_thread_length_of_one_cross():
+    project = Project(3, 3, colours=[Colour("red", "Red", "#ff0000", "circle")], fabric_count=14)
+    project.set_cell(1, 1, "red")
+    route = route_project(project)
+    stats = route_stats(project, route)
+    (thread,) = stats.threads
+    # Two diagonals on the front, one orthogonal step on the back.
+    assert (thread.front, thread.back, thread.length) == (Length(0, 2), Length(1, 0), Length(1, 2))
+    assert thread.length.mm(14) == pytest.approx((1 + 2 * math.sqrt(2)) * 25.4 / 14)
+    assert stats.colours[0].length.metres(14) == pytest.approx((1 + 2 * math.sqrt(2)) * 0.0254 / 14)
+
+
+@pytest.mark.parametrize("name", FIXTURES)
+def test_move_classes_add_up(name):
+    project, route = fixture(name)
+    stats = route_stats(project, route)
+    moves = [m for t in route.threads for m in t.backside_moves]
+    assert stats.moves.total == len(moves)
+    assert stats.moves.long_jump == sum(m.length > 1 for m in moves)
+    for move in moves:
+        assert move_class(move) == ("long_jump" if move.length > 1 else "diagonal" if move.diagonal else "orthogonal")
+    assert sum(t.travel_steps for t in stats.threads) == sum(m.length for m in moves)
+    assert sum(c.full_crosses for c in stats.colours) == len(project.cells)
+    back = sum((t.back for t in stats.threads), Length())
+    assert back.orthogonal + back.diagonal == sum(m.length for m in moves)
+
+
+def test_thread_starts_are_classified(demo):
+    project, route = demo
+    stats = route_stats(project, route)
+    assert [t.start for t in stats.threads] == ["first", "colour_change", "colour_change", "thread_break", "thread_break"]
+    assert len(stats.thread_breaks) == 2
+
+
+def test_generators_are_described_with_sign_and_layer():
+    mirror = Generator("mirror_v_2_0_41", GeneratorKind.MIRROR_V, axis=(2, 0, 41), orientation_sign=-1)
+    turn = Generator("rot180_41_55_2", GeneratorKind.ROT180, axis=(41, 55, 2), orientation_sign=1)
+    shift = Generator("translate_43_0", GeneratorKind.TRANSLATE, vector=(43, 0), orientation_sign=1, colour_id="black",
+                      preserves_all_colours=False)
+    assert describe_generator(mirror) == "mirror at x = 20.5 [mirror_v_2_0_41] (-1, orientation-reversing)"
+    assert describe_generator(turn) == "half turn about (20.5, 27.5) [rot180_41_55_2] (+1, orientation-preserving)"
+    assert describe_generator(shift) == "period (43, 0) [translate_43_0] (+1, orientation-preserving, black layer only)"
+
+
+def test_the_symmetry_report_has_the_whole_pattern_and_each_band():
+    project, route = fixture("two_emblems_mirror_v")
+    lines = symmetry_lines(route.symmetry)
+    text = [t for _, t in lines]
+    assert ("subheading", "Whole pattern") in lines
+    assert any(t.startswith("period (43, 0) [translate_43_0]") for t in text)
+    assert any("[mirror_v_1_0_42]" in t for t in text)
+    assert any(t.startswith("Band ") for t in text)
+    assert any(t.startswith("Composite translation: translate_43_0") for t in text)
+    assert "Blocks routed as copies (+1 generators): 1; re-solved on their own (-1 generators): 0." in text
+    assert symmetry_lines(None) == [("heading", "Symmetry"), ("text", "Not detected for this route.")]
+
+
+def test_text_outside_the_standard_fonts_is_replaced():
+    assert safe_text("Rosé – Ψ") == "Rosé – ?"
+
+
+# -- determinism -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["three_cherries", "green_apple"])
+def test_the_pdf_is_byte_for_byte_reproducible(name):
+    project, route = fixture(name)
+    first = render_pdf(project, route, step_table=True, enlarged=True)
+    second = render_pdf(project, route, step_table=True, enlarged=True)
+    assert first == second
+    assert first.startswith(b"%PDF-")
+
+
+def test_the_pdf_from_a_route_file_matches_the_pdf_from_the_route(demo, tmp_path):
+    project, route = demo
+    path = tmp_path / "route.json"
+    serialization.save_route(route, path)
+    assert render_pdf(project, serialization.load_route(path)) == render_pdf(project, route)
+
+
+# -- the command -----------------------------------------------------------------------
+
+
+@pytest.fixture
+def routed(tmp_path):
+    project = tmp_path / "demo.json"
+    serialization.save(demo_project(), project)
+    route = tmp_path / "route.json"
+    assert cli.main(["route", str(project), "-o", str(route)]) == 0
+    return project, route
+
+
+def test_export_pdf_writes_the_planned_pages(routed, tmp_path, capsys):
+    project, route = routed
+    out = tmp_path / "out.pdf"
+    capsys.readouterr()
+    assert cli.main(["export-pdf", str(project), str(route), "-o", str(out), "--step-table"]) == 0
+    pages = pages_of(out.read_bytes())
+    plan = plan_document(serialization.load(project), serialization.load_route(route), step_table=True)
+    assert len(pages) == len(plan.pages)
+    assert capsys.readouterr().out.startswith(f"{out}: {len(pages)} pages: cover, 1 chart, 5 route, ")
+    assert not (tmp_path / "out.pdf.tmp").exists()
+    plain = tmp_path / "plain.pdf"
+    assert cli.main(["export-pdf", str(project), str(route), "-o", str(plain), "--no-tint"]) == 0
+    assert len(pages_of(plain.read_bytes())) == len(plan.pages) - len(plan.of_kind("steps"))
+
+
+def test_export_pdf_refuses_a_broken_route_file(routed, tmp_path, capsys):
+    project, route = routed
+    route.write_text(route.read_text().replace('"schema_version": 2', '"schema_version": 1'))
+    out = tmp_path / "out.pdf"
+    assert cli.main(["export-pdf", str(project), str(route), "-o", str(out)]) == 1
+    assert "invalid route file" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_export_pdf_refuses_a_route_of_another_project(routed, tmp_path, capsys):
+    _, route = routed
+    other = tmp_path / "other.json"
+    serialization.save(all_symbols_project(), other)
+    out = tmp_path / "out.pdf"
+    assert cli.main(["export-pdf", str(other), str(route), "-o", str(out)]) == 1
+    err = capsys.readouterr().err
+    assert "not a valid route of" in err and "nothing written" in err
+    assert len(err.splitlines()) <= cli.MAX_LISTED + 2
+    assert not out.exists()
+
+
+def test_export_pdf_exit_status_2_for_files_it_cannot_read_or_write(routed, tmp_path, capsys):
+    project, route = routed
+    assert cli.main(["export-pdf", str(project), str(tmp_path / "missing.json"), "-o", str(tmp_path / "a.pdf")]) == 2
+    assert "cannot read" in capsys.readouterr().err
+    assert cli.main(["export-pdf", str(project), str(route), "-o", str(tmp_path / "no" / "dir" / "a.pdf")]) == 2
+    assert "cannot write" in capsys.readouterr().err
+    assert cli.main(["export-pdf", str(project), str(route)]) == 2  # -o is required
+
+
+def test_export_pdf_explains_missing_reportlab(routed, tmp_path, monkeypatch, capsys):
+    project, route = routed
+    monkeypatch.setitem(sys.modules, "stitchroute.export.pdf", None)
+    assert cli.main(["export-pdf", str(project), str(route), "-o", str(tmp_path / "a.pdf")]) == 2
+    assert "pip install 'stitchroute[pdf]'" in capsys.readouterr().err

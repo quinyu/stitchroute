@@ -722,7 +722,8 @@ def test_route_json_carries_the_symmetry_report():
     assert list(data)[:4] == ["format", "schema_version", "summary", "symmetry"]
     report = data["symmetry"]
     assert list(report) == ["bands", "global_generators", "copied_blocks", "re_solved_blocks", "self_symmetric_components"]
-    assert (report["copied_blocks"], report["re_solved_blocks"]) == (4, 1)
+    assert report["copied_blocks"] == ["solid-6-0", "solid-12-0", "solid-10-0", "solid-16-0"]  # ids since schema 2
+    assert report["re_solved_blocks"] == ["solid-4-0"]
     (b,) = report["bands"]
     assert b["band_id"] == "band_0" and b["y_range"] == [0, 2]
     assert b["motif_repeat_type"] == "front_back"
@@ -743,7 +744,7 @@ def test_cli_route_reports_symmetry_with_unchanged_exit_codes(tmp_path, capsys):
     out = tmp_path / "route.json"
     assert cli.main(["route", str(path), "-o", str(out)]) == 0
     data = json.loads(out.read_text(encoding="utf-8"))
-    assert data["symmetry"]["copied_blocks"] == 4
+    assert len(data["symmetry"]["copied_blocks"]) == 4
     assert data["symmetry"]["bands"][0]["motif_repeat_type"] == "front_back"
     assert "1 colour(s)" in capsys.readouterr().out
     assert cli.main(["route", str(tmp_path / "missing.json"), "-o", str(out)]) == 2

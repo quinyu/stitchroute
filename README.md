@@ -30,7 +30,7 @@ solved block to its images under orientation-preserving generators
 (translations, half turns, diagonal mirrors). Nothing is copied across a
 mirror in a vertical or horizontal axis or a quarter turn: those swap `/` and
 `\` and would break the global over-diagonal, so such blocks are solved on
-their own. PDF export and GUI replay come in later milestones.
+their own. GUI editing and replay come in later milestones.
 
 Amendment 5 lets ornaments join the full crosses' path instead of always
 following them: they are sequenced with the cross blocks of their colour,
@@ -38,18 +38,27 @@ then each one moves to its cheapest place, between blocks or inside a block,
 whenever that lowers the colour's cost. A pattern without ornaments routes
 exactly as before.
 
+Milestone 5 exports a project and its route to PDF (`export-pdf`): a cover
+with the colour key and page map, symbol chart pages with page overlap,
+one route page per thread with arrows, dashed travel and step numbers,
+report pages with stitch counts, thread lengths, move classes and the
+symmetry report, and an optional step table. Route files are read back
+strictly (route schema 2). The output is byte for byte reproducible.
+
 ## Running
 
 ```bash
-pip install -e '.[gui,test]'
+pip install -e '.[gui,pdf,test]'
 pytest -q
 python -m stitchroute.cli validate project.json
 python -m stitchroute.cli route project.json -o route.json
+python -m stitchroute.cli export-pdf project.json route.json -o out.pdf [--step-table] [--enlarged] [--no-tint]
 stitchroute            # or: python -m stitchroute [project.json]
 ```
 
-The core has no dependencies. PySide6 is only needed for the GUI; the GUI
-smoke test is skipped when PySide6 is not installed. Hypothesis runs
+The core has no dependencies. PySide6 is only needed for the GUI and
+ReportLab only for `export-pdf`; the GUI and PDF tests are skipped without
+them (the PDF tests also need pypdf). Hypothesis runs
 derandomised (`tests/conftest.py`), so the suite has no random examples.
 
 ## Layout
@@ -64,7 +73,7 @@ src/stitchroute/
     invariants.py    validate_route / check_route
     determinism.py   pick_best / ranked by (integer cost, canonical key); hole_key, port_key
     serialization.py JSON save/load, format "stitchroute.project", schema 2;
-                     route JSON, format "stitchroute.route", schema 1 (with a symmetry report)
+                     route JSON, format "stitchroute.route", schema 2 (with a symmetry report), read back strictly
     samples.py       demo pattern
   routing/         routing engine
     segments.py      front segments of a colour
@@ -75,9 +84,16 @@ src/stitchroute/
     symmetry.py      token grids, bands, generator detection, route copying
     compile.py       NeedleStep compilation, check_compiled
     engine.py        route_project (all colours, palette order), route_colour
-  export/          later: PDF export
+  export/          PDF export (ReportLab, loaded only by export-pdf)
+    stats.py         stitch counts, thread lengths, move classes, symmetry report text
+    layout.py        page plan: chart tiles, page map, route views and step labels, report pages
+    symbols.py       chart symbols as vector paths
+    sheet.py         millimetre drawing helpers
+    chart_pdf.py     cover and chart pages
+    route_pdf.py     route, report and step-table pages
+    pdf.py           render_pdf
   gui/             PySide6 only: app.py, main_window.py, chart_view.py
-  cli.py           python -m stitchroute.cli validate | route
+  cli.py           python -m stitchroute.cli validate | route | export-pdf
 tests/
   fixtures/        text-grid fixtures and the project JSON generated from them
 tools/
@@ -175,3 +191,16 @@ tools/
   blocks are never copied.
 * `symmetry_seam_nonunit` warns when fixed ports make a connection longer
   than one orthogonal step where the free ports would have allowed one.
+
+## PDF export (milestone 5)
+
+* A4 portrait. Chart pages at 3 mm a cell, up to 58 x 81 cells a page;
+  neighbouring pages share two columns or rows. Symbols are vector shapes on
+  a light tint of their colour (`--no-tint`: on white); ornaments are lines.
+* Route pages show each thread at up to 8 mm a cell. Step numbers are the
+  1-based indices of the compiled steps, every N steps by cell size;
+  `--enlarged` adds 12 mm pages with every step numbered.
+* Thread lengths are the stitched path, front and back, without tails.
+* `export-pdf` exits 0 when written, 1 for an invalid project or route file
+  or a route that is not a valid route of the project, and 2 for read, write
+  and usage errors or a missing ReportLab.

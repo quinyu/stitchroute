@@ -37,3 +37,14 @@ def test_importing_the_core_loads_no_qt():
     env = dict(os.environ, PYTHONPATH=str(SRC))
     result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
     assert result.stdout.strip() == "[]"
+
+
+def test_only_export_pdf_loads_reportlab():
+    code = (
+        "import sys, stitchroute.core, stitchroute.core.samples, stitchroute.routing, "
+        "stitchroute.export, stitchroute.cli\n"
+        "print(sorted(m for m in sys.modules if m.split('.')[0] == 'reportlab'))"
+    )
+    env = dict(os.environ, PYTHONPATH=str(SRC))
+    result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+    assert result.stdout.strip() == "[]"

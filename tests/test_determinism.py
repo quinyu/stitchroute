@@ -3,6 +3,7 @@
 import ast
 import itertools
 import os
+import re
 import subprocess
 import sys
 import textwrap
@@ -155,7 +156,10 @@ def test_output_is_identical_across_hash_seeds():
     (output,) = outputs
     assert "missing-segment" in output and "items-not-alternating" in output
     assert output.count("\"format\": \"stitchroute.route\"") == 3  # one colour, the demo, a symmetric frieze
-    assert "\"copied_blocks\": 4" in output and "\"re_solved_blocks\": 1" in output
+    # the frieze is the last route: 4 copied blocks and 1 re-solved, listed by id
+    copied = re.findall(r'"copied_blocks": \[([^\]]*)\]', output)[-1].split(", ")
+    re_solved = re.findall(r'"re_solved_blocks": \[([^\]]*)\]', output)[-1].split(", ")
+    assert (len(copied), len(re_solved)) == (4, 1)
     assert "\"colour_changes\": 2" in output
 
 

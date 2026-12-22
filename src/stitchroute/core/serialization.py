@@ -12,9 +12,12 @@ A cell cannot carry its own over/under orientation: the only place it can be
 set is ``route_settings.over_diagonal``, which is required. ``symmetry`` is
 reserved and must be ``null``: symmetry is derived from the pattern, not stored.
 
-Routes are written (not read) as format ``stitchroute.route``, schema
-version 1, by :func:`dumps_route` and :func:`save_route`, in the same
-deterministic layout.
+Routes are written as format ``stitchroute.route``, schema version 2, by
+:func:`dumps_route` and :func:`save_route`, in the same deterministic layout,
+and read back by :func:`loads_route` and :func:`load_route`. Reading is
+strict in the same way, and every derived field (the summary, move lengths and
+costs, step references) must be exactly what the writer would produce for the
+route read: writing a loaded route gives the same text.
 """
 
 from __future__ import annotations
@@ -26,10 +29,36 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from .errors import ModelError, ProjectFormatError
+from .errors import ModelError, ProjectFormatError, RouteFormatError
 from .geometry import Diagonal, Hole
-from .model import Colour, Generator, Ornament, OrnamentKind, Project, RouteSettings, RoutingMode, Segment
-from .route import BacksideMove, NeedleStepKind, Route, RouteSymmetry
+from .model import (
+    BandSymmetry,
+    Colour,
+    Generator,
+    GeneratorKind,
+    MotifRepeatType,
+    Ornament,
+    OrnamentKind,
+    Project,
+    RouteSettings,
+    RoutingMode,
+    Segment,
+    SegmentKind,
+    SegmentRole,
+    SymmetryInfo,
+)
+from .route import (
+    BacksideMove,
+    CostBreakdown,
+    Diagnostic,
+    NeedleStep,
+    NeedleStepKind,
+    Route,
+    RouteSymmetry,
+    Severity,
+    StepFlag,
+    Thread,
+)
 
 FORMAT_ID = "stitchroute.project"
 SCHEMA_VERSION = 2
@@ -108,7 +137,7 @@ def _write_atomically(path: str | os.PathLike[str], text: str) -> None:
 
 
 ROUTE_FORMAT_ID = "stitchroute.route"
-ROUTE_SCHEMA_VERSION = 1
+ROUTE_SCHEMA_VERSION = 2
 
 
 def _hole(hole: Hole | None) -> list[int] | None:
@@ -174,8 +203,8 @@ def _symmetry_doc(symmetry: RouteSymmetry | None) -> dict[str, Any] | None:
     return {
         "bands": bands,
         "global_generators": [_generator_doc(g) for g in symmetry.info.global_generators],
-        "copied_blocks": len(symmetry.copied_blocks),
-        "re_solved_blocks": len(symmetry.re_solved_blocks),
+        "copied_blocks": list(symmetry.copied_blocks),
+        "re_solved_blocks": list(symmetry.re_solved_blocks),
         "self_symmetric_components": list(symmetry.self_symmetric_components),
     }
 
@@ -369,15 +398,16 @@ def load(path: str | os.PathLike[str]) -> Project:
 class _Reader:
     """Collects problems, each tagged with a JSON path."""
 
-    def __init__(self) -> None:
+    def __init__(self, error: type[ProjectFormatError] | type[RouteFormatError] = ProjectFormatError) -> None:
         self.problems: list[str] = []
+        self.error = error
 
     def problem(self, path: str, message: str) -> None:
         self.problems.append(f"{path}: {message}")
 
     def fail_if_problems(self) -> None:
         if self.problems:
-            raise ProjectFormatError(self.problems)
+            raise self.error(self.problems)
 
     def obj(self, value: Any, path: str, required: tuple[str, ...], optional: tuple[str, ...] = ()) -> bool:
         if not isinstance(value, dict):
@@ -403,6 +433,12 @@ class _Reader:
     def as_str(self, value: Any, path: str) -> str | None:
         if not isinstance(value, str):
             self.problem(path, f"expected a string, got {_describe(value)}")
+            return None
+        return value
+
+    def as_bool(self, value: Any, path: str) -> bool | None:
+        if not isinstance(value, bool):
+            self.problem(path, f"expected true or false, got {_describe(value)}")
             return None
         return value
 
@@ -554,3 +590,289 @@ def _read_settings(r: _Reader, value: Any, path: str) -> RouteSettings:
     except ModelError as exc:
         r.problem(path, str(exc))
         return defaults
+
+
+# -- reading routes ---------------------------------------------------------
+
+_ROUTE_TOP_KEYS = ("format", "schema_version", "summary", "symmetry", "threads", "steps", "diagnostics")
+_SEGMENT_KEYS = ("type", "kind", "cell", "colour", "role", "p1", "p2", "orientation")
+_MOVE_KEYS = ("type", "p1", "p2", "length", "diagonal", "cost", "path", "step_costs")
+_BREAKDOWN_KEYS = ("step_cost", "diagonal_penalty", "long_jump_penalty", "empty_cell_penalty", "total")
+_GENERATOR_KEYS = ("id", "kind", "vector", "axis", "orientation_sign", "preserves_all_colours", "colour_id")
+_BAND_KEYS = (
+    "band_id",
+    "y_range",
+    "primitive_generators",
+    "composite_translation",
+    "motif_repeat_type",
+    "route_copy_generators",
+    "re_solve_generators",
+    "self_symmetric_components",
+)
+
+
+def loads_route(text: str) -> Route:
+    """The route in a route JSON document, or raise :class:`RouteFormatError`."""
+    try:
+        data = json.loads(text, object_pairs_hook=_reject_duplicate_keys, parse_constant=_reject_constant)
+    except _DuplicateKeyError as exc:
+        raise RouteFormatError([f"$: duplicate key {exc.args[0]!r}"]) from None
+    except ValueError as exc:  # includes json.JSONDecodeError
+        raise RouteFormatError([f"$: invalid JSON: {exc}"]) from None
+    return route_from_dict(data)
+
+
+def load_route(path: str | os.PathLike[str]) -> Route:
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise RouteFormatError([f"$: the file is not UTF-8 text ({exc.reason} at byte {exc.start})"]) from None
+    return loads_route(text)
+
+
+def route_from_dict(data: Any) -> Route:
+    """Build a route from a parsed route JSON document, or raise :class:`RouteFormatError`.
+
+    The threads, steps, diagnostics and symmetry are read; the summary and the
+    other derived fields are then checked by writing the route again.
+    """
+    r = _Reader(RouteFormatError)
+    if not r.obj(data, "$", _ROUTE_TOP_KEYS):
+        r.fail_if_problems()
+    if data["format"] != ROUTE_FORMAT_ID:
+        r.problem("$.format", f"expected {ROUTE_FORMAT_ID!r}, got {_describe(data['format'])}")
+    version = r.as_int(data["schema_version"], "$.schema_version")
+    if version is not None and version > ROUTE_SCHEMA_VERSION:
+        r.problem(
+            "$.schema_version",
+            f"schema version {version} was written by a newer stitchroute;"
+            f" this build reads version {ROUTE_SCHEMA_VERSION}",
+        )
+    elif version == 1:
+        r.problem(
+            "$.schema_version",
+            "schema version 1 lists no copied or re-solved block ids; route the project again to write version 2",
+        )
+    elif version is not None and version != ROUTE_SCHEMA_VERSION:
+        r.problem(
+            "$.schema_version", f"unsupported schema version {version}; this build reads version {ROUTE_SCHEMA_VERSION}"
+        )
+    r.fail_if_problems()  # do not guess at the layout of another format or version
+
+    threads = [_read_thread(r, item, f"$.threads[{i}]") for i, item in enumerate(r.as_list(data["threads"], "$.threads"))]
+    diagnostics = [
+        _read_diagnostic(r, item, f"$.diagnostics[{i}]")
+        for i, item in enumerate(r.as_list(data["diagnostics"], "$.diagnostics"))
+    ]
+    symmetry = _read_route_symmetry(r, data["symmetry"], "$.symmetry")
+    colour_change_cost = None
+    if r.obj(data["summary"], "$.summary", tuple(route_to_dict(Route())["summary"])):
+        colour_change_cost = r.as_int(data["summary"]["colour_change_cost"], "$.summary.colour_change_cost")
+    r.fail_if_problems()
+    steps = [
+        _read_step(r, item, f"$.steps[{i}]", threads) for i, item in enumerate(r.as_list(data["steps"], "$.steps"))
+    ]
+    r.fail_if_problems()
+    try:
+        route = Route(tuple(threads), tuple(steps), tuple(diagnostics), colour_change_cost, symmetry)
+    except ModelError as exc:
+        raise RouteFormatError([f"$: {exc}"]) from None
+    mismatch = _first_difference(route_to_dict(route), data, "$")
+    if mismatch is not None:
+        path, expected, found = mismatch
+        raise RouteFormatError([f"{path}: expected {expected} for this route, got {found}"])
+    return route
+
+
+def _read_model(r: _Reader, path: str, build: Any) -> Any:
+    """``build()``, or ``None`` after recording the model's objection."""
+    try:
+        return build()
+    except ModelError as exc:
+        r.problem(path, str(exc))
+        return None
+
+
+def _read_optional_hole(r: _Reader, value: Any, path: str) -> Hole | None:
+    return None if value is None else r.as_hole(value, path)
+
+
+def _read_thread(r: _Reader, value: Any, path: str) -> Thread | None:
+    if not r.obj(value, path, ("colour", "cost_breakdown", "items")):
+        return None
+    colour = r.as_str(value["colour"], f"{path}.colour")
+    breakdown = None
+    if r.obj(value["cost_breakdown"], f"{path}.cost_breakdown", _BREAKDOWN_KEYS):
+        parts = [r.as_int(value["cost_breakdown"][k], f"{path}.cost_breakdown.{k}") for k in _BREAKDOWN_KEYS[:4]]
+        if None not in parts:
+            breakdown = _read_model(r, f"{path}.cost_breakdown", lambda: CostBreakdown(*parts))
+    items = [_read_item(r, item, f"{path}.items[{i}]") for i, item in enumerate(r.as_list(value["items"], f"{path}.items"))]
+    if colour is None or breakdown is None or None in items:
+        return None
+    return _read_model(r, path, lambda: Thread(colour, tuple(items), breakdown))
+
+
+def _read_item(r: _Reader, value: Any, path: str) -> Segment | BacksideMove | None:
+    if not isinstance(value, dict) or value.get("type") not in ("segment", "backside_move"):
+        r.problem(path, "expected an object with type 'segment' or 'backside_move'")
+        return None
+    if value["type"] == "segment":
+        if not r.obj(value, path, _SEGMENT_KEYS):
+            return None
+        kind = r.as_enum(SegmentKind, value["kind"], f"{path}.kind")
+        role = r.as_enum(SegmentRole, value["role"], f"{path}.role")
+        colour = r.as_str(value["colour"], f"{path}.colour")
+        p1, p2 = r.as_hole(value["p1"], f"{path}.p1"), r.as_hole(value["p2"], f"{path}.p2")
+        cell = None
+        if value["cell"] is not None:
+            hole = r.as_hole(value["cell"], f"{path}.cell")
+            cell = None if hole is None else (hole.x, hole.y)
+        orientation = None if value["orientation"] is None else r.as_enum(Diagonal, value["orientation"], f"{path}.orientation")
+        if None in (kind, role, colour, p1, p2) or (value["cell"] is not None and cell is None):
+            return None
+        if value["orientation"] is not None and orientation is None:
+            return None
+        return _read_model(r, path, lambda: Segment(kind, cell, colour, role, p1, p2, orientation))
+    if not r.obj(value, path, _MOVE_KEYS):
+        return None
+    holes = [r.as_hole(h, f"{path}.path[{i}]") for i, h in enumerate(r.as_list(value["path"], f"{path}.path"))]
+    costs = [r.as_int(c, f"{path}.step_costs[{i}]") for i, c in enumerate(r.as_list(value["step_costs"], f"{path}.step_costs"))]
+    if None in holes or None in costs:
+        return None
+    return _read_model(r, path, lambda: BacksideMove(tuple(holes), tuple(costs)))
+
+
+def _read_step(r: _Reader, value: Any, path: str, threads: list[Thread]) -> NeedleStep | None:
+    if not r.obj(value, path, ("kind", "colour", "p1", "p2", "segment", "cost", "flags")):
+        return None
+    kind = r.as_enum(NeedleStepKind, value["kind"], f"{path}.kind")
+    colour = None if value["colour"] is None else r.as_str(value["colour"], f"{path}.colour")
+    p1 = _read_optional_hole(r, value["p1"], f"{path}.p1")
+    p2 = _read_optional_hole(r, value["p2"], f"{path}.p2")
+    cost = r.as_int(value["cost"], f"{path}.cost")
+    flags = [r.as_enum(StepFlag, f, f"{path}.flags[{i}]") for i, f in enumerate(r.as_list(value["flags"], f"{path}.flags"))]
+    segment = None
+    ref = value["segment"]
+    if ref is not None:
+        if r.obj(ref, f"{path}.segment", ("thread", "item")):
+            t, i = r.as_int(ref["thread"], f"{path}.segment.thread"), r.as_int(ref["item"], f"{path}.segment.item")
+            if t is not None and i is not None:
+                if 0 <= t < len(threads) and 0 <= i < len(threads[t].items) and isinstance(threads[t].items[i], Segment):
+                    segment = threads[t].items[i]
+                else:
+                    r.problem(f"{path}.segment", f"names no segment: thread {t}, item {i}")
+    if kind is None or cost is None or None in flags or (ref is not None and segment is None):
+        return None
+    if (value["colour"] is not None and colour is None) or (value["p1"] is not None and p1 is None):
+        return None
+    if value["p2"] is not None and p2 is None:
+        return None
+    return _read_model(r, path, lambda: NeedleStep(kind, colour, p1, p2, segment, cost, tuple(flags)))
+
+
+def _read_diagnostic(r: _Reader, value: Any, path: str) -> Diagnostic | None:
+    if not r.obj(value, path, ("severity", "code", "message")):
+        return None
+    severity = r.as_enum(Severity, value["severity"], f"{path}.severity")
+    code, message = r.as_str(value["code"], f"{path}.code"), r.as_str(value["message"], f"{path}.message")
+    if severity is None or code is None or message is None:
+        return None
+    return Diagnostic(severity, code, message)
+
+
+def _read_int_list(r: _Reader, value: Any, path: str, length: int) -> tuple[int, ...] | None:
+    items = r.as_list(value, path)
+    if len(items) != length:
+        r.problem(path, f"expected {length} integers, got {_describe(value)}")
+        return None
+    numbers = [r.as_int(v, f"{path}[{i}]") for i, v in enumerate(items)]
+    return None if None in numbers else tuple(numbers)
+
+
+def _read_generator(r: _Reader, value: Any, path: str) -> Generator | None:
+    if not r.obj(value, path, _GENERATOR_KEYS):
+        return None
+    gid = r.as_str(value["id"], f"{path}.id")
+    kind = r.as_enum(GeneratorKind, value["kind"], f"{path}.kind")
+    vector = None if value["vector"] is None else _read_int_list(r, value["vector"], f"{path}.vector", 2)
+    axis = None if value["axis"] is None else _read_int_list(r, value["axis"], f"{path}.axis", 3)
+    sign = r.as_int(value["orientation_sign"], f"{path}.orientation_sign")
+    preserves = r.as_bool(value["preserves_all_colours"], f"{path}.preserves_all_colours")
+    colour = None if value["colour_id"] is None else r.as_str(value["colour_id"], f"{path}.colour_id")
+    if None in (gid, kind, sign, preserves) or (value["vector"] is not None and vector is None):
+        return None
+    if (value["axis"] is not None and axis is None) or (value["colour_id"] is not None and colour is None):
+        return None
+    return _read_model(r, path, lambda: Generator(gid, kind, vector, axis, sign, preserves, colour))
+
+
+def _read_generators(r: _Reader, value: Any, path: str) -> tuple[Generator, ...] | None:
+    found = [_read_generator(r, g, f"{path}[{i}]") for i, g in enumerate(r.as_list(value, path))]
+    return None if None in found else tuple(found)
+
+
+def _read_strings(r: _Reader, value: Any, path: str) -> tuple[str, ...] | None:
+    found = [r.as_str(v, f"{path}[{i}]") for i, v in enumerate(r.as_list(value, path))]
+    return None if None in found else tuple(found)
+
+
+def _read_band(r: _Reader, value: Any, path: str) -> BandSymmetry | None:
+    if not r.obj(value, path, _BAND_KEYS):
+        return None
+    band_id = r.as_str(value["band_id"], f"{path}.band_id")
+    y_range = _read_int_list(r, value["y_range"], f"{path}.y_range", 2)
+    primitive = _read_generators(r, value["primitive_generators"], f"{path}.primitive_generators")
+    composite = None
+    if value["composite_translation"] is not None:
+        composite = _read_generator(r, value["composite_translation"], f"{path}.composite_translation")
+    repeat = r.as_enum(MotifRepeatType, value["motif_repeat_type"], f"{path}.motif_repeat_type")
+    copy = _read_generators(r, value["route_copy_generators"], f"{path}.route_copy_generators")
+    resolve = _read_generators(r, value["re_solve_generators"], f"{path}.re_solve_generators")
+    selfsym = _read_strings(r, value["self_symmetric_components"], f"{path}.self_symmetric_components")
+    if None in (band_id, y_range, primitive, repeat, copy, resolve, selfsym):
+        return None
+    if value["composite_translation"] is not None and composite is None:
+        return None
+    return _read_model(r, path, lambda: BandSymmetry(band_id, y_range, primitive, composite, repeat, copy, resolve, selfsym))
+
+
+def _read_route_symmetry(r: _Reader, value: Any, path: str) -> RouteSymmetry | None:
+    if value is None:
+        return None
+    keys = ("bands", "global_generators", "copied_blocks", "re_solved_blocks", "self_symmetric_components")
+    if not r.obj(value, path, keys):
+        return None
+    bands = [_read_band(r, b, f"{path}.bands[{i}]") for i, b in enumerate(r.as_list(value["bands"], f"{path}.bands"))]
+    global_generators = _read_generators(r, value["global_generators"], f"{path}.global_generators")
+    copied = _read_strings(r, value["copied_blocks"], f"{path}.copied_blocks")
+    re_solved = _read_strings(r, value["re_solved_blocks"], f"{path}.re_solved_blocks")
+    _read_strings(r, value["self_symmetric_components"], f"{path}.self_symmetric_components")  # derived; checked later
+    if None in bands or None in (global_generators, copied, re_solved):
+        return None
+    info = _read_model(r, path, lambda: SymmetryInfo(tuple(bands), global_generators))
+    if info is None:
+        return None
+    return _read_model(r, path, lambda: RouteSymmetry(info, copied, re_solved))
+
+
+def _first_difference(expected: Any, found: Any, path: str) -> tuple[str, str, str] | None:
+    """The first place where ``found`` differs from ``expected``, with both values, or ``None``."""
+    if isinstance(expected, dict) and isinstance(found, dict):
+        for key in expected:
+            if key in found:
+                difference = _first_difference(expected[key], found[key], f"{path}.{key}")
+                if difference is not None:
+                    return difference
+        return None
+    if isinstance(expected, list) and isinstance(found, list):
+        for i, (a, b) in enumerate(zip(expected, found)):
+            difference = _first_difference(a, b, f"{path}[{i}]")
+            if difference is not None:
+                return difference
+        if len(expected) != len(found):
+            return (path, f"{len(expected)} entries", f"{len(found)}")
+        return None
+    if expected == found and type(expected) is type(found):
+        return None
+    return (path, _compact(expected), _compact(found))
+

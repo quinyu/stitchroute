@@ -12,7 +12,8 @@ dependencies = []
 
 [project.optional-dependencies]
 gui = ["PySide6>=6.6"]
-test = ["pytest>=8", "hypothesis>=6.100"]
+pdf = ["reportlab>=4"]
+test = ["pytest>=8", "hypothesis>=6.100", "pypdf>=4"]
 
 [project.gui-scripts]
 stitchroute = "stitchroute.gui.app:main"
