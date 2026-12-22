@@ -167,15 +167,16 @@ def draw_route_page(sheet: Sheet, project: Project, route: Route, page: Page, st
     # Where on the pattern this drawing is, in the chart's column and row numbers.
     cols = f"{max(1, x0 + 1)}-{min(project.width, x1)}"
     rows = f"{max(1, y0 + 1)}-{min(project.height, y1)}"
-    sheet.text(v.x(x0), v.y(y1) + 3.5, f"columns {cols}, rows {rows}; {cell:.1f} mm a cell", size=7, fill=GRID)
-    if page.view.part is not None:
-        sheet.text(v.x(x1), v.y(y1) + 3.5, "neighbouring parts share one column or row", size=7, fill=GRID, align="right")
+    caption = f"columns {cols}, rows {rows}; {cell:.1f} mm a cell"
+    if page.view.part is not None and page.view.part[1] > 1:
+        caption += "; neighbouring parts share one column or row"
+    sheet.text(v.x(x0), v.y(y1) + 3.5, caption, size=7, fill=GRID)
     draw_route_legend(sheet, project, route, page, stats)
 
 
 def draw_route_legend(sheet: Sheet, project: Project, route: Route, page: Page, stats) -> None:
     ts = stats.threads[page.view.thread]
-    top = PAGE_HEIGHT - MARGIN - FOOTER - ROUTE_LEGEND + 6
+    top = PAGE_HEIGHT - MARGIN - FOOTER - ROUTE_LEGEND + 4
     left = MARGIN
     # Line styles.
     entries = [
@@ -197,6 +198,12 @@ def draw_route_legend(sheet: Sheet, project: Project, route: Route, page: Page, 
             sheet.line(left, y - 1, left + 8, y - 1, stroke=MOVE_COLOURS[kind], width=0.4, dash=(0.8, 0.6), cap=1)
         sheet.text(left + 10, y, text, size=7.5)
         y += 4.2
+    # How the stitches are numbered, under the line styles.
+    every = "every stitch" if page.view.label_every == 1 else f"every {page.view.label_every}th stitch"
+    y += 1.0
+    sheet.text(left, y, f"Numbers: front stitches in working order, {every},", size=7.5)
+    y += 4.2
+    sheet.text(left + 3, y, "beside the stitch near its arrow head; travel is not numbered.", size=7.5)
     # Markers and the thread's costs, in a second column.
     col = left + 96
     y = top
@@ -227,11 +234,6 @@ def draw_route_legend(sheet: Sheet, project: Project, route: Route, page: Page, 
         f" empty cells {cost.empty_cell_penalty}",
         size=7.5,
     )
-    y += 4.2
-    every = "every stitch" if page.view.label_every == 1 else f"every {page.view.label_every}th stitch"
-    sheet.text(col, y, f"Numbers: front stitches in working order, {every},", size=7.5)
-    y += 4.2
-    sheet.text(col + 3, y, "beside the stitch near its arrow head; travel is not numbered.", size=7.5)
 
 
 def draw_report_page(sheet: Sheet, page: Page) -> None:

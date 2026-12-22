@@ -9,6 +9,8 @@ import pytest
 pytest.importorskip("reportlab")
 pypdf = pytest.importorskip("pypdf")
 
+from reportlab.pdfbase.pdfmetrics import stringWidth  # noqa: E402
+
 from stitchroute import cli  # noqa: E402
 from stitchroute.core import serialization  # noqa: E402
 from stitchroute.core.geometry import Hole  # noqa: E402
@@ -340,6 +342,47 @@ def test_the_symmetry_report_has_the_whole_pattern_and_each_band():
 
 def test_text_outside_the_standard_fonts_is_replaced():
     assert safe_text("Rosé – Ψ") == "Rosé – ?"
+
+
+def text_boxes(page) -> list[tuple[str, float, float, float, float]]:
+    """``(text, left, bottom, right, top)`` in points of every horizontal text on a page (rotated numbers left out)."""
+    boxes = []
+
+    def visit(text, cm, tm, font, size):
+        text = text.strip()
+        if not text or not font or cm[1] or cm[2] or tm[1] or tm[2]:
+            return
+        x = tm[4] * cm[0] + cm[4]
+        y = tm[5] * cm[3] + cm[5]
+        width = stringWidth(text, str(font["/BaseFont"]).lstrip("/"), size)
+        boxes.append((text, x, y - 0.21 * size, x + width, y + 0.72 * size))
+
+    page.extract_text(visitor_text=visit)
+    return boxes
+
+
+@pytest.mark.parametrize("name", ["three_cherries", "green_apple", "demo", "symbols"])
+def test_no_two_texts_on_a_page_overlap(name):
+    if name == "demo":
+        project = demo_project()
+    elif name == "symbols":
+        project = all_symbols_project()
+    else:
+        project = serialization.load(f"tests/fixtures/{name}.json")
+    route = route_project(project)
+    pages = pages_of(render_pdf(project, route, step_table=True, enlarged=True))
+    footer_top = ((layout.MARGIN + layout.FOOTER - 5.5) * layout.MM) + 0.72 * 7.5  # the footer's cap height, in points
+    for number, page in enumerate(pages, start=1):
+        boxes = sorted(text_boxes(page), key=lambda b: b[2])
+        # Only the footer's two texts may reach down into the footer band.
+        in_footer = sorted(b[0] for b in boxes if b[2] < footer_top + 1.0)
+        assert in_footer == sorted([f"{project.name} - stitchroute", f"page {number} of {len(pages)}"]), (number, in_footer)
+        for i, a in enumerate(boxes):
+            for b in boxes[i + 1:]:
+                if b[2] >= a[4] - 0.3:
+                    break
+                if b[1] < a[3] - 0.3 and a[1] < b[3] - 0.3:
+                    pytest.fail(f"page {number}: {a[0]!r} overlaps {b[0]!r}")
 
 
 # -- determinism -----------------------------------------------------------------------
