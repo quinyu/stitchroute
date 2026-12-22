@@ -100,8 +100,8 @@ def test_picking_a_floss_fills_in_the_colour(qtbot):
     qtbot.addWidget(dialog)
     dialog.picker.search.setText("321")
     dialog.picker.table.setCurrentIndex(dialog.picker.model.index(0, 1))
-    assert (dialog.name.text(), dialog.rgb, dialog.dmc.text()) == ("Red", "#bd1136", "321")
-    assert dialog.colour() == Colour("red-2", "Red", "#bd1136", dialog.symbol.currentData(), "321")
+    assert (dialog.name.text(), dialog.rgb, dialog.dmc.text(), dialog.anchor.text()) == ("Red", "#bd1136", "321", "47")
+    assert dialog.colour() == Colour("red-2", "Red", "#bd1136", dialog.symbol.currentData(), "321", "47")
     dialog.picker.search.setText("666")
     dialog.picker.table.setCurrentIndex(dialog.picker.model.index(0, 1))
     assert dialog.name.text() == find("666").name  # still the name a floss gave: it follows
@@ -169,12 +169,14 @@ def test_an_anchor_floss_gives_its_dmc_equivalent(qtbot):
     dialog.picker.search.setText("403")
     pick_row(dialog, 0)
     black = find("403", Brand.ANCHOR)
-    assert (dialog.name.text(), dialog.rgb, dialog.dmc.text()) == ("Black", black.rgb, "310")
+    assert (dialog.name.text(), dialog.rgb, dialog.dmc.text(), dialog.anchor.text()) == ("Black", black.rgb, "310", "403")
     paired = {anchor for _, anchor in conversions()}
     lonely = next(f for f in catalogue(Brand.ANCHOR) if f.number not in paired)
     dialog.picker.search.setText(lonely.number)
     pick_row(dialog, dialog.picker.model.row_of(lonely))
-    assert dialog.dmc.text() == "" and dialog.rgb == lonely.rgb and dialog.name.text() == lonely.name
+    assert dialog.dmc.text() == "" and dialog.anchor.text() == lonely.number
+    assert dialog.rgb == lonely.rgb and dialog.name.text() == lonely.name
+    assert dialog.colour().anchor_code == lonely.number and dialog.colour().dmc_code is None
 
 
 def test_a_dialled_colour_puts_the_nearest_four_first(qtbot):
@@ -201,3 +203,17 @@ def test_editing_a_colour_of_no_known_thread_shows_the_nearest_first(qtbot):
     qtbot.addWidget(dialog)
     assert dialog.picker.model.target == "#bd1136" and shown(dialog.picker, rows=1) == ["321"]
     assert dialog.rgb == "#bd1136" and dialog.dmc.text() == "" and dialog.picker.current() is None
+
+
+def test_the_anchor_code_field(qtbot):
+    only_anchor = Colour("teal", "Teal", "#3f8796", "circle", None, "1066")
+    dialog = ColourDialog(Project(4, 4, colours=[only_anchor]), only_anchor)
+    qtbot.addWidget(dialog)
+    assert dialog.anchor.text() == "1066" and dialog.dmc.text() == ""
+    assert dialog.picker.brand is Brand.ANCHOR and dialog.picker.current() == find("1066", Brand.ANCHOR)
+    dialog.anchor.setText("")
+    qtbot.keyClicks(dialog.anchor, "403")  # a number typed in moves the list, and changes nothing else
+    assert dialog.picker.current() == find("403", Brand.ANCHOR) and dialog.rgb == "#3f8796"
+    qtbot.keyClicks(dialog.dmc, "321")
+    assert dialog.picker.brand is Brand.DMC and dialog.picker.current() == find("321")
+    assert dialog.colour() == Colour("teal", "Teal", "#3f8796", "circle", "321", "403")

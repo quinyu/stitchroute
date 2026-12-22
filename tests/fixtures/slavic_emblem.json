@@ -1,12 +1,12 @@
 {
   "format": "stitchroute.project",
-  "schema_version": 3,
+  "schema_version": 4,
   "name": "slavic_emblem",
   "width": 41,
   "height": 55,
   "fabric_count": 14,
   "colours": [
-    {"id": "black", "name": "Black", "rgb": "#202020", "symbol": "square", "dmc_code": null}
+    {"id": "black", "name": "Black", "rgb": "#202020", "symbol": "square", "dmc_code": null, "anchor_code": null}
   ],
   "cells": [
     {"x": 17, "y": 0, "colour": "black"},

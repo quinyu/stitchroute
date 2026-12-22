@@ -100,7 +100,7 @@ def test_create_paint_compute_and_export(qtbot, window, tmp_path):
     assert "1 thread(s), 0 colour change(s)" in w.route_panel.summary.text()
     group = w.route_panel.threads.topLevelItem(0)
     assert group.text(0) == "Red (1)" and group.child(0).text(0) == "1: first"
-    assert w.palette_panel.table.item(0, 4).text() == "1"  # the thread key
+    assert w.palette_panel.table.item(0, 5).text() == "1"  # the thread key
 
     pdf = tmp_path / "sampler.pdf"
     assert w.export_pdf(pdf, step_table=True)
@@ -282,8 +282,11 @@ def test_palette_buttons(window, monkeypatch):
     w = window
     panel = w.palette_panel
     assert [panel.table.item(r, 0).text() for r in range(panel.table.rowCount())] == ["Red", "Blue"]
-    w.session.add_colour(Colour("green", "Green", "#00aa00", "star"))
+    w.session.add_colour(Colour("green", "Green", "#00aa00", "star", "702", "226"))
     assert panel.table.rowCount() == 3
+    headers = [panel.table.horizontalHeaderItem(c).text() for c in range(panel.table.columnCount())]
+    assert headers[:3] == ["Colour", "DMC", "Anchor"]
+    assert [panel.table.item(2, c).text() for c in range(3)] == ["Green", "702", "226"]
     panel.select("green")
     panel.up_button.click()
     assert [c.id for c in w.project.colours] == ["red", "green", "blue"]

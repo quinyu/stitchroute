@@ -52,8 +52,8 @@ def draw_cover(sheet: Sheet, project: Project, plan: DocumentPlan) -> None:
     y += 4
     sheet.text(MARGIN, y, "Colour key", font="Helvetica-Bold", size=11)
     y += 6
-    columns = (MARGIN, MARGIN + 9, MARGIN + 17, MARGIN + 70, MARGIN + 92, MARGIN + 116, MARGIN + 140, MARGIN + 164)
-    heads = ("Symbol", "", "Colour", "DMC", "Crosses", "Ornaments", "Threads", "Thread m")
+    columns = tuple(MARGIN + x for x in (0, 9, 17, 70, 84, 100, 122, 146, 168))
+    heads = ("Symbol", "", "Colour", "DMC", "Anchor", "Crosses", "Ornaments", "Threads", "Thread m")
     for x, head in zip(columns, heads):
         sheet.text(x, y, head, font="Helvetica-Bold", size=8)
     y += 2
@@ -68,9 +68,10 @@ def draw_cover(sheet: Sheet, project: Project, plan: DocumentPlan) -> None:
         base = top + row - 1.6
         sheet.text(columns[2], base, f"{c.name} ({c.rgb})", size=8.5)
         sheet.text(columns[3], base, c.dmc_code or "-", size=8.5)
-        for x, value in zip(columns[4:], (stats.full_crosses, stats.ornaments, stats.threads)):
+        sheet.text(columns[4], base, c.anchor_code or "-", size=8.5)
+        for x, value in zip(columns[5:], (stats.full_crosses, stats.ornaments, stats.threads)):
             sheet.text(x + 12, base, str(value), size=8.5, align="right")
-        sheet.text(columns[7] + 14, base, f"{stats.length.metres(project.fabric_count):.2f}", size=8.5, align="right")
+        sheet.text(columns[8] + 14, base, f"{stats.length.metres(project.fabric_count):.2f}", size=8.5, align="right")
         y += row
     sheet.text(MARGIN, y + 4, "Thread lengths: the stitched path, front and back, without tails.", size=7.5, fill=GRID)
     y += 13

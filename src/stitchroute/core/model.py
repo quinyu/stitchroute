@@ -72,7 +72,7 @@ class Colour:
 
     ``id`` is the stable key that cells and ornaments refer to. ``rgb`` is
     ``#rrggbb`` (stored in lower case). ``symbol`` is a shape name from
-    :data:`SYMBOL_SHAPES`. ``dmc_code`` is the thread manufacturer's code, if known.
+    :data:`SYMBOL_SHAPES`. ``dmc_code`` and ``anchor_code`` are the thread's DMC and Anchor numbers, if known.
     """
 
     id: str
@@ -80,6 +80,7 @@ class Colour:
     rgb: str
     symbol: str
     dmc_code: str | None = None
+    anchor_code: str | None = None
 
     def __post_init__(self) -> None:
         _require_id(self.id, "colour id")
@@ -93,12 +94,12 @@ class Colour:
             raise ModelError(
                 f"colour symbol {self.symbol!r} is not a chart shape; use one of: {', '.join(SYMBOL_SHAPES)}"
             )
-        if self.dmc_code is not None:
-            _require_str(self.dmc_code, "colour dmc_code")
-            if not self.dmc_code or self.dmc_code != self.dmc_code.strip() or len(self.dmc_code) > 16:
-                raise ModelError(
-                    f"colour dmc_code {self.dmc_code!r} must be 1-16 characters without surrounding spaces"
-                )
+        for field in ("dmc_code", "anchor_code"):
+            code = getattr(self, field)
+            if code is not None:
+                _require_str(code, f"colour {field}")
+                if not code or code != code.strip() or len(code) > 16:
+                    raise ModelError(f"colour {field} {code!r} must be 1-16 characters without surrounding spaces")
 
     @property
     def rgb_tuple(self) -> tuple[int, int, int]:

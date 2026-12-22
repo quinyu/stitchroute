@@ -1,5 +1,6 @@
 """PDF export (SPEC 8 and 11): page plan, statistics, drawing and the export-pdf command."""
 
+import dataclasses
 import io
 import math
 import sys
@@ -146,11 +147,24 @@ def test_every_palette_colour_is_in_the_legend_with_its_counts():
     for colour in project.colours:
         assert f"{colour.name} ({colour.rgb})" in cover
         assert colour.name in chart  # the key under the chart
+    assert cover.index("DMC") + 1 == cover.index("Anchor") < cover.index("Crosses")
     # Symbols are vector paths: the only fonts are the standard text fonts.
     fonts = {
         str(f["/BaseFont"]) for page in pages for f in page["/Resources"].get("/Font", {}).values()
     }
     assert fonts <= {"/Helvetica", "/Helvetica-Bold", "/Courier", "/Courier-Bold"}
+
+
+def test_the_cover_key_shows_dmc_and_anchor_codes():
+    project = all_symbols_project()
+    first, second = project.colours[:2]
+    project.update_colour(dataclasses.replace(first, dmc_code="321", anchor_code="47"))
+    project.update_colour(dataclasses.replace(second, dmc_code="B5200", anchor_code=None))
+    cover = texts_on(pages_of(render_pdf(project, route_project(project)))[0])
+    row = cover.index(f"{first.name} ({first.rgb})")
+    assert cover[row + 1:row + 3] == ["321", "47"]
+    row = cover.index(f"{second.name} ({second.rgb})")
+    assert cover[row + 1:row + 3] == ["B5200", "-"]
 
 
 def test_a_colour_without_stitches_still_has_a_legend_row():

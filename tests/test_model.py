@@ -29,8 +29,9 @@ def test_colour_fields():
     colour = Colour("c1", "Red", "#FF8000", "circle", "321")
     assert colour.rgb == "#ff8000"
     assert colour.rgb_tuple == (255, 128, 0)
-    assert colour.dmc_code == "321"
+    assert colour.dmc_code == "321" and colour.anchor_code is None
     assert Colour("c2", "Blue", "#0000ff", "square").dmc_code is None
+    assert Colour("c3", "Red", "#bd1136", "circle", None, "47").anchor_code == "47"
 
 
 @pytest.mark.parametrize(
@@ -47,6 +48,10 @@ def test_colour_fields():
         ("c", "x", "#000000", "circle", ""),
         ("c", "x", "#000000", "circle", " 321"),
         ("c", "x", "#000000", "circle", 321),
+        ("c", "x", "#000000", "circle", "321", ""),
+        ("c", "x", "#000000", "circle", "321", "47 "),
+        ("c", "x", "#000000", "circle", "321", 47),
+        ("c", "x", "#000000", "circle", None, "x" * 17),
         ("c", 3, "#000000", "circle"),
     ],
 )

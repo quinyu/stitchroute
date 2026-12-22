@@ -85,6 +85,7 @@ Colour
   rgb: "#rrggbb"                 # stored lower case; helper rgb_tuple -> (r, g, b)
   symbol: str                    # a chart shape name, see 3.2
   dmc_code: str | None
+  anchor_code: str | None        # amendment 16
 
 Cell
   x, y
@@ -172,9 +173,10 @@ length, diagonal, cost, path and step_costs), `steps` (kind, colour, p1, p2, the
 
 ### 3.1 Project file
 
-A project file is a JSON object with the keys `format` (`"stitchroute.project"`), `schema_version` (`3`, amendment 13), `name`, `width`, `height`, `fabric_count`, `colours`, `cells`, `ornaments`, `route_settings`, `symmetry` and `repeats`, written in that order.
+A project file is a JSON object with the keys `format` (`"stitchroute.project"`), `schema_version` (`4`, amendment 16), `name`, `width`, `height`, `fabric_count`, `colours`, `cells`, `ornaments`, `route_settings`, `symmetry` and `repeats`, written in that order.
 
-- `colours`: `{id, name, rgb, symbol, dmc_code}` in palette order. `dmc_code` may be omitted when loading.
+- `colours`: `{id, name, rgb, symbol, dmc_code, anchor_code}` in palette order. `dmc_code` and `anchor_code` may
+  be omitted when loading. Versions 2 and 3 are still read; they have no `anchor_code` (amendment 16).
 - `cells`: `{x, y, colour}`, row-major.
 - `ornaments`: `{id, kind, colour, p1, p2}`, holes as `[x, y]`, in canonical order.
 - `route_settings`: `over_diagonal` is required; the other fields take their defaults when omitted.
@@ -1188,7 +1190,8 @@ Pages (A4 portrait, 12 mm margins, standard Helvetica and Courier fonts):
   stays at least 0.72); the symbol is black. `--no-tint` draws symbols on white.
 - Ornaments: a line in the ornament's colour with a black edge, from hole to hole, over the grid.
 - Cover: title, fabric count and stitch size, stitch area in stitches and cm, counts, the colour key (symbol on its
-  tint, a colour swatch, name and rgb, DMC code, full crosses, ornaments, threads, thread length in m), the contents
+  tint, a colour swatch, name and rgb, DMC and Anchor codes (amendment 16), full crosses, ornaments, threads,
+  thread length in m), the contents
   and a page map (the pattern, with each chart page's part and page number).
 - Thread length: the stitched path, front and back, at `25.4 / fabric_count` mm a cell: a cross diagonal, a
   diagonal ornament or a diagonal backside step is `sqrt(2)` cells, an orthogonal one 1 cell. No allowance for
@@ -1362,7 +1365,8 @@ Implementation choices made for amendment 10 (to confirm):
   colours: one orthogonal step green, a diagonal step red, a long jump orange; a thread break as a red cross, a
   colour change as a blue ring); markers are hidden below 8 pixels a cell. Selecting a thread fades the others.
   The status bar names the cell under the pointer as the chart numbers it (column and row from 1) and what is in it.
-- Side panel: the palette, in stitching order, with each colour's symbol, DMC code, full crosses and ornaments
+- Side panel: the palette, in stitching order, with each colour's symbol, DMC and Anchor codes, full crosses and
+  ornaments
   and, while a route is current, the thread key (threads and metres of thread). The selected colour is the one the
   tools use. Add, edit, remove and move up or down. Removing a colour still in use asks, then removes its stitches
   in the same undo step. Colour ids are made from the name (`Dark red` gives `dark-red`, then `dark-red-2`). A new
@@ -1628,11 +1632,36 @@ Implementation choices made for amendment 15 (to confirm):
 - The list is in the Add colour and Edit colour dialogs, above the fields, with a DMC or Anchor switch and a column
   of the other brand's equivalents (nearest in colour first). Picking a floss sets the colour, and the name unless
   the colour has a name of its own: the name changes only while it is empty, or still the name of the floss
-  picked before (when editing, of the colour's own DMC code). The project keeps a DMC code only: a DMC floss gives
+  picked before (when editing, of the colour's own DMC code). The project kept a DMC code only (amendment 16 adds
+  an Anchor code): a DMC floss gives
   its number; an Anchor floss gives its DMC equivalent nearest in colour, or none if the chart has none. Typing a
   DMC code moves the list to it and changes nothing else. Opening the dialog changes no field.
 - Tests: `tests/test_colour_match.py` (Sharma's pairs, CIELAB, typed colours), `tests/test_flosses.py` (order,
   search, errors, favourites, nearest, the packaged catalogues and conversions) and `tests/test_gui_flosses.py`
   (the list, stars, the limit, brands, typed and dialled colours, the dialogs). The conftest keeps GUI settings in
   a temporary folder.
-- Not yet: an Anchor code kept in the project (and shown in the PDF key) beside the DMC code.
+- An Anchor code kept in the project, and shown in the PDF key, followed in amendment 16.
+
+### Amendment 16: Anchor codes in the project
+
+Ruling (from the user): a project keeps each colour's Anchor code beside its DMC code, and the PDF key shows both.
+The catalogues stay DMC and Anchor only: Kreinik codes are not added, as Kreinik is far less known in the hobby
+and makes only metallic threads, with no solid colours.
+
+Implementation choices made for amendment 16 (to confirm):
+
+- `Colour.anchor_code: str | None`, after `dmc_code`, with the same rule (1 to 16 characters, no surrounding
+  spaces). Neither code is checked against the catalogues, so a thread newer than they are can still be kept.
+- Project files: schema version 4 writes `anchor_code` after `dmc_code` in each colour (`null` when there is none);
+  it may be omitted when loading. Versions 2 and 3 are still read and have no `anchor_code`: a version 3 colour
+  with one is refused as an unknown key. Saving writes version 4. The seven fixtures were written again by their
+  tools; only the version and `"anchor_code": null` changed in them.
+- Colour dialog: an Anchor code field under the DMC code. Picking a floss sets its own brand's code to its number,
+  and the other brand's code to its equivalent nearest in colour, or clears it if the conversion chart has none.
+  Typing an Anchor code moves the list to that Anchor floss and changes nothing else, as typing a DMC code does.
+  Editing a colour starts the list at its DMC thread, else at its Anchor thread, else with its own colour to match.
+  A new project's first colour, Black, is DMC 310 and Anchor 403.
+- Side panel: an Anchor column after DMC. PDF cover key: an Anchor column after DMC (`-` when there is none); the
+  number columns move 4 to 8 mm to the right and the key still ends inside the margins.
+- Tests: the model's checks, the schema 4 golden file and versions 2 and 3 read, the codes in the PDF key, the
+  dialog's Anchor field and the panel column.

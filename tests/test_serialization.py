@@ -1,3 +1,4 @@
+import dataclasses
 import itertools
 import json
 
@@ -15,14 +16,14 @@ DIAG, ORTHO = OrnamentKind.DIAGONAL, OrnamentKind.ORTHOGONAL
 TINY_JSON = """\
 {
   "format": "stitchroute.project",
-  "schema_version": 3,
+  "schema_version": 4,
   "name": "Tiny",
   "width": 3,
   "height": 2,
   "fabric_count": 14,
   "colours": [
-    {"id": "c1", "name": "Red", "rgb": "#ff0000", "symbol": "circle", "dmc_code": "321"},
-    {"id": "c2", "name": "Blue", "rgb": "#0000ff", "symbol": "triangle_up", "dmc_code": null}
+    {"id": "c1", "name": "Red", "rgb": "#ff0000", "symbol": "circle", "dmc_code": "321", "anchor_code": "47"},
+    {"id": "c2", "name": "Blue", "rgb": "#0000ff", "symbol": "triangle_up", "dmc_code": null, "anchor_code": null}
   ],
   "cells": [
     {"x": 1, "y": 0, "colour": "c1"},
@@ -47,8 +48,14 @@ TINY_JSON = """\
 }
 """
 
-#: The same project as written by schema version 2, which had no repeats: still read.
-TINY_JSON_V2 = TINY_JSON.replace('"schema_version": 3', '"schema_version": 2').replace(',\n  "repeats": []', "")
+#: The same project, but for Anchor codes, as written by schema version 3, which had none: still read.
+TINY_JSON_V3 = (
+    TINY_JSON.replace('"schema_version": 4', '"schema_version": 3')
+    .replace(', "anchor_code": "47"', "")
+    .replace(', "anchor_code": null', "")
+)
+#: The same, as written by schema version 2, which had no repeats either: still read.
+TINY_JSON_V2 = TINY_JSON_V3.replace('"schema_version": 3', '"schema_version": 2').replace(',\n  "repeats": []', "")
 
 
 def tiny_project() -> Project:
@@ -56,7 +63,10 @@ def tiny_project() -> Project:
         3,
         2,
         name="Tiny",
-        colours=[Colour("c1", "Red", "#FF0000", "circle", "321"), Colour("c2", "Blue", "#0000ff", "triangle_up")],
+        colours=[
+            Colour("c1", "Red", "#FF0000", "circle", "321", "47"),
+            Colour("c2", "Blue", "#0000ff", "triangle_up"),
+        ],
     )
     project.set_cell(1, 0, "c1")
     project.set_cell(0, 1, "c2")
@@ -73,11 +83,28 @@ def test_golden_input():
     assert serialization.loads(TINY_JSON) == tiny_project()
 
 
+def without_anchor_codes(project: Project) -> Project:
+    for colour in project.colours:
+        project.update_colour(dataclasses.replace(colour, anchor_code=None))
+    return project
+
+
 def test_schema_version_2_is_still_read_without_repeats():
     assert '"repeats"' not in TINY_JSON_V2 and '"schema_version": 2' in TINY_JSON_V2
     project = serialization.loads(TINY_JSON_V2)
-    assert project == tiny_project() and project.repeats == ()
-    assert serialization.dumps(project) == TINY_JSON  # written back as version 3
+    assert project == without_anchor_codes(tiny_project()) and project.repeats == ()
+    assert '"schema_version": 4' in serialization.dumps(project)  # written back as version 4
+
+
+def test_schema_version_3_is_still_read_without_anchor_codes():
+    assert "anchor_code" not in TINY_JSON_V3 and '"repeats": []' in TINY_JSON_V3
+    project = serialization.loads(TINY_JSON_V3)
+    assert project == without_anchor_codes(tiny_project())
+    written = serialization.dumps(project)
+    assert '"schema_version": 4' in written and written.count('"anchor_code": null') == 2
+    data = json.loads(TINY_JSON_V3)
+    data["colours"][0]["anchor_code"] = "47"  # version 3 has no Anchor codes
+    assert problems_of(data)[0] == "$.colours[0].anchor_code: unknown key"
 
 
 def test_repeats_are_kept_one_per_line_and_read_back():
@@ -112,8 +139,11 @@ def test_repeats_are_read_strictly():
     assert problems[3].startswith("$.repeats: repeat Repeat(") and "does not fit the 3x2 grid" in problems[3]
     data = doc(schema_version=2)
     data["repeats"] = []
-    assert problems_of(data) == ("$.repeats: schema version 2 has no repeats; write version 3",)
+    assert problems_of(data) == ("$.repeats: schema version 2 has no repeats; write version 3 or later",)
     data = doc()
+    del data["repeats"]
+    assert problems_of(data) == ("$: missing key 'repeats' (schema version 4)",)
+    data = doc(schema_version=3)
     del data["repeats"]
     assert problems_of(data) == ("$: missing key 'repeats' (schema version 3)",)
 
@@ -210,10 +240,10 @@ def test_rejects_other_formats_and_schema_versions():
     assert problems_of(doc(format="something.else")) == (
         "$.format: expected 'stitchroute.project', got the string 'something.else'",
     )
-    (problem,) = problems_of(doc(schema_version=4))
-    assert "newer stitchroute" in problem
+    (problem,) = problems_of(doc(schema_version=5))
+    assert "newer stitchroute" in problem and "this build reads versions 2, 3 and 4" in problem
     assert problems_of(doc(schema_version=1)) == (
-        "$.schema_version: unsupported schema version 1; this build reads versions 2 and 3",
+        "$.schema_version: unsupported schema version 1; this build reads versions 2, 3 and 4",
     )
     data = doc(version=1)
     del data["schema_version"]
@@ -262,10 +292,14 @@ def test_symmetry_is_reserved():
     assert problem.startswith("$.symmetry: is reserved and must be null")
 
 
-def test_dmc_code_is_optional_on_load():
+def test_dmc_and_anchor_codes_are_optional_on_load():
     data = doc()
     del data["colours"][1]["dmc_code"]
+    del data["colours"][1]["anchor_code"]
     assert serialization.project_from_dict(data) == tiny_project()
+    data["colours"][0]["anchor_code"] = " 47"
+    problem = problems_of(data)[0]  # then the cells and ornaments of the colour refused
+    assert problem == "$.colours[0]: colour anchor_code ' 47' must be 1-16 characters without surrounding spaces"
 
 
 def test_reports_every_item_problem_with_its_path():

@@ -86,7 +86,9 @@ names and screen colours from Lord Libidan's DMC colour chart) or the 444
 Anchor flosses (from xstitchify.com's Anchor colour chart), to search by
 number or name and sort by either, with each floss's equivalents in the
 other brand (Lord Libidan's conversion chart). Picking one sets the colour,
-the DMC code and the name. Type a colour in the search box (#bd1136,
+the name, and the DMC and Anchor codes (its own number, and the nearest
+equivalent in the other brand); both codes are kept with the project and
+shown in the PDF key (amendment 16, project schema 4). Type a colour in the search box (#bd1136,
 189 17 54, or hsv 345 91 74), or set one with the Colour button, and the
 four threads nearest to it by CIEDE2000 come first, with their difference.
 Up to 32 flosses, the threads you keep at hand, can be starred as
@@ -121,7 +123,7 @@ src/stitchroute/
     route.py         Thread (ordered items), BacksideMove, CostBreakdown, NeedleStep, Route, Diagnostic
     invariants.py    validate_route / check_route
     determinism.py   pick_best / ranked by (integer cost, canonical key); hole_key, port_key
-    serialization.py JSON save/load, format "stitchroute.project", schema 3 (reads 2);
+    serialization.py JSON save/load, format "stitchroute.project", schema 4 (reads 2 and 3);
                      route JSON, format "stitchroute.route", schema 3 (with a symmetry report), read back strictly
     samples.py       demo pattern
   routing/         routing engine

@@ -1,4 +1,5 @@
-"""JSON save and load for projects (format ``stitchroute.project``, schema version 3; version 2 is read too).
+"""JSON save and load for projects (format ``stitchroute.project``, schema version 4; versions 2 and 3 are read
+too).
 
 Saving is deterministic: the same project content always gives byte-identical
 output, whatever order it was edited in. Cells are written row-major,
@@ -13,6 +14,8 @@ set is ``route_settings.over_diagonal``, which is required. ``symmetry`` is
 reserved and must be ``null``: symmetry is derived from the pattern, not stored.
 ``repeats`` (schema version 3, amendment 13) lists the repeats made in the
 editor, kept for routing; a version 2 file has none and no ``repeats`` key.
+A colour's ``anchor_code`` (schema version 4, amendment 16) is its Anchor
+thread number; files of versions 2 and 3 have no such key.
 
 Routes are written as format ``stitchroute.route``, schema version 2, by
 :func:`dumps_route` and :func:`save_route`, in the same deterministic layout,
@@ -66,9 +69,9 @@ from .route import (
 )
 
 FORMAT_ID = "stitchroute.project"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 #: Older project schema versions this build still reads.
-READABLE_SCHEMA_VERSIONS = (2, 3)
+READABLE_SCHEMA_VERSIONS = (2, 3, 4)
 
 _TOP_KEYS = (
     "format",
@@ -105,7 +108,14 @@ def project_to_dict(project: Project) -> dict[str, Any]:
         "height": project.height,
         "fabric_count": project.fabric_count,
         "colours": [
-            {"id": c.id, "name": c.name, "rgb": c.rgb, "symbol": c.symbol, "dmc_code": c.dmc_code}
+            {
+                "id": c.id,
+                "name": c.name,
+                "rgb": c.rgb,
+                "symbol": c.symbol,
+                "dmc_code": c.dmc_code,
+                "anchor_code": c.anchor_code,
+            }
             for c in project.colours
         ],
         "cells": [{"x": c.x, "y": c.y, "colour": c.colour_id} for c in project.cells],
@@ -515,7 +525,7 @@ def project_from_dict(data: Any) -> Project:
     if data["format"] != FORMAT_ID:
         r.problem("$.format", f"expected {FORMAT_ID!r}, got {_describe(data['format'])}")
     version = r.as_int(data["schema_version"], "$.schema_version")
-    readable = " and ".join(str(v) for v in READABLE_SCHEMA_VERSIONS)
+    readable = ", ".join(str(v) for v in READABLE_SCHEMA_VERSIONS[:-1]) + f" and {READABLE_SCHEMA_VERSIONS[-1]}"
     if version is not None and version > SCHEMA_VERSION:
         r.problem(
             "$.schema_version",
@@ -524,9 +534,9 @@ def project_from_dict(data: Any) -> Project:
     elif version is not None and version not in READABLE_SCHEMA_VERSIONS:
         r.problem("$.schema_version", f"unsupported schema version {version}; this build reads versions {readable}")
     elif version == 2 and "repeats" in data:
-        r.problem("$.repeats", "schema version 2 has no repeats; write version 3")
-    elif version == SCHEMA_VERSION and "repeats" not in data:
-        r.problem("$", f"missing key 'repeats' (schema version {SCHEMA_VERSION})")
+        r.problem("$.repeats", "schema version 2 has no repeats; write version 3 or later")
+    elif version is not None and version >= 3 and "repeats" not in data:
+        r.problem("$", f"missing key 'repeats' (schema version {version})")
     r.fail_if_problems()  # do not guess at the layout of another format or version
 
     name = r.as_str(data["name"], "$.name")
@@ -551,10 +561,14 @@ def project_from_dict(data: Any) -> Project:
 
     for i, item in enumerate(r.as_list(data["colours"], "$.colours")):
         path = f"$.colours[{i}]"
-        if not r.obj(item, path, ("id", "name", "rgb", "symbol"), ("dmc_code",)):
+        optional = ("dmc_code", "anchor_code") if version == SCHEMA_VERSION else ("dmc_code",)
+        if not r.obj(item, path, ("id", "name", "rgb", "symbol"), optional):
             continue
         try:
-            project.add_colour(Colour(item["id"], item["name"], item["rgb"], item["symbol"], item.get("dmc_code")))
+            project.add_colour(
+                Colour(item["id"], item["name"], item["rgb"], item["symbol"], item.get("dmc_code"),
+                       item.get("anchor_code"))
+            )
         except ModelError as exc:
             r.problem(path, str(exc))
 

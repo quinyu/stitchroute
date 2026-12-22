@@ -1,14 +1,14 @@
 {
   "format": "stitchroute.project",
-  "schema_version": 3,
+  "schema_version": 4,
   "name": "green_apple",
   "width": 23,
   "height": 27,
   "fabric_count": 14,
   "colours": [
-    {"id": "green", "name": "Green", "rgb": "#469408", "symbol": "circle", "dmc_code": null},
-    {"id": "dark_green", "name": "Dark green", "rgb": "#1b430a", "symbol": "diamond", "dmc_code": null},
-    {"id": "brown", "name": "Brown", "rgb": "#6e2f0c", "symbol": "square", "dmc_code": null}
+    {"id": "green", "name": "Green", "rgb": "#469408", "symbol": "circle", "dmc_code": null, "anchor_code": null},
+    {"id": "dark_green", "name": "Dark green", "rgb": "#1b430a", "symbol": "diamond", "dmc_code": null, "anchor_code": null},
+    {"id": "brown", "name": "Brown", "rgb": "#6e2f0c", "symbol": "square", "dmc_code": null, "anchor_code": null}
   ],
   "cells": [
     {"x": 5, "y": 0, "colour": "dark_green"},

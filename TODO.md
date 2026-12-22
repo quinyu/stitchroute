@@ -71,9 +71,11 @@ its choices listed in amendment 7.
 - [x] Amendment 15: the Anchor catalogue (444 flosses), the DMC and Anchor
   conversions (446 pairs), and the four nearest threads to a typed or
   dialled colour by CIEDE2000.
-- [ ] Amendment 15, to decide: keep an Anchor code in the project (and the
-  PDF key) beside the DMC code; check the four chart pairs whose colours are
-  far apart (DMC 3818-926, 3866-936, 3857-95, 3859-923).
+- [x] Amendment 16: an Anchor code kept with each colour (project schema 4),
+  in the dialog, the side panel and the PDF key. DMC and Anchor only: no
+  Kreinik.
+- [ ] Amendment 15, to check: the four chart pairs whose colours are far apart
+  (DMC 3818-926, 3866-936, 3857-95, 3859-923).
 
 ## Fixtures
 

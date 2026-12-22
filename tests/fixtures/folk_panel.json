@@ -1,13 +1,13 @@
 {
   "format": "stitchroute.project",
-  "schema_version": 3,
+  "schema_version": 4,
   "name": "folk_panel",
   "width": 135,
   "height": 75,
   "fabric_count": 14,
   "colours": [
-    {"id": "red", "name": "Red", "rgb": "#d1454c", "symbol": "circle", "dmc_code": null},
-    {"id": "black", "name": "Black", "rgb": "#353434", "symbol": "square", "dmc_code": null}
+    {"id": "red", "name": "Red", "rgb": "#d1454c", "symbol": "circle", "dmc_code": null, "anchor_code": null},
+    {"id": "black", "name": "Black", "rgb": "#353434", "symbol": "square", "dmc_code": null, "anchor_code": null}
   ],
   "cells": [
     {"x": 14, "y": 1, "colour": "red"},

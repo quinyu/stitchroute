@@ -1,7 +1,8 @@
 """The side panel of colours (SPEC 7): the palette with its chart symbols, and the thread key.
 
 The table lists each colour in palette order, which is the order colours are stitched in, with its symbol, DMC
-code, how many full crosses and ornaments use it, and, while a route is current, its threads and their length.
+and Anchor codes, how many full crosses and ornaments use it, and, while a route is current, its threads and their
+length.
 The selected row is the colour the tools paint with.
 """
 
@@ -25,8 +26,9 @@ from stitchroute.export.stats import RouteStats
 
 from .symbols import colour_icon
 
-COLUMNS = ("Colour", "DMC", "Crosses", "Orn.", "Threads", "m")
-TIPS = (None, "DMC code", "Full crosses", "Ornaments", "Threads in the current route", "Thread length in metres")
+COLUMNS = ("Colour", "DMC", "Anchor", "Crosses", "Orn.", "Threads", "m")
+TIPS = (None, "DMC code", "Anchor code", "Full crosses", "Ornaments", "Threads in the current route",
+        "Thread length in metres")
 
 
 class PalettePanel(QWidget):
@@ -97,6 +99,7 @@ class PalettePanel(QWidget):
             figures = by_colour.get(colour.id)
             values = [
                 colour.dmc_code or "",
+                colour.anchor_code or "",
                 str(crosses),
                 str(ornaments),
                 str(figures.threads) if figures else "",

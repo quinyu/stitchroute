@@ -46,7 +46,7 @@ def _spin(low: int, high: int, value: int, suffix: str = "") -> QSpinBox:
 
 
 #: The colour a new project starts with, so there is something to paint with.
-FIRST_COLOUR = Colour("black", "Black", "#1a1a1a", "circle", "310")
+FIRST_COLOUR = Colour("black", "Black", "#1a1a1a", "circle", "310", "403")
 
 
 class NewProjectDialog(QDialog):
@@ -114,13 +114,20 @@ class ColourDialog(QDialog):
             self.symbol.setCurrentIndex(self.symbol.findData(colour.symbol))
         self.dmc = QLineEdit(colour.dmc_code or "" if colour else "")
         self.dmc.setPlaceholderText("optional")
+        self.anchor = QLineEdit(colour.anchor_code or "" if colour else "")
+        self.anchor.setPlaceholderText("optional")
         form.addRow("Name", self.name)
         form.addRow("Colour", self.rgb_button)
         form.addRow("Chart symbol", self.symbol)
         form.addRow("DMC code", self.dmc)
+        form.addRow("Anchor code", self.anchor)
         layout.addWidget(_buttons(self))
         self.symbol.currentIndexChanged.connect(self._show)
-        known = find(colour.dmc_code) if colour and Brand.DMC in catalogues else None
+        known = None
+        if colour is not None:
+            known = (find(colour.dmc_code) if Brand.DMC in catalogues else None) or (
+                find(colour.anchor_code, Brand.ANCHOR) if Brand.ANCHOR in catalogues else None
+            )
         #: The name a picked floss gave the colour: picking another renames it only while it still has that name.
         self._floss_name = known.name if known else ""
         if self.picker is not None:
@@ -130,20 +137,24 @@ class ColourDialog(QDialog):
                 self.picker.set_near(colour.rgb)
             self.picker.chosen.connect(self.use_floss)
             self.dmc.textEdited.connect(lambda text: self.picker.select(find(text)))
+            self.anchor.textEdited.connect(lambda text: self.picker.select(find(text, Brand.ANCHOR)))
         self._show()
 
     def use_floss(self, floss: Floss) -> None:
-        """Take the floss's colour, its name unless the colour was given a name of its own, and its DMC code: an
-        Anchor floss's is its DMC equivalent nearest in colour, if the conversion table has one."""
+        """Take the floss's colour, its name unless the colour was given a name of its own, its number as the code
+        of its brand, and as the other brand's code its equivalent nearest in colour, if the conversion table has
+        one (else that code is cleared)."""
         self.rgb = floss.rgb
-        self.dmc.setText(floss.number if floss.brand is Brand.DMC else self._dmc_equivalent(floss))
+        own, other = (self.dmc, self.anchor) if floss.brand is Brand.DMC else (self.anchor, self.dmc)
+        own.setText(floss.number)
+        other.setText(self._equivalent(floss))
         if self.name.text().strip() in ("", self._floss_name):
             self.name.setText(floss.name)
         self._floss_name = floss.name
         self._show()
 
     @staticmethod
-    def _dmc_equivalent(floss: Floss) -> str:
+    def _equivalent(floss: Floss) -> str:
         try:
             found = equivalents(floss)
         except (OSError, ModelError):
@@ -173,8 +184,9 @@ class ColourDialog(QDialog):
         if not name:
             raise ModelError("a colour needs a name")
         dmc = self.dmc.text().strip() or None
+        anchor = self.anchor.text().strip() or None
         colour_id = self._colour.id if self._colour else colour_id_for(name, [c.id for c in self._project.colours])
-        return Colour(colour_id, name, self.rgb, self.symbol.currentData(), dmc)
+        return Colour(colour_id, name, self.rgb, self.symbol.currentData(), dmc, anchor)
 
 
 class PropertiesDialog(QDialog):

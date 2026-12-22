@@ -1,13 +1,13 @@
 {
   "format": "stitchroute.project",
-  "schema_version": 3,
+  "schema_version": 4,
   "name": "three_cherries",
   "width": 22,
   "height": 23,
   "fabric_count": 14,
   "colours": [
-    {"id": "red", "name": "Red", "rgb": "#d01828", "symbol": "diamond", "dmc_code": null},
-    {"id": "black", "name": "Black", "rgb": "#202020", "symbol": "square", "dmc_code": null}
+    {"id": "red", "name": "Red", "rgb": "#d01828", "symbol": "diamond", "dmc_code": null, "anchor_code": null},
+    {"id": "black", "name": "Black", "rgb": "#202020", "symbol": "square", "dmc_code": null, "anchor_code": null}
   ],
   "cells": [
     {"x": 13, "y": 0, "colour": "black"},
