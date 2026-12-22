@@ -4,31 +4,25 @@
 is generated from it by ``tools/make_three_cherries.py`` with the serializer.
 """
 
-import importlib.util
 import json
 from pathlib import Path
 
 import pytest
+from support import load_fixture_tool, moves_inside_regions
 
 from stitchroute.core import serialization
 from stitchroute.core.geometry import StepKind, step_kind
 from stitchroute.core.invariants import validate_route
 from stitchroute.core.model import RouteSettings, Segment
-from stitchroute.core.route import BacksideMove
 from stitchroute.core.serialization import dumps_route
 from stitchroute.routing import detect_symmetry, route_project
-from stitchroute.routing.blocks import BlockKind, decompose
 from stitchroute.routing.compile import check_compiled
 
-ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 TEXT = FIXTURES / "three_cherries.txt"
 JSON = FIXTURES / "three_cherries.json"
 
-_spec = importlib.util.spec_from_file_location("make_three_cherries", ROOT / "tools" / "make_three_cherries.py")
-assert _spec is not None and _spec.loader is not None
-tool = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(tool)
+tool = load_fixture_tool("three_cherries")
 
 #: Golden counts, derived once from the text grid.
 RED_CELLS = 100
@@ -117,18 +111,9 @@ def test_route_is_valid_with_both_colours_and_single_colour_threads(project, rou
 
 def test_no_diagonal_backside_move_inside_any_4_connected_region(project, route):
     """Every move between the first and last stitch of a solid block or single cross is one orthogonal step."""
-    regions = [
-        b for colour in ("red", "black") for b in decompose(project, colour)[0] if b.kind in (BlockKind.SOLID, BlockKind.SINGLE)
-    ]
+    regions = moves_inside_regions(project, route)
     assert regions
-    for block in regions:
-        cells = set(block.cells)
-        thread = next(t for t in route.threads if any(isinstance(i, Segment) and i.cell in cells for i in t.items))
-        positions = [k for k, i in enumerate(thread.items) if isinstance(i, Segment) and i.cell in cells]
-        run = thread.items[positions[0] : positions[-1] + 1]
-        assert sum(isinstance(i, Segment) for i in run) == 2 * len(cells)  # the block is stitched in one run
-        moves = [i for i in run if isinstance(i, BacksideMove)]
-        assert not [m for m in moves if any(step_kind(a, b) is StepKind.DIAGONAL for a, b in zip(m.path, m.path[1:]))]
+    for moves in regions.values():
         assert all(m.length == 1 and step_kind(m.p1, m.p2) is StepKind.ORTHOGONAL for m in moves)
 
 

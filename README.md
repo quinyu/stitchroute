@@ -80,7 +80,9 @@ src/stitchroute/
 tests/
   fixtures/        text-grid fixtures and the project JSON generated from them
 tools/
-  make_three_cherries.py  regenerates tests/fixtures/three_cherries.json from its text grid
+  text_fixtures.py        text grid -> project JSON (checks size and alphabet, uses the serializer)
+  make_three_cherries.py  regenerates tests/fixtures/three_cherries.json
+  make_slavic_emblem.py   regenerates tests/fixtures/slavic_emblem.json
 ```
 
 ## Conventions

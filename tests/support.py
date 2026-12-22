@@ -6,12 +6,19 @@ paths and every unit step costs 1.
 
 from __future__ import annotations
 
+import importlib.util
 from collections.abc import Callable, Iterable
+from pathlib import Path
+from types import ModuleType
 
 from stitchroute.core.geometry import Hole
 from stitchroute.core.model import Colour, Ornament, OrnamentKind, Project, Segment
 from stitchroute.core.route import BacksideMove, CostBreakdown, Route, Thread
+from stitchroute.routing.blocks import BlockKind, decompose
 from stitchroute.routing.compile import compile_route
+from stitchroute.routing.segments import colours_in_use
+
+ROOT = Path(__file__).resolve().parent.parent
 
 RED = Colour("red", "Red", "#cc0000", "circle", "321")
 BLUE = Colour("blue", "Blue", "#0000cc", "square")
@@ -116,3 +123,31 @@ def map_route(route: Route, hole_map: Callable[[Hole], Hole], cell_map) -> Route
                 items.append(BacksideMove(tuple(hole_map(h) for h in item.path), item.step_costs))
         threads.append(Thread(t.colour_id, tuple(items), t.cost_breakdown))
     return compile_route(threads)
+
+
+def load_fixture_tool(name: str) -> ModuleType:
+    """The generator script ``tools/make_<name>.py`` of a text-grid fixture, loaded as a module."""
+    spec = importlib.util.spec_from_file_location(f"make_{name}", ROOT / "tools" / f"make_{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def moves_inside_regions(project: Project, route: Route) -> dict[str, list[BacksideMove]]:
+    """The backside moves between the first and last stitch of each solid block or single cross, by block id.
+
+    Every such 4-connected region must be stitched in one run of one thread.
+    """
+    found: dict[str, list[BacksideMove]] = {}
+    for colour_id in colours_in_use(project):
+        for block in decompose(project, colour_id)[0]:
+            if block.kind not in (BlockKind.SOLID, BlockKind.SINGLE):
+                continue
+            cells = set(block.cells)
+            thread = next(t for t in route.threads if any(isinstance(i, Segment) and i.cell in cells for i in t.items))
+            positions = [k for k, i in enumerate(thread.items) if isinstance(i, Segment) and i.cell in cells]
+            run = thread.items[positions[0] : positions[-1] + 1]
+            assert sum(isinstance(i, Segment) for i in run) == 2 * len(cells), f"{block.id} is not one run"
+            found[block.id] = [i for i in run if isinstance(i, BacksideMove)]
+    return found
