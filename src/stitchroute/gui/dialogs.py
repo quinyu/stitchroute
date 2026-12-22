@@ -16,13 +16,16 @@ from PySide6.QtWidgets import (
     QListWidget,
     QPushButton,
     QSpinBox,
+    QVBoxLayout,
     QWidget,
 )
 
 from stitchroute.core.errors import ModelError
 from stitchroute.core.model import DEFAULT_FABRIC_COUNT, MAX_GRID_SIZE, SYMBOL_SHAPES, Colour, Project, Repeat, RepeatAxis
 from stitchroute.editing import colour_id_for, crop_box, pattern_extent, repeat_position_text
+from stitchroute.flosses import Brand, Floss, catalogue, find
 
+from .floss_picker import FlossPicker
 from .symbols import colour_icon
 
 
@@ -79,7 +82,19 @@ class ColourDialog(QDialog):
         self._project = project
         self._colour = colour
         self.setWindowTitle("Edit colour" if colour else "Add colour")
-        form = QFormLayout(self)
+        layout = QVBoxLayout(self)
+        try:
+            flosses = catalogue(Brand.DMC)
+        except (OSError, ModelError) as exc:  # a broken install: the dialog still works without the list
+            flosses = ()
+            layout.addWidget(QLabel(f"The DMC colour list could not be read: {exc}"))
+        self.picker = FlossPicker(flosses) if flosses else None
+        if self.picker is not None:
+            layout.addWidget(QLabel("Pick a DMC thread, or set the colour below:"))
+            layout.addWidget(self.picker, 1)
+            self.resize(560, 640)
+        form = QFormLayout()
+        layout.addLayout(form)
         self.name = QLineEdit(colour.name if colour else "")
         self.rgb = colour.rgb if colour else "#c62828"
         self.rgb_button = QPushButton()
@@ -97,8 +112,24 @@ class ColourDialog(QDialog):
         form.addRow("Colour", self.rgb_button)
         form.addRow("Chart symbol", self.symbol)
         form.addRow("DMC code", self.dmc)
-        form.addRow(_buttons(self))
+        layout.addWidget(_buttons(self))
         self.symbol.currentIndexChanged.connect(self._show)
+        known = find(colour.dmc_code) if colour and flosses else None
+        #: The name a picked floss gave the colour: picking another renames it only while it still has that name.
+        self._floss_name = known.name if known else ""
+        if self.picker is not None:
+            self.picker.select(known)
+            self.picker.chosen.connect(self.use_floss)
+            self.dmc.textEdited.connect(lambda text: self.picker.select(find(text)))
+        self._show()
+
+    def use_floss(self, floss: Floss) -> None:
+        """Take the floss's colour and number, and its name unless the colour was given a name of its own."""
+        self.rgb = floss.rgb
+        self.dmc.setText(floss.number)
+        if self.name.text().strip() in ("", self._floss_name):
+            self.name.setText(floss.name)
+        self._floss_name = floss.name
         self._show()
 
     def _pick(self) -> None:

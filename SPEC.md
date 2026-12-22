@@ -755,8 +755,12 @@ src/stitchroute/
     route_panel.py      # settings, compute, the route's threads and warnings
     replay_panel.py     # milestone 7: replay controls, views and the step table
     replay_model.py     # the step table's rows, as the PDF writes them
+    floss_picker.py     # amendment 15: a brand's flosses to pick a colour from, favourites first
+    settings.py         # the user's settings: the favourite flosses
   editing.py            # milestone 6: the edit session, undo, fills, crop and repeats (amendments 10 to 13)
   replay.py             # milestone 7: replay positions, the needle, jumps and step words, headless
+  flosses.py            # amendment 15: thread catalogues, their order, search and favourites, headless
+  data/                 # the catalogues: dmc.csv (number, name, rgb)
   cli.py                # validate and route; export-pdf later
 tests/
 ```
@@ -1572,3 +1576,38 @@ Implementation choices made for amendment 14 (to confirm):
   turned either way (pixels, clicks, the middle kept, the split view in step), clicks that never edit, a stale route
   and its undo, and no route.
 - Not done: exporting the replay (as frames or a video).
+
+### Amendment 15: thread catalogues and favourites
+
+Ruling (from the user): import the colour data, numbers, names and RGB values, of DMC and Anchor flosses, and the
+conversions between them; start with DMC, from https://lordlibidan.com/dmc-color-chart/. As a stitcher seldom has
+more than 20 to 30 colours, up to 32 can be favourites, shown at the top of the list whether it is sorted by name
+or by number.
+
+Implementation choices made for amendment 15 (to confirm):
+
+- `stitchroute/flosses.py`, headless and standard library only, reads a brand's catalogue, packaged as
+  `stitchroute/data/<brand>.csv` with the columns `number,name,rgb` after `#` lines saying where it came from.
+  `tools/make_flosses.py` makes the file from the chart page saved as HTML: it reads each table row's swatch
+  colour, number and name with the standard library's HTML parser; nothing on the page is run.
+- DMC: the 501 flosses the page lists (read on 22 December 2026), with its "commonly used (unofficial) names" and
+  their "(US only)" notes. A note's pointer to further reading is dropped (868 is "Hazel Nut Brown (disputed)").
+  Blanc and White are both kept, with the same colour, as the page has them. Numbers are written as the page
+  writes them (`Blanc`, `Ecru`, `1` to `35`, ...) and found in any letter case. Screen colours are approximate.
+- Order: by number, in shade-card order, codes with letters first (B5200, Blanc, Ecru, White, alphabetically) and
+  then plain numbers by value; or by name, alphabetically in any case, the number breaking ties. A search finds a
+  floss whose number starts with the text or whose name contains it.
+- Favourites: at most 32, listed first in the same order as the rest, with a star and in bold. A click on the star
+  column, or the button under the list, makes the current floss a favourite or no longer one; with 32 already the
+  button is disabled, and a click on a star says to take one off first. They belong to the stitcher, not to a
+  project: they are kept in the user's settings (an INI file in the user's settings folder, key
+  `flosses/favourites`, as `DMC 310` and the like), not in project files.
+- The list is in the Add colour and Edit colour dialogs, above the fields. Picking a floss sets the colour and the
+  DMC code, and the name unless the colour has a name of its own: the name changes only while it is empty, or still
+  the name of the floss picked before (when editing, of the colour's own DMC code). Typing a DMC code moves the list
+  to it and changes nothing else. Opening the dialog changes nothing: an edited colour keeps its own RGB until a
+  floss is picked.
+- Tests: `tests/test_flosses.py` (order, search, errors, favourites, the packaged DMC catalogue) and
+  `tests/test_gui_flosses.py` (the list, stars, the limit, the dialogs). The conftest keeps GUI settings in a
+  temporary folder.
+- Not yet: Anchor and the conversions between the brands.
