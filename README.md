@@ -102,6 +102,7 @@ tools/
   make_slavic_emblem.py   regenerates tests/fixtures/slavic_emblem.json
   make_two_emblems_mirror_v.py  composes two_emblems_mirror_v.txt from the emblem, then its JSON
   make_green_apple.py     regenerates tests/fixtures/green_apple.json
+  make_red_currant.py     regenerates tests/fixtures/red_currant.json
 ```
 
 ## Conventions

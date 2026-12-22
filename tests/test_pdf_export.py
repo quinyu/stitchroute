@@ -41,7 +41,7 @@ from stitchroute.export.stats import (  # noqa: E402
 )
 from stitchroute.routing import route_project  # noqa: E402
 
-FIXTURES = ["three_cherries", "slavic_emblem", "two_emblems_mirror_v", "green_apple"]
+FIXTURES = ["three_cherries", "slavic_emblem", "two_emblems_mirror_v", "green_apple", "red_currant"]
 
 
 def fixture(name):
@@ -370,7 +370,7 @@ def text_boxes(page) -> list[tuple[str, float, float, float, float]]:
     return boxes
 
 
-@pytest.mark.parametrize("name", ["three_cherries", "green_apple", "demo", "symbols"])
+@pytest.mark.parametrize("name", ["three_cherries", "green_apple", "red_currant", "demo", "symbols"])
 def test_no_two_texts_on_a_page_overlap(name):
     if name == "demo":
         project = demo_project()

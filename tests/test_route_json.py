@@ -21,7 +21,9 @@ def round_trips(route) -> bool:
     return dumps_route(back) == text and back == route
 
 
-@pytest.mark.parametrize("name", ["three_cherries", "slavic_emblem", "two_emblems_mirror_v", "green_apple"])
+@pytest.mark.parametrize(
+    "name", ["three_cherries", "slavic_emblem", "two_emblems_mirror_v", "green_apple", "red_currant"]
+)
 def test_fixture_routes_round_trip(name):
     route = route_project(serialization.load(f"tests/fixtures/{name}.json"))
     assert round_trips(route)
