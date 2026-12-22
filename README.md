@@ -78,6 +78,9 @@ src/stitchroute/
   gui/             PySide6 only: app.py, main_window.py, chart_view.py
   cli.py           python -m stitchroute.cli validate | route
 tests/
+  fixtures/        text-grid fixtures and the project JSON generated from them
+tools/
+  make_three_cherries.py  regenerates tests/fixtures/three_cherries.json from its text grid
 ```
 
 ## Conventions
