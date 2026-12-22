@@ -103,6 +103,7 @@ tools/
   make_two_emblems_mirror_v.py  composes two_emblems_mirror_v.txt from the emblem, then its JSON
   make_green_apple.py     regenerates tests/fixtures/green_apple.json
   make_red_currant.py     regenerates tests/fixtures/red_currant.json
+  make_folk_panel.py      regenerates tests/fixtures/folk_panel.json
 ```
 
 ## Conventions
