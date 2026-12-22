@@ -161,7 +161,20 @@ def test_the_diamond_rings_have_no_seam_warnings(route):
     """Each small ring is three diagonal chains; copied by the half turn, they keep alternating directions."""
     seams = [d.message for d in route.diagnostics if d.code == "symmetry_seam_nonunit"]
     assert not [m for m in seams if m.count("block chain-dr-") == 2]
-    assert len(seams) == 6
+    assert len(seams) == 7
+
+
+def test_no_thread_is_left_over_far_away(route):
+    """Moving single threads to where they fit (amendment 9): no thread starts more than 49 cells from the last
+    one's end; nearest first alone left one 143 cells away. Eight threads more now join their neighbours by travel."""
+    jumps = []
+    for a, b in zip(route.threads, route.threads[1:]):
+        if a.colour_id == b.colour_id:
+            end = [s for s in a.items if isinstance(s, Segment)][-1].p2
+            start = next(s for s in b.items if isinstance(s, Segment)).p1
+            jumps.append(abs(start.x - end.x) + abs(start.y - end.y))
+    assert max(jumps) == 49
+    assert len(route.threads) == 68
 
 
 def test_routing_is_deterministic():

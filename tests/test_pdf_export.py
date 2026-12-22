@@ -343,7 +343,7 @@ def test_the_symmetry_report_has_the_whole_pattern_and_each_band():
     assert ("subheading", "Whole pattern") in lines
     assert any(t.startswith("period (43, 0) [translate_43_0]") for t in text)
     assert any("[mirror_v_1_0_42]" in t for t in text)
-    assert any(t.startswith("Band ") for t in text)
+    assert "Band band_0: rows 1 to 55, columns 1 to 84" in text
     assert any(t.startswith("Composite translation: translate_43_0") for t in text)
     assert "Blocks routed as copies (+1 generators): 1; re-solved on their own (-1 generators): 0." in text
     assert symmetry_lines(None) == [("heading", "Symmetry"), ("text", "Not detected for this route.")]
@@ -442,10 +442,13 @@ def test_export_pdf_writes_the_planned_pages(routed, tmp_path, capsys):
 
 def test_export_pdf_refuses_a_broken_route_file(routed, tmp_path, capsys):
     project, route = routed
-    route.write_text(route.read_text().replace('"schema_version": 2', '"schema_version": 1'))
+    text = route.read_text()
+    assert '"schema_version": 3' in text
+    route.write_text(text.replace('"schema_version": 3', '"schema_version": 2'))
     out = tmp_path / "out.pdf"
     assert cli.main(["export-pdf", str(project), str(route), "-o", str(out)]) == 1
-    assert "invalid route file" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "invalid route file" in err and "schema version 2 gives no band column ranges" in err
     assert not out.exists()
 
 

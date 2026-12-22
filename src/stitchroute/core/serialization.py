@@ -137,7 +137,7 @@ def _write_atomically(path: str | os.PathLike[str], text: str) -> None:
 
 
 ROUTE_FORMAT_ID = "stitchroute.route"
-ROUTE_SCHEMA_VERSION = 2
+ROUTE_SCHEMA_VERSION = 3
 
 
 def _hole(hole: Hole | None) -> list[int] | None:
@@ -189,6 +189,7 @@ def _symmetry_doc(symmetry: RouteSymmetry | None) -> dict[str, Any] | None:
         {
             "band_id": band.band_id,
             "y_range": list(band.y_range),
+            "x_range": list(band.x_range),
             "primitive_generators": [_generator_doc(g) for g in band.primitive_generators],
             "composite_translation": (
                 None if band.composite_translation is None else _generator_doc(band.composite_translation)
@@ -602,6 +603,7 @@ _GENERATOR_KEYS = ("id", "kind", "vector", "axis", "orientation_sign", "preserve
 _BAND_KEYS = (
     "band_id",
     "y_range",
+    "x_range",
     "primitive_generators",
     "composite_translation",
     "motif_repeat_type",
@@ -651,7 +653,12 @@ def route_from_dict(data: Any) -> Route:
     elif version == 1:
         r.problem(
             "$.schema_version",
-            "schema version 1 lists no copied or re-solved block ids; route the project again to write version 2",
+            "schema version 1 lists no copied or re-solved block ids; route the project again to write version 3",
+        )
+    elif version == 2:
+        r.problem(
+            "$.schema_version",
+            "schema version 2 gives no band column ranges; route the project again to write version 3",
         )
     elif version is not None and version != ROUTE_SCHEMA_VERSION:
         r.problem(
@@ -821,6 +828,7 @@ def _read_band(r: _Reader, value: Any, path: str) -> BandSymmetry | None:
         return None
     band_id = r.as_str(value["band_id"], f"{path}.band_id")
     y_range = _read_int_list(r, value["y_range"], f"{path}.y_range", 2)
+    x_range = _read_int_list(r, value["x_range"], f"{path}.x_range", 2)
     primitive = _read_generators(r, value["primitive_generators"], f"{path}.primitive_generators")
     composite = None
     if value["composite_translation"] is not None:
@@ -829,11 +837,13 @@ def _read_band(r: _Reader, value: Any, path: str) -> BandSymmetry | None:
     copy = _read_generators(r, value["route_copy_generators"], f"{path}.route_copy_generators")
     resolve = _read_generators(r, value["re_solve_generators"], f"{path}.re_solve_generators")
     selfsym = _read_strings(r, value["self_symmetric_components"], f"{path}.self_symmetric_components")
-    if None in (band_id, y_range, primitive, repeat, copy, resolve, selfsym):
+    if None in (band_id, y_range, x_range, primitive, repeat, copy, resolve, selfsym):
         return None
     if value["composite_translation"] is not None and composite is None:
         return None
-    return _read_model(r, path, lambda: BandSymmetry(band_id, y_range, primitive, composite, repeat, copy, resolve, selfsym))
+    return _read_model(
+        r, path, lambda: BandSymmetry(band_id, y_range, x_range, primitive, composite, repeat, copy, resolve, selfsym)
+    )
 
 
 def _read_route_symmetry(r: _Reader, value: Any, path: str) -> RouteSymmetry | None:

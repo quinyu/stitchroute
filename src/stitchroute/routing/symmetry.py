@@ -13,7 +13,11 @@ Detection (no floats, no tolerances):
   a diagonal ornament or a vertical edge ornament; a horizontal edge ornament
   on hole row ``k`` marks rows ``k - 1`` and ``k`` (both cells it borders,
   inside the grid). Bands are the maximal runs of non-empty rows, top to
-  bottom, named ``band_0``, ``band_1``, ...
+  bottom. If that gives one band, it does not repeat (no translation, for all
+  colours or any colour layer) and one of its runs of non-empty columns does,
+  it is split at its empty columns instead, left to right: strips side by side
+  with different repeats (amendment 9). Bands are named ``band_0``,
+  ``band_1``, ... in that order.
 * Translations: the minimal ``(tx, ty)`` with ``tx, ty >= 0``, not both 0,
   in the order ``tx + ty``, then ``ty``, then ``tx``, that agrees with the
   pattern wherever the shifted pattern overlaps the token bounding box (in
@@ -308,6 +312,16 @@ def token_rows(token: Token, height: int) -> tuple[int, ...]:
         return (min(token[2], token[4]),)
     k = token[2]  # horizontal edge on hole row k: both cells it borders
     return tuple(r for r in (k - 1, k) if 0 <= r < height)
+
+
+def token_columns(token: Token, width: int) -> tuple[int, ...]:
+    """The cell columns a token makes non-empty (see :func:`split_into_bands`)."""
+    if token[0] != "orthogonal":
+        return (token[1],)
+    if token[2] == token[4]:  # horizontal edge: the column it runs along
+        return (min(token[1], token[3]),)
+    k = token[1]  # vertical edge on hole column k: both cells it borders
+    return tuple(c for c in (k - 1, k) if 0 <= c < width)
 
 
 def _box(tokens: Iterable[Token]) -> Box:
@@ -627,32 +641,68 @@ def composite_partners(tokens: TokenSet, found: Detected, t: Isometry) -> list[I
 class Band:
     band_id: str
     y_range: tuple[int, int]  # cell rows y0 <= y < y1
+    x_range: tuple[int, int]  # cell columns x0 <= x < x1
     tokens: tuple[Token, ...]
 
-    def contains_row(self, y: int) -> bool:
-        return self.y_range[0] <= y < self.y_range[1]
+    def contains(self, x: int, y: int) -> bool:
+        return self.y_range[0] <= y < self.y_range[1] and self.x_range[0] <= x < self.x_range[1]
+
+
+def _runs(marked: Iterable[int]) -> list[tuple[int, int]]:
+    """Maximal runs ``[a, b)`` of consecutive marked integers, in order."""
+    runs: list[tuple[int, int]] = []
+    for k in sorted(set(marked)):
+        if runs and runs[-1][1] == k:
+            runs[-1] = (runs[-1][0], k + 1)
+        else:
+            runs.append((k, k + 1))
+    return runs
+
+
+def _repeats(tokens: Sequence[Token], palette: Sequence[str]) -> bool:
+    """Whether the tokens, or the tokens of one colour, have a translation."""
+    layers = [tokens] + [[t for t in tokens if token_colour(t) == c] for c in palette]
+    return any(found.translations for found in (detect(TokenSet.of(layer)) for layer in layers if layer))
+
+
+def _split(project: Project) -> tuple[tuple[Band, ...], bool]:
+    """The bands, and whether a single band of rows was split at its empty columns."""
+    tokens = pattern_tokens(project)
+    palette = [c.id for c in project.colours]
+    rows = _runs(r for token in tokens for r in token_rows(token, project.height))
+    rects: list[tuple[tuple[int, int], tuple[int, int]]] = []
+    if len(rows) == 1 and not _repeats(tokens, palette):
+        columns = _runs(c for t in tokens for c in token_columns(t, project.width))
+        parts = [[t for t in tokens if x0 <= min(token_columns(t, project.width)) < x1] for x0, x1 in columns]
+        if len(columns) > 1 and any(_repeats(part, palette) for part in parts):
+            rects = [(rows[0], run) for run in columns]
+    by_columns = bool(rects)
+    if not by_columns:
+        for y0, y1 in rows:
+            inside = [t for t in tokens if y0 <= min(token_rows(t, project.height)) < y1]
+            marked = [c for t in inside for c in token_columns(t, project.width)]
+            rects.append(((y0, y1), (min(marked), max(marked) + 1)))
+    members: list[list[Token]] = [[] for _ in rects]
+    for token in tokens:
+        row, column = min(token_rows(token, project.height)), min(token_columns(token, project.width))
+        k = next(i for i, ((y0, y1), (x0, x1)) in enumerate(rects) if y0 <= row < y1 and x0 <= column < x1)
+        members[k].append(token)
+    bands = tuple(
+        Band(f"band_{i}", y_range, x_range, tuple(m)) for i, ((y_range, x_range), m) in enumerate(zip(rects, members))
+    )
+    return bands, by_columns
 
 
 def split_into_bands(project: Project) -> tuple[Band, ...]:
-    """Maximal runs of non-empty rows, top to bottom; each token goes to the band of its first row.
+    """Maximal runs of non-empty rows, top to bottom, or strips of columns (amendment 9).
 
-    Bands are not split further into connected components (a later refinement).
+    A single band of rows that does not repeat, though one of its runs of
+    non-empty columns does, is split at its empty columns. Each token goes to
+    the band of its first row, and then of its first column; a band's
+    ``x_range`` is the run of columns its tokens mark. Bands are not split
+    further into connected components.
     """
-    tokens = pattern_tokens(project)
-    marked: set[int] = set()
-    for token in tokens:
-        marked.update(token_rows(token, project.height))
-    runs: list[tuple[int, int]] = []
-    for row in sorted(marked):
-        if runs and runs[-1][1] == row:
-            runs[-1] = (runs[-1][0], row + 1)
-        else:
-            runs.append((row, row + 1))
-    members: list[list[Token]] = [[] for _ in runs]
-    for token in tokens:
-        row = min(token_rows(token, project.height))
-        members[next(i for i, (y0, y1) in enumerate(runs) if y0 <= row < y1)].append(token)
-    return tuple(Band(f"band_{i}", run, tuple(m)) for i, (run, m) in enumerate(zip(runs, members)))
+    return _split(project)[0]
 
 
 # -- the whole analysis -------------------------------------------------------
@@ -669,20 +719,21 @@ class SymmetryAnalysis:
     #: Per band: for each colour, the generators only that colour layer has.
     layer_generators: tuple[dict[str, tuple[Generator, ...]], ...]
 
-    def band_index(self, row: int) -> int | None:
-        return next((i for i, band in enumerate(self.bands) if band.contains_row(row)), None)
+    def band_index(self, cell: Cell) -> int | None:
+        return next((i for i, band in enumerate(self.bands) if band.contains(*cell)), None)
 
-    def applicable(self, row: int, colour_id: str) -> tuple[Generator, ...]:
-        """Generators for routing a block of ``colour_id`` whose first cell is in ``row``.
+    def applicable(self, cell: Cell, colour_id: str) -> tuple[Generator, ...]:
+        """Generators for routing a block of ``colour_id`` whose first cell is ``cell``.
 
-        The band's all-colour generators, the whole pattern's and the colour
-        layer's, each geometry once (the all-colour one kept), in canonical order.
+        The band's all-colour generators, the whole pattern's (those of all
+        colours, then this colour layer's) and the band's colour layer's, each
+        geometry once (the first kept), in canonical order.
         """
-        i = self.band_index(row)
+        i = self.band_index(cell)
         candidates: list[Generator] = []
         if i is not None:
             candidates += self.band_generators[i]
-        candidates += self.info.global_generators
+        candidates += [g for g in self.info.global_generators if g.colour_id in (None, colour_id)]
         if i is not None:
             candidates += self.layer_generators[i].get(colour_id, ())
         seen: set = set()
@@ -705,9 +756,20 @@ def _cells_image(iso: Isometry, cells: Iterable[Cell]) -> frozenset[Cell]:
 def analyse_symmetry(project: Project) -> SymmetryAnalysis:
     """Detect the symmetry of every band, colour layer and the whole pattern."""
     palette = [c.id for c in project.colours]
-    bands = split_into_bands(project)
-    global_found = detect(TokenSet.of(pattern_tokens(project)))
+    bands, by_columns = _split(project)
+    all_tokens = pattern_tokens(project)
+    global_found = detect(TokenSet.of(all_tokens))
     global_generators = _generators(global_found)
+    if by_columns:
+        # The band of rows would have had the whole pattern's colour-layer generators: keep them (amendment 9).
+        whole_geometries = {g.geometry for g in global_generators}
+        global_layers: list[Generator] = []
+        for colour_id in palette:
+            layer = TokenSet.of(t for t in all_tokens if token_colour(t) == colour_id)
+            if layer is not None:
+                found = _generators(detect(layer), colour_id)
+                global_layers += [g for g in found if g.geometry not in whole_geometries]
+        global_generators += tuple(sorted(global_layers, key=lambda g: generator_order(g, palette)))
 
     band_generators: list[tuple[Generator, ...]] = []
     layer_generators: list[dict[str, tuple[Generator, ...]]] = []
@@ -739,6 +801,7 @@ def analyse_symmetry(project: Project) -> SymmetryAnalysis:
             dict(
                 band_id=band.band_id,
                 y_range=band.y_range,
+                x_range=band.x_range,
                 primitive_generators=_generators(Detected(found.translations, tuple(primitive_points(found.points)))),
                 composite_translation=make_generator(composite) if composite is not None else None,
                 motif_repeat_type=(
@@ -756,12 +819,11 @@ def analyse_symmetry(project: Project) -> SymmetryAnalysis:
     for colour_id in colours_in_use(project):
         cross_blocks, _ = decompose(project, colour_id)
         for block in cross_blocks:
-            row = block.cells[0][1]
-            i = analysis.band_index(row)
+            i = analysis.band_index(block.cells[0])
             if i is None:
                 continue
             cells = frozenset(block.cells)
-            for g in analysis.applicable(row, colour_id):
+            for g in analysis.applicable(block.cells[0], colour_id):
                 if g.orientation_sign == -1 and _cells_image(generator_isometry(g), cells) == cells:
                     self_symmetric[i].append(block)
                     break
@@ -863,7 +925,7 @@ def plan_colour(
     over = project.route_settings.over_diagonal
     blocks, _ = decompose(project, colour_id)
     by_cells = {frozenset(b.cells): b for b in blocks}
-    generators = {b.id: analysis.applicable(b.cells[0][1], colour_id) for b in blocks}
+    generators = {b.id: analysis.applicable(b.cells[0], colour_id) for b in blocks}
     isometries = {g.id: generator_isometry(g) for gs in generators.values() for g in gs}
 
     def images(block: Block, sign: int):
@@ -1058,6 +1120,7 @@ __all__ = [
     "rot90",
     "seam_diagnostic",
     "split_into_bands",
+    "token_columns",
     "token_rows",
     "transform_items",
     "transform_token",

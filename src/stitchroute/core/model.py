@@ -429,10 +429,11 @@ class Generator:
 
 @dataclass(frozen=True, slots=True)
 class BandSymmetry:
-    """The symmetry of one band: rows ``y_range[0] <= y < y_range[1]``."""
+    """The symmetry of one band: rows ``y_range[0] <= y < y_range[1]``, columns ``x_range[0] <= x < x_range[1]``."""
 
     band_id: str
     y_range: tuple[int, int]
+    x_range: tuple[int, int]
     primitive_generators: tuple[Generator, ...] = ()
     composite_translation: Generator | None = None
     motif_repeat_type: MotifRepeatType = MotifRepeatType.FRONT_FRONT
@@ -446,6 +447,7 @@ class BandSymmetry:
     def __post_init__(self) -> None:
         _require_str(self.band_id, "band id")
         _int_tuple(self.y_range, 2, "band y_range")
+        _int_tuple(self.x_range, 2, "band x_range")
         for name in ("primitive_generators", "route_copy_generators", "re_solve_generators", "self_symmetric_components"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
         if any(g.orientation_sign != 1 for g in self.route_copy_generators):

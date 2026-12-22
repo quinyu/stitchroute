@@ -279,6 +279,20 @@ def test_threads_follow_each_other_nearest_first():
     assert len([d for d in route.diagnostics if d.code == "thread_break"]) == 5
 
 
+def test_a_thread_left_over_moves_to_where_it_fits():
+    """Four dominoes down the left and one top right, every gap a thread break (amendment 9).
+
+    Nearest first goes down the column from the top-left domino and leaves the top-right one to the end, with a
+    long jump back up. Moved, it comes second: out to it and back costs less than that jump.
+    """
+    cells = [(x + dx, y) for x, y in [(0, 0), (0, 7), (0, 14), (0, 21), (12, 0)] for dx in (0, 1)]
+    p = project(cells, width=16, height=24)
+    route = route_project(p)
+    assert_valid(p, route)
+    starts = [next(i.cell for i in t.items if not isinstance(i, BacksideMove)) for t in route.threads]
+    assert starts == [(0, 0), (12, 0), (0, 7), (0, 14), (0, 21)]
+
+
 def test_thread_breaks_when_travel_is_longer_than_max_travel_length():
     join = max(moves(route_project(_two_blocks(thread_break_cost=100))), key=lambda m: m.length)
     p = _two_blocks(thread_break_cost=100, max_travel_length=join.length)

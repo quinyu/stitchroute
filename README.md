@@ -16,10 +16,11 @@ backside move inside a region is one orthogonal step. Straight chains of
 separate cells (diagonal, or with a one-cell gap) are stitched one cross at
 a time by Lemma 2. Blocks are ordered by nearest neighbour and 2-opt on
 integer travel costs, then whole threads by nearest neighbour, so threads
-follow each other across the pattern without jumping (amendment 8).
-Ornaments are worked along the path of their colour (amendment 5): between
-blocks, or inside a block when one orthogonal step leads to the ornament and
-one leads on to the next cross.
+follow each other across the pattern without jumping (amendment 8); a thread
+left over far away moves to where it fits (amendment 9). Ornaments are
+worked along the path of their colour (amendment 5): between blocks, or
+inside a block when one orthogonal step leads to the ornament and one leads
+on to the next cross.
 
 Milestone 3 routes every colour: each colour independently with the
 single-colour engine, the colour groups stitched in palette order, each
@@ -27,12 +28,13 @@ thread in one colour. The route reports its colours, colour changes and
 their total cost.
 
 Milestone 4 detects symmetry exactly on integer token grids, per horizontal
-band, per colour layer and for the whole pattern, and copies the route of a
-solved block to its images under orientation-preserving generators
-(translations, half turns, diagonal mirrors). Nothing is copied across a
-mirror in a vertical or horizontal axis or a quarter turn: those swap `/` and
-`\` and would break the global over-diagonal, so such blocks are solved on
-their own. GUI editing and replay come in later milestones.
+band (or per strip of columns, amendment 9), per colour layer and for the
+whole pattern, and copies the route of a solved block to its images under
+orientation-preserving generators (translations, half turns, diagonal
+mirrors). Nothing is copied across a mirror in a vertical or horizontal axis
+or a quarter turn: those swap `/` and `\` and would break the global
+over-diagonal, so such blocks are solved on their own. GUI editing and
+replay come in later milestones.
 
 Amendment 5 lets ornaments join the full crosses' path instead of always
 following them: they are sequenced with the cross blocks of their colour,
@@ -45,7 +47,7 @@ with the colour key and page map, symbol chart pages with page overlap,
 one route page per thread with arrows, dashed travel and stitch numbers,
 report pages with stitch counts, thread lengths, move classes and the
 symmetry report, and an optional step table. Route files are read back
-strictly (route schema 2). The output is byte for byte reproducible.
+strictly (route schema 3). The output is byte for byte reproducible.
 
 ## Running
 
@@ -75,7 +77,7 @@ src/stitchroute/
     invariants.py    validate_route / check_route
     determinism.py   pick_best / ranked by (integer cost, canonical key); hole_key, port_key
     serialization.py JSON save/load, format "stitchroute.project", schema 2;
-                     route JSON, format "stitchroute.route", schema 2 (with a symmetry report), read back strictly
+                     route JSON, format "stitchroute.route", schema 3 (with a symmetry report), read back strictly
     samples.py       demo pattern
   routing/         routing engine
     segments.py      front segments of a colour
@@ -182,11 +184,13 @@ tools/
   map tokens through their holes; everything is integer, axes and rotation
   centres are written in lowest terms (`a*x + b*y = c`, or the centre
   `(a/c, b/c)`).
-* Bands are maximal runs of non-empty rows. Each band, each colour layer of
-  a band and the whole pattern are searched for every minimal independent
-  translation, at most two (overlap comparison, `tx + ty`, then `ty`, then
-  `tx`; every token must reappear one period away, so at least two periods),
-  and for mirrors and rotations (exact set equality).
+* Bands are maximal runs of non-empty rows. A single band that does not
+  repeat, though a strip of it between empty columns does, is split into
+  those strips (amendment 9). Each band, each colour layer of a band and the
+  whole pattern are searched for every minimal independent translation, at
+  most two (overlap comparison, `tx + ty`, then `ty`, then `tx`; every token
+  must reappear one period away, so at least two periods), and for mirrors
+  and rotations (exact set equality).
 * Full-cross blocks of one colour that `+1` generators map exactly onto each
   other form an orbit. Its first block in canonical order is solved with its
   canonical ports; the route is copied to the rest and their ports fixed.

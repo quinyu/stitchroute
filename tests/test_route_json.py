@@ -1,4 +1,4 @@
-"""Reading route JSON back (schema 2): exact round trip and strict checks."""
+"""Reading route JSON back (schema 3): exact round trip and strict checks."""
 
 import json
 
@@ -67,7 +67,10 @@ def first_move(doc):
         (lambda d: d.__setitem__("extra", 1), "$.extra: unknown key"),
         (lambda d: d.__setitem__("format", "stitchroute.project"), "$.format: expected 'stitchroute.route'"),
         (lambda d: d.__setitem__("schema_version", 1), "schema version 1 lists no copied or re-solved block ids"),
-        (lambda d: d.__setitem__("schema_version", 3), "written by a newer stitchroute"),
+        (lambda d: d.__setitem__("schema_version", 2), "schema version 2 gives no band column ranges"),
+        (lambda d: d.__setitem__("schema_version", 4), "written by a newer stitchroute"),
+        (lambda d: d["symmetry"]["bands"][0].pop("x_range"), "missing key 'x_range'"),
+        (lambda d: d["symmetry"]["bands"][0].__setitem__("x_range", [0]), ".x_range: expected"),
         (lambda d: d["summary"].__setitem__("threads", 99), "$.summary.threads: expected"),
         (lambda d: first_move(d).__setitem__("length", 7), ".length: expected"),
         (lambda d: first_move(d)["path"].append([0, 99]), "$.summary.travel_steps: expected"),  # continuity: validate_route

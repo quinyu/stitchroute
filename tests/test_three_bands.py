@@ -6,7 +6,9 @@ picture of the stitches; ``three_bands.json`` is generated from it by
 the top and bottom. Each band has its own symmetry: the borders repeat every
 19 rows and the middle band every 28, each with mirrors across its rows; the
 two borders mirror each other, but the middle band has no left-right mirror.
-No row is empty, so the grid is one band of rows (SPEC 6.2).
+No row is empty and the whole does not repeat, so detection splits the grid
+at its empty columns into seven strips (amendment 9): the two borders and the
+middle band's five strips.
 """
 
 import json
@@ -20,7 +22,7 @@ from stitchroute.core.geometry import StepKind, step_kind
 from stitchroute.core.invariants import validate_route
 from stitchroute.core.model import RouteSettings, Segment
 from stitchroute.core.serialization import dumps_route
-from stitchroute.routing import route_project
+from stitchroute.routing import detect_symmetry, route_project
 from stitchroute.routing.compile import check_compiled
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -129,6 +131,41 @@ def test_the_middle_band_repeats_every_28_rows_and_has_no_left_right_mirror(rows
         assert len(differences(rows, MIDDLE, lambda x, y, s=twice_axis: (s - x, y))) >= 850
 
 
+# -- symmetry and routing -------------------------------------------------------------
+
+
+def test_detection_splits_the_grid_into_strips_each_with_its_own_repeat(project, route):
+    info = detect_symmetry(project)
+    assert info == route.symmetry.info
+    assert info.global_generators == ()
+    found = [
+        (b.band_id, b.y_range, b.x_range, [g.id for g in b.route_copy_generators], [g.id for g in b.re_solve_generators])
+        for b in info.bands
+    ]
+    assert found == [
+        ("band_0", (0, 76), (1, 14), ["translate_0_19"], ["mirror_h_0_1_38"]),  # left border
+        ("band_1", (0, 76), (41, 45), ["translate_0_14"], []),
+        ("band_2", (0, 76), (46, 49), ["translate_0_2"], ["mirror_v_2_0_95"]),
+        ("band_3", (0, 76), (50, 82), ["translate_0_28"], []),  # the rosettes
+        ("band_4", (0, 76), (83, 86), ["translate_0_2"], ["mirror_v_2_0_169"]),
+        ("band_5", (0, 76), (87, 91), ["translate_0_14"], []),
+        ("band_6", (0, 76), (117, 130), ["translate_0_19"], ["mirror_h_0_1_38"]),  # right border
+    ]
+    # The borders' mirrors across rows 28 and 37.5 give a composite translation by 19 rows: front, then back.
+    assert [b.motif_repeat_type.value for b in info.bands] == ["front_back"] + ["front_front"] * 5 + ["front_back"]
+    assert (len(route.symmetry.copied_blocks), len(route.symmetry.re_solved_blocks)) == (262, 18)
+
+
+def test_every_strip_but_the_lattices_has_copied_blocks(route):
+    """A block id ends in its first cell's ``x-y``. The two lattice strips are three chains of crosses one cell
+    apart, each running the whole height: no translation maps a chain onto another block, and their mirror is -1."""
+    columns = [int(block_id.split("-")[-2]) for block_id in route.symmetry.copied_blocks]
+    copied = {
+        band.band_id: sum(band.x_range[0] <= x < band.x_range[1] for x in columns) for band in route.symmetry.info.bands
+    }
+    assert copied == {"band_0": 50, "band_1": 17, "band_2": 0, "band_3": 128, "band_4": 0, "band_5": 17, "band_6": 50}
+
+
 # -- routing -------------------------------------------------------------------------
 
 
@@ -145,6 +182,22 @@ def test_no_thread_crosses_from_one_band_to_another(route):
     for thread in route.threads:
         xs = {s.cell[0] for s in thread.items if isinstance(s, Segment)}
         assert any(xs <= set(band) for band in (LEFT, MIDDLE, RIGHT))
+
+
+def test_the_bands_are_stitched_one_after_another_without_long_jumps(route):
+    """Left border, middle band, right border; within a band no thread starts more than 23 cells from the last end."""
+    bands = []
+    for thread in route.threads:
+        x = next(s.cell[0] for s in thread.items if isinstance(s, Segment))
+        bands.append(next(name for name, band in (("left", LEFT), ("middle", MIDDLE), ("right", RIGHT)) if x in band))
+    assert bands == ["left"] * 9 + ["middle"] * 42 + ["right"] * 8
+    jumps = []
+    for a, b in zip(route.threads, route.threads[1:]):
+        end = [s for s in a.items if isinstance(s, Segment)][-1].p2
+        start = next(s for s in b.items if isinstance(s, Segment)).p1
+        jumps.append(abs(start.x - end.x) + abs(start.y - end.y))
+    assert [jumps[8], jumps[50]] == [41, 33]  # from one band to the next
+    assert max(jumps[:8] + jumps[9:50] + jumps[51:]) == 23
 
 
 def test_routing_is_deterministic():

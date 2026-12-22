@@ -163,7 +163,7 @@ Diagnostic
 JSON serialization must be deterministic: stable key order, stable list order, no set iteration.
 
 **Route JSON** (`core/serialization.py`, written by `route`, read back by `load_route`): `format: "stitchroute.route"`,
-`schema_version: 2` (amendment 7), then
+`schema_version: 3` (amendments 7 and 9), then
 `summary` (threads, front_segments, backside_moves, travel_steps, steps, backside_cost, present_colours,
 colour_changes, colour_change_cost, colour_change_cost_total), `symmetry` (amendment 4), `threads` (each with
 `colour`, `cost_breakdown` including `total`, and `items`: `segment` items, and `backside_move` items with p1, p2,
@@ -395,7 +395,7 @@ Milestone 2 details:
 - A new thread starts when the cheapest travel costs strictly more than `thread_break_cost`, is longer than
   `max_travel_length`, or would have zero length. Each break is reported as an info diagnostic `thread_break`.
 - After 2-opt (and ornament placement, amendment 5), whole threads are put in nearest-neighbour order, each keeping
-  its blocks, ports and direction (amendment 8).
+  its blocks, ports and direction (amendment 8); then single threads move to where they fit best (amendment 9).
 - One colour per thread; `Thread.items` alternate segments and backside moves.
 
 ### 5.6 Multi-colour ordering
@@ -505,7 +505,7 @@ Route copying is allowed only across `+1` generators. Across `−1` generators, 
 
 Patterns may be composite friezes with different symmetry in different horizontal bands. Do not treat the whole pattern as one symmetry group.
 
-1. Split the grid into horizontal bands at rows that are empty across the full width, or by clustering connected components into bands when no full empty row exists.
+1. Split the grid into horizontal bands at rows that are empty across the full width, or by clustering connected components into bands when no full empty row exists. (Amendment 9: a single band that does not repeat, though one of its strips between empty columns does, is split into those strips.)
 2. For each band, detect its own symmetry generators.
 3. Also run symmetry detection per colour layer, because a colour layer may have symmetry that the global grid does not, and vice versa.
 
@@ -521,6 +521,7 @@ SymmetryInfo
 BandSymmetry
   band_id
   y_range: [y0, y1)
+  x_range: [x0, x1)                      # amendment 9
   primitive_generators: [Generator]
   composite_translation: Generator | None
   motif_repeat_type: "front_front" | "front_back"
@@ -979,7 +980,7 @@ Rulings applied to this specification:
    edge tokens and keeps their kinds. No floats.
 4. Bands (6.2): a row is empty if it has no full cross and no ornament endpoint or segment; bands are the maximal
    runs of non-empty rows, top to bottom, with ids `band_0`, `band_1`, .... Clustering connected components into
-   bands is a later refinement.
+   bands is a later refinement. (Amendment 9 splits a single band that does not repeat into strips of columns.)
 5. Detection per band, colour layer and whole pattern: the minimal translation `(tx, ty)`, `tx, ty >= 0`, not both
    0, in the order `tx + ty`, then `ty`, then `tx`, by overlap comparison with at least one repeated token pair
    (trailing partial periods allowed), and at least two periods: every token's image or pre-image under the
@@ -1262,3 +1263,49 @@ Implementation choices made for amendment 8 that the rulings did not cover (to c
   different order; the other fixtures' routes are unchanged. The seam-warning test's L-tromino copy now takes 3 travel
   steps instead of 5 (a half turn cannot make it one). A colour with copies is sequenced up to three more times
   (panel: about 0.8 s to 1.5 s).
+
+### Amendment 9: strips side by side and threads left over
+
+Rulings applied to this specification, after routing the `three_bands` fixture:
+
+1. Strips side by side: a pattern with no empty row, made of strips between empty columns that repeat on their own,
+   is split into those strips, and each is detected on its own.
+2. Threads left over: a thread that the nearest-first order of amendment 8 leaves far from the others is moved to
+   where it fits.
+
+Implementation choices made for amendment 9 that the rulings did not cover (to confirm):
+
+- When to split (6.2): only when the rows give a single band, that band does not repeat (no translation for all
+  colours together or for any colour layer), and at least one of its runs of non-empty columns does repeat. A frieze
+  of separate motifs repeats as a whole and stays one band, keeping its composite translation and motif repeat type;
+  a single motif that an empty column happens to cut stays whole too. Splitting at every empty column, as first
+  proposed, cut every frieze of separate motifs in the tests into one band per motif. Several bands of rows are not
+  split at their columns, and strips are not split again at empty rows.
+- Columns are marked like rows: a full cross or a diagonal ornament marks its column, a horizontal edge ornament the
+  column it runs along, a vertical edge ornament on hole column `k` the columns `k - 1` and `k` (inside the grid).
+  Each token goes to the band of its first row, then of its first column. Strips are named from the left, `band_0`
+  first. Every band has `x_range [x0, x1)`, the run of columns its tokens mark (for a band of rows, from its first to
+  its last marked column). A block uses the generators of the band of its first cell.
+- When the band of rows is split, the whole pattern's colour-layer generators that the colours together lack are
+  added to `global_generators` (with `colour_id`, as for bands): the unsplit band had them, and a split must not lose
+  them. Routing a colour uses those of its own colour. Without a split, `global_generators` stay all-colour only, so
+  the reports of patterns that are not split do not change.
+- Route JSON schema version 3: each band has `x_range` after `y_range`. Version 2 files are refused with a message to
+  route the project again (they give no column ranges). The PDF report heads each band with its rows and columns.
+- Moving threads (5.5): after the nearest-first thread order, each step moves one thread (never the first) to the
+  place, between two others or last, that most lowers the sum of the connection costs between consecutive threads
+  (each capped at `thread_break_cost`, as a break costs), then the sum of the squared straight-line distances from
+  each thread's last exit to the next thread's first entry. Ties: the earlier thread, then the earlier place.
+  Precedence (amendment 6) must hold. Steps stop when no move lowers the sums, or after `MAX_TWO_OPT_PASSES` times the
+  number of threads. Threads keep their blocks, ports and direction. Tried and dropped: moving each thread in turn to
+  its best place (a poor early move blocked a better one; in the five-domino test the second domino moved and the one
+  left over stayed last); summing grid distances instead of squares (a 97-cell jump stayed in `folk_panel` and two of
+  its corner stars were split); moving up to three consecutive threads at once (no better).
+- Results: `three_bands` has 7 bands (the borders repeat every 19 rows, the rosettes every 28, the outer columns of
+  the middle band every 14, its two lattice strips every 2), 262 blocks copied and 18 re-solved; 53 threads become 59
+  and the backside cost 5194 becomes 5204, as fixed ports cost some joins. The threads go left border, middle band,
+  right border; the longest jumps between threads are 41 and 33 cells, from one band to the next, and 23 within a
+  band. `folk_panel` has 68 threads instead of 76 (eight joined by travel; backside cost 6721 to 6755) and its longest
+  jump between threads is 49 cells instead of 143; every corner star is still stitched in one stretch of threads; seam
+  warnings 6 to 7 (none between ring chains). `red_currant` keeps its threads in another order; the other fixtures'
+  routes are unchanged. Routing `three_bands` takes about 2.7 s instead of 1.4 s.

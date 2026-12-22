@@ -576,7 +576,8 @@ def order_threads(
     ``thread_break_cost`` wherever it falls, so no new neighbour costs more
     than the break it replaces: the total connection cost never rises, and
     threads that come to lie next to each other may be joined by travel
-    (amendment 8).
+    (amendment 8). Then :func:`_move_threads` moves threads left over to the
+    end to where they fit (amendment 9).
     """
     if len(placements) < 3:
         return list(placements)
@@ -617,7 +618,67 @@ def order_threads(
         run = rest.pop(best[1])
         order.append(run)
         placed.update(p.block.id for p in run)
-    return [p for run in order for p in run]
+    return _move_threads(order, grid, precedence)
+
+
+def _move_threads(runs: list[list[Placement]], grid: TravelGrid, precedence: Precedence) -> list[Placement]:
+    """Move single threads to where they fit best, the first staying first (amendment 9).
+
+    A thread is taken out from between its neighbours and put between two
+    others, or last, when that strictly lowers the sum of the connection costs
+    between threads (each capped at ``thread_break_cost``, as a break costs)
+    or, at the same sum, the sum of the squared straight-line distances from
+    each thread's last exit to the next thread's first entry; precedence must
+    still hold. Each step makes the move that lowers them most (then the
+    earlier thread, then the earlier place), until none does, after at most
+    ``MAX_TWO_OPT_PASSES`` times the number of threads steps.
+    """
+    limit = grid.settings.thread_break_cost
+    n = len(runs)
+    searches = [grid.search((run[-1].exit,), limit) for run in runs]
+    links: dict[tuple[int, int], tuple[int, int]] = {}
+
+    def link(a: int, b: int | None) -> tuple[int, int]:
+        if b is None:
+            return (0, 0)
+        if (a, b) not in links:
+            exit_, hole = runs[a][-1].exit, runs[b][0].entry.hole
+            eff = _connection(searches[a], hole, grid)[0]
+            links[a, b] = (eff, (exit_.x - hole.x) ** 2 + (exit_.y - hole.y) ** 2)
+        return links[a, b]
+
+    def plus(*terms: tuple[int, int]) -> tuple[int, int]:
+        return (sum(t[0] for t in terms), sum(t[1] for t in terms))
+
+    def minus(t: tuple[int, int]) -> tuple[int, int]:
+        return (-t[0], -t[1])
+
+    def holds(order: list[int]) -> bool:
+        return precedence.holds([p.ports for k in order for p in runs[k]])
+
+    order = list(range(n))
+    for _ in range(MAX_TWO_OPT_PASSES * n):
+        candidates = []
+        for k in range(1, n):
+            x, before, after = order[k], order[k - 1], order[k + 1] if k + 1 < n else None
+            taken_out = plus(minus(link(before, x)), minus(link(x, after)), link(before, after))
+            rest = order[:k] + order[k + 1 :]
+            for m in range(1, n):
+                if m == k:
+                    continue
+                a, b = rest[m - 1], rest[m] if m < n - 1 else None
+                change = plus(taken_out, link(a, x), link(x, b), minus(link(a, b)))
+                if change < (0, 0):
+                    candidates.append((change, k, m))
+        for _, k, m in sorted(candidates):
+            rest = order[:k] + order[k + 1 :]
+            candidate = rest[:m] + [order[k]] + rest[m:]
+            if holds(candidate):
+                order = candidate
+                break
+        else:
+            break
+    return [p for k in order for p in runs[k]]
 
 
 # -- threads ------------------------------------------------------------------

@@ -275,9 +275,11 @@ def test_generator_model_validation():
     with pytest.raises(ModelError):
         Generator("g", K.TRANSLATE, vector=(1, 0), preserves_all_colours=False)  # names no colour
     with pytest.raises(ModelError):
-        BandSymmetry("b", (0, 1), route_copy_generators=(make_generator(mirror_v(3)),))
+        BandSymmetry("b", (0, 1), (0, 4), route_copy_generators=(make_generator(mirror_v(3)),))
     with pytest.raises(ModelError):
-        BandSymmetry("b", (0, 1), re_solve_generators=(make_generator(translate(1, 0)),))
+        BandSymmetry("b", (0, 1), (0, 4), re_solve_generators=(make_generator(translate(1, 0)),))
+    with pytest.raises(ModelError):
+        BandSymmetry("b", (0, 1), (0,))
 
 
 # -- tokens and detection primitives ---------------------------------------------
@@ -381,8 +383,71 @@ def test_one_candidate_per_kind_is_the_same_as_every_axis(tokens):
 def test_split_into_bands():
     p = project(banded_cells())
     bands = split_into_bands(p)
-    assert [(b.band_id, b.y_range) for b in bands] == [("band_0", (0, 2)), ("band_1", (4, 6))]
+    assert [(b.band_id, b.y_range, b.x_range) for b in bands] == [("band_0", (0, 2), (0, 8)), ("band_1", (4, 6), (0, 7))]
     assert {t[3] for t in bands[0].tokens} == {"red"} and {t[3] for t in bands[1].tokens} == {"blue"}
+
+
+def strip_cells(*, mirrored=False):
+    """Red strips side by side with no empty row: dominoes repeated by (0, 3) in column 0, triples by (0, 4) in column 4.
+
+    With ``mirrored``, the dominoes' half-turn image stands in column 8 and a blue cross at (2, 0) breaks the half
+    turn for all colours together.
+    """
+    cells = {}
+    for y0 in (0, 3, 6, 9):
+        cells |= {(0, y0): "red", (0, y0 + 1): "red"}
+        if mirrored:
+            cells |= {(8, 10 - y0): "red", (8, 9 - y0): "red"}
+    for y0 in (0, 4, 8):
+        cells |= {(4, y): "red" for y in range(y0, y0 + 3)}
+    if mirrored:
+        cells[(2, 0)] = "blue"
+    return cells
+
+
+def test_strips_that_repeat_differently_are_split_at_empty_columns():
+    """No row is empty and the whole does not repeat, but each strip does: one band per strip (amendment 9)."""
+    p = project(strip_cells(), width=6, height=11)
+    route = route_project(p)
+    assert_valid(p, route)
+    info = route.symmetry.info
+    assert [(b.band_id, b.y_range, b.x_range) for b in info.bands] == [
+        ("band_0", (0, 11), (0, 1)),
+        ("band_1", (0, 11), (4, 5)),
+    ]
+    assert ids(info.bands[0].route_copy_generators) == ["translate_0_3", "rot180_1_11_2"]
+    assert ids(info.bands[1].route_copy_generators) == ["translate_0_4", "rot180_9_11_2"]
+    assert ids(info.global_generators) == ["mirror_h_0_2_11"]  # the only symmetry the two strips share
+    assert route.symmetry.copied_blocks == ("solid-0-3", "solid-0-9", "solid-0-6", "solid-4-4", "solid-4-8")
+
+
+def test_a_colour_layers_symmetry_across_split_strips_is_kept_for_the_whole_pattern():
+    """The band of rows would have had the red layer's half turn: split into strips, the whole pattern keeps it."""
+    p = project(strip_cells(mirrored=True), width=9, height=11)
+    route = route_project(p)
+    assert_valid(p, route)
+    info = route.symmetry.info
+    assert [b.x_range for b in info.bands] == [(0, 1), (2, 3), (4, 5), (8, 9)]
+    assert "rot180_9_11_2" not in ids(info.global_generators)  # the blue cross breaks it for all colours
+    assert ids(g for g in info.global_generators if g.colour_id == "red")[0] == "rot180_9_11_2@red"
+    (dominoes,) = [m for m in copy_diagnostics(route) if m.startswith("block solid-0-0 ")]
+    assert "route copied to 7 block(s)" in dominoes and "solid-8-9 by rot180_9_11_2@red" in dominoes
+    assert len(route.symmetry.copied_blocks) == 9
+
+
+def test_a_band_that_repeats_or_whose_strips_do_not_stays_whole():
+    """A frieze of separate motifs is one band, and so is a motif that an empty column cuts but nothing repeats."""
+    frieze = split_into_bands(project(front_front_cells()))
+    assert [(b.y_range, b.x_range) for b in frieze] == [((0, 2), (0, 11))]
+    hooks = split_into_bands(project(self_symmetric_cells()))
+    assert [(b.y_range, b.x_range) for b in hooks] == [((0, 3), (0, 9))]  # mirror axis x = 4.5
+
+
+def test_token_columns():
+    assert symmetry.token_columns(("cross", 3, 1, "red"), 8) == (3,)
+    assert symmetry.token_columns(("orthogonal", 5, 3, 6, 3, "gold"), 8) == (5,)  # along a hole row
+    assert symmetry.token_columns(("orthogonal", 5, 3, 5, 4, "gold"), 8) == (4, 5)  # on hole column 5
+    assert symmetry.token_columns(("orthogonal", 0, 3, 0, 4, "gold"), 8) == (0,)  # the grid's left edge
 
 
 def test_edge_ornaments_mark_the_rows_they_touch():
@@ -531,9 +596,9 @@ def test_per_colour_layer_adds_a_half_turn_for_red_only():
 
 def test_layer_generators_deduplicate_against_the_band():
     analysis = analyse_symmetry(project(per_colour_cells()))
-    applicable = analysis.applicable(0, "red")
+    applicable = analysis.applicable((0, 0), "red")
     assert ids(applicable) == ["translate_9_0", "rot180_7_1_1@red"]
-    assert ids(analysis.applicable(0, "blue")) == ["translate_9_0"]
+    assert ids(analysis.applicable((0, 0), "blue")) == ["translate_9_0"]
 
 
 # -- 7. self-symmetric component -----------------------------------------------------
@@ -761,7 +826,8 @@ def test_route_json_carries_the_symmetry_report():
     assert report["copied_blocks"] == ["solid-6-0", "solid-12-0", "solid-10-0", "solid-16-0"]  # ids since schema 2
     assert report["re_solved_blocks"] == ["solid-4-0"]
     (b,) = report["bands"]
-    assert b["band_id"] == "band_0" and b["y_range"] == [0, 2]
+    assert b["band_id"] == "band_0" and b["y_range"] == [0, 2] and b["x_range"] == [0, 17]
+    assert list(b)[:3] == ["band_id", "y_range", "x_range"]
     assert b["motif_repeat_type"] == "front_back"
     assert b["composite_translation"]["vector"] == [6, 0]
     assert b["re_solve_generators"] == [

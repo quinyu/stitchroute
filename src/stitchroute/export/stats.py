@@ -302,7 +302,8 @@ def symmetry_lines(symmetry: RouteSymmetry | None) -> list[tuple[str, str]]:
     lines.append(("subheading", "Whole pattern"))
     block(_unique(symmetry.info.global_generators))
     for band in symmetry.info.bands:
-        lines.append(("subheading", f"Band {band.band_id}: rows {band.y_range[0] + 1} to {band.y_range[1]}"))
+        (y0, y1), (x0, x1) = band.y_range, band.x_range
+        lines.append(("subheading", f"Band {band.band_id}: rows {y0 + 1} to {y1}, columns {x0 + 1} to {x1}"))
         found = [*band.primitive_generators, *band.route_copy_generators, *band.re_solve_generators]
         if band.composite_translation is not None:
             found.append(band.composite_translation)
