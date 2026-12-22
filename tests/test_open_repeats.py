@@ -1,0 +1,336 @@
+"""Open repeats (SPEC amendment 17): a part kept once on the canvas, stretched out to as many copies as wanted,
+and routed as an endless band of periodic lanes between its end and corner pieces.
+
+Every route here is checked against every route invariant and for doubles (each full cross stitched exactly once,
+its two diagonals each once), as in ``test_kept_repeats``.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from pathlib import Path
+
+import pytest
+from support import load_fixture_tool
+
+from stitchroute.cli import main
+from stitchroute.core import serialization
+from stitchroute.core.errors import ModelError
+from stitchroute.core.geometry import Hole
+from stitchroute.core.invariants import validate_route
+from stitchroute.core.model import (
+    Colour,
+    Ornament,
+    OrnamentKind,
+    Project,
+    RepeatAxis,
+    RepeatKind,
+    Stretch,
+)
+from stitchroute.core.route import BacksideMove, Route, Segment
+from stitchroute.core.serialization import dumps_route
+from stitchroute.editing import EditSession, crop_box, cropped
+from stitchroute.routing import route_project
+from stitchroute.routing.compile import check_compiled
+from stitchroute.routing.periodic import PeriodicBand, solve_band
+from stitchroute.stretch import AxisMap, stretched
+
+ACROSS, DOWN = RepeatAxis.ACROSS, RepeatAxis.DOWN
+CLEAN, FLIPPED = RepeatKind.CLEAN, RepeatKind.FLIPPED
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+RED = Colour("red", "Red", "#cc0000", "circle")
+BLACK = Colour("black", "Black", "#1a1a1a", "square")
+GREEN = Colour("green", "Green", "#2a7a2a", "triangle_up")
+CHARS = {"R": "red", "K": "black", "G": "green"}
+
+
+def draw(rows: list[str], *stretches: Stretch) -> Project:
+    p = Project(len(rows[0]), len(rows), colours=[RED, BLACK, GREEN])
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch in CHARS:
+                p.set_cell(x, y, CHARS[ch])
+    p.stretches = stretches
+    return p
+
+
+def grid(p: Project) -> list[str]:
+    back = {v: k for k, v in CHARS.items()}
+    return ["".join(back[c.colour_id] if (c := p.cell_at(x, y)) else "." for x in range(p.width)) for y in range(p.height)]
+
+
+def assert_every_stitch_once(p: Project, route: Route) -> None:
+    fronts = [item for t in route.threads for item in t.items if isinstance(item, Segment)]
+    places = Counter((min(s.p1, s.p2), max(s.p1, s.p2)) for s in fronts)
+    assert not [k for k, n in places.items() if n > 1], "a front stitch is made twice"
+    assert len(fronts) == 2 * len(p.cells) + len(p.ornaments)
+
+
+def routed(p: Project, copies: dict[RepeatAxis, int] | None = None) -> tuple[Project, Route]:
+    st = stretched(p, copies=copies)
+    route = route_project(st.project, bands=st.bands)
+    assert validate_route(st.project, route) == ()
+    assert check_compiled(route) == ()
+    assert_every_stitch_once(st.project, route)
+    return st.project, route
+
+
+def summary(route: Route) -> dict:
+    return json.loads(dumps_route(route))["summary"]
+
+
+def longest_move(route: Route) -> int:
+    return max((m.length for t in route.threads for m in t.items if isinstance(m, BacksideMove)), default=0)
+
+
+def threads_of(route: Route) -> Counter:
+    return Counter(t.colour_id for t in route.threads)
+
+
+#: The user's chevron: drawn 3 by 5, repeated flipped from the middle of column 1 to the middle of column 3.
+CHEVRON = ["..R", ".R.", "R..", ".R.", "..R"]
+
+
+def chevron(copies: int = 3) -> Project:
+    return draw(CHEVRON, Stretch(ACROSS, FLIPPED, 1, 5, copies))
+
+
+# -- the model ----------------------------------------------------------------------------------------------
+
+
+def test_an_open_repeat_is_checked():
+    with pytest.raises(ModelError, match="clean repeat starts and ends on grid lines"):
+        Stretch(ACROSS, CLEAN, 1, 4)
+    with pytest.raises(ModelError, match="from a start to a later end"):
+        Stretch(ACROSS, FLIPPED, 4, 4)
+    with pytest.raises(ModelError, match="appears 1 to 999 times"):
+        Stretch(DOWN, CLEAN, 0, 2, 0)
+    s = Stretch(ACROSS, FLIPPED, 1, 5)
+    assert (s.copies, s.span, s.period, s.inserted) == (3, 4, 8, 8)
+    assert Stretch(ACROSS, CLEAN, 2, 8, 4).inserted == 9
+
+
+def test_a_project_keeps_one_open_repeat_each_way_and_only_ones_that_fit():
+    p = draw(CHEVRON)
+    with pytest.raises(ModelError, match="does not fit the 3x5 grid"):
+        p.stretches = [Stretch(ACROSS, FLIPPED, 1, 7)]
+    with pytest.raises(ModelError, match="at most one open repeat in each direction"):
+        p.stretches = [Stretch(ACROSS, FLIPPED, 1, 5), Stretch(ACROSS, CLEAN, 0, 2)]
+    with pytest.raises(ModelError, match="600 copies would make the pattern 2399 cells long"):
+        p.stretches = [Stretch(ACROSS, FLIPPED, 1, 5, 600)]
+    p.stretches = [Stretch(DOWN, CLEAN, 0, 2), Stretch(ACROSS, FLIPPED, 1, 5)]
+    assert [s.axis for s in p.stretches] == [ACROSS, DOWN]
+    assert p != draw(CHEVRON)  # open repeats are part of the project's content
+
+
+# -- stretching ---------------------------------------------------------------------------------------------
+
+
+def test_the_chevron_stretches_to_as_many_copies_as_wanted():
+    assert grid(stretched(chevron(1)).project) == CHEVRON
+    st = stretched(chevron(3))
+    assert grid(st.project) == [
+        "..R...R...R",
+        ".R.R.R.R.R.",
+        "R...R...R..",
+        ".R.R.R.R.R.",
+        "..R...R...R",
+    ]
+    assert grid(stretched(chevron(3), copies={ACROSS: 2}).project) == [g[:7] for g in grid(st.project)]
+    # The canvas's own cells are shown where they were drawn; the copies add columns 3 to 10.
+    assert [st.across.canvas_cell(i) for i in range(11)] == [0, 1, 2] + [None] * 8
+    assert [st.across.cell_source(i) for i in range(11)] == [0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 2]
+    assert st.canvas_cell(5, 1) is None and st.source_cell(5, 1) == (1, 1) and st.display_cell(2, 4) == (2, 4)
+
+
+def test_the_axis_map_follows_the_editors_repeats():
+    clean = AxisMap(Stretch(ACROSS, CLEAN, 2, 6, 3), 5)  # part: columns 1-2; after it: columns 3-4
+    assert clean.size == 9 and clean.added == 8
+    assert [clean.cell_source(i) for i in range(9)] == [0, 1, 2, 1, 2, 1, 2, 3, 4]
+    assert [clean.copy_at(2 * i + 1) for i in range(9)] == [None, None, None, 1, 1, 2, 2, None, None]
+    assert [clean.display_cell(i) for i in range(5)] == [0, 1, 2, 7, 8]
+    assert clean.band() == (1, 7)
+    flipped = AxisMap(Stretch(DOWN, FLIPPED, 2, 6, 2), 4)
+    assert [flipped.cell_source(i) for i in range(8)] == [0, 1, 2, 2, 1, 1, 2, 3]
+    assert flipped.band() == (1, 7) and flipped.period == 4
+    assert AxisMap(None, 4).size == 4 and AxisMap(None, 4).band() is None
+
+
+def test_the_users_band_stretches_into_the_picture():
+    canvas = serialization.load(FIXTURES / "red_black_band.json")
+    assert canvas.stretches == (Stretch(ACROSS, FLIPPED, 11, 27, 3),)
+    rows = grid(stretched(canvas).project)
+    assert len(rows[0]) == 49
+    drawn = (FIXTURES / "red_black_band.txt").read_text(encoding="utf-8").split()
+    # Every column repeats the one 16 columns before it; the canvas is one period and its first column again.
+    assert all(row[x] == row[x % 16] for row in rows for x in range(49))
+    assert [row[:17] for row in rows] == drawn
+    # Mirrored about the middle of every eighth column, from column 6 (counted from 1).
+    assert all(row[5 - d] == row[5 + d] and row[13 - d] == row[13 + d] for row in rows for d in range(6))
+
+
+def test_ornaments_go_with_their_copies_and_lines_where_copies_meet():
+    p = draw(["RRRRR", "R...R"], Stretch(ACROSS, CLEAN, 2, 6, 3))
+    p.add_ornament(Ornament("o1", OrnamentKind.ORTHOGONAL, "black", Hole(1, 1), Hole(1, 2)))  # the part's start line
+    p.add_ornament(Ornament("o2", OrnamentKind.DIAGONAL, "black", Hole(2, 1), Hole(3, 2)))  # inside the part
+    p.add_ornament(Ornament("o3", OrnamentKind.DIAGONAL, "black", Hole(3, 1), Hole(4, 2)))  # after the part
+    s = stretched(p).project
+    found = {o.id: (o.p1.x, o.p2.x) for o in s.ornaments}
+    assert found == {
+        "o1": (1, 1), "o1.0": (3, 3), "o1.0.1": (5, 5), "o1.0.2": (7, 7),  # every line where copies meet
+        "o2": (2, 3), "o2.1": (4, 5), "o2.2": (6, 7),
+        "o3": (7, 8),  # moved on with the end piece
+    }
+    assert [s.cell_at(x, 1) is not None for x in range(9)] == [True] + [False] * 7 + [True]
+
+
+def test_a_frame_keeps_its_corners_and_stretches_its_sides():
+    rows = [
+        "GGGGG",
+        "GR.RG",
+        "G...G",
+        "GR.RG",
+        "GGGGG",
+    ]
+    p = draw(rows, Stretch(ACROSS, CLEAN, 2, 6, 4), Stretch(DOWN, CLEAN, 2, 6, 3))
+    st = stretched(p)
+    assert (st.project.width, st.project.height) == (11, 9)
+    out = grid(st.project)
+    assert out[0] == "G" * 11 and out[-1] == "G" * 11
+    assert all(row[0] == "G" and row[-1] == "G" for row in out)
+    assert out[1] == "GR.R.R.R.RG" and out[2] == "G.........G"
+    assert [(b.axis, b.lo, b.hi, b.period, b.cross, b.frame) for b in st.bands] == [
+        (ACROSS, 1, 9, 2, ((0, 9),), True),
+        (DOWN, 1, 7, 2, ((0, 1), (9, 11)), True),
+    ]
+
+
+def test_cropping_moves_an_open_repeat_and_keeps_its_part_whole():
+    p = Project(10, 6, colours=[RED])
+    for x in (3, 5, 7):
+        p.set_cell(x, 2, "red")
+    p.stretches = [Stretch(ACROSS, CLEAN, 6, 10, 4)]  # part: columns 3 and 4, the second blank
+    p.stretches = [Stretch(ACROSS, CLEAN, 6, 10, 4)]
+    assert crop_box(p, 0, 0, 0, 0) == (3, 2, 5, 1)
+    q = cropped(p, *crop_box(p, 0, 0, 0, 0))
+    assert q.stretches == (Stretch(ACROSS, CLEAN, 0, 4, 4),)
+    p.stretches = [Stretch(ACROSS, CLEAN, 14, 18, 4)]  # part: columns 7 and 8, past the last stitch
+    assert crop_box(p, 0, 0, 0, 0) == (3, 2, 6, 1)
+    session = EditSession(p)
+    assert session.crop(0, 0, 0, 0)
+    assert session.project.stretches == (Stretch(ACROSS, CLEAN, 8, 12, 4),)
+    session.undo()
+    assert session.project.stretches == p.stretches
+
+
+# -- the endless band ---------------------------------------------------------------------------------------
+
+
+def band_of(rows: list[str], period: int, multiples: tuple[int, ...] = (1,)) -> PeriodicBand:
+    """An endless band of ``rows`` repeated every ``period`` columns, solved from the middle of a long window."""
+    width = period * 60
+    window = Project(width, len(rows), colours=[RED, BLACK, GREEN])
+    for y, row in enumerate(rows):
+        for x in range(width):
+            if row[x % period] in CHARS:
+                window.set_cell(x, y, CHARS[row[x % period]])
+    return PeriodicBand(ACROSS, period, 0, width, ((0, len(rows)),), window, 30 * period, multiples)
+
+
+@pytest.mark.parametrize(
+    "rows, period, cost, lanes",
+    [
+        (["..R.", ".R.R", "R...", ".R.R", "..R."], 4, 14, 2),  # diamonds: two zigzags, out and back
+        (["RR", "RR"], 2, 8, None),  # a two-row bar
+        (["R...", ".R.R", "..R."], 4, 8, 1),  # a zigzag
+    ],
+)
+def test_bands_are_laid_at_the_floor(rows, period, cost, lanes):
+    solved = solve_band(band_of(rows, period), "red")
+    assert solved is not None and solved.period_cost == cost == 2 * solved.crosses
+    assert solved.breaks == 0 and solved.imbalance == 0
+    if lanes is not None:
+        assert solved.lanes == lanes
+
+
+def test_a_row_goes_out_on_every_other_cross_and_back_on_the_rest():
+    solved = solve_band(band_of(["R"], 1, multiples=(1, 2)), "red")
+    assert solved is not None and solved.period == 2 and solved.period_cost == 4
+    assert sorted(c.winding for c in solved.cycles) == [-1, 1]
+    assert solve_band(band_of(["R"], 1), "red").imbalance == 1  # one period: both lanes the same way
+
+
+def test_a_colour_without_crosses_in_the_band_has_no_lanes():
+    assert solve_band(band_of(["R."], 2), "black") is None
+
+
+# -- routing ------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("copies", [3, 12])
+def test_the_chevron_routes_at_the_floor_with_single_steps(copies):
+    p, route = routed(chevron(copies))
+    s = summary(route)
+    assert s["threads"] == 1 and s["backside_cost"] == 2 * len(p.cells) - 1
+    assert longest_move(route) == 1
+    if copies == 12:
+        (note,) = [d.message for d in route.diagnostics if d.code == "open_repeat_lanes"]
+        assert note.startswith("red: 2 lane(s) across the open repeat's copies, cost 14 every 4 cell(s)")
+
+
+def test_lanes_route_the_chevron_cheaper_than_without():
+    st = stretched(chevron(12))
+    with_lanes = summary(route_project(st.project, bands=st.bands))
+    without = summary(route_project(st.project))
+    assert with_lanes["backside_cost"] < without["backside_cost"]
+
+
+def test_a_frame_border_takes_few_threads_and_short_moves():
+    rows = [
+        "GGGGGGG",
+        "G.....G",
+        "G.R.R.G",
+        "G.....G",
+        "G.R.R.G",
+        "G.....G",
+        "GGGGGGG",
+    ]
+    p = draw(rows, Stretch(ACROSS, CLEAN, 4, 8, 5), Stretch(DOWN, CLEAN, 4, 8, 4))
+    stitched, route = routed(p)
+    assert (stitched.width, stitched.height) == (15, 13)
+    # Once round and back would be one thread, but going back round the corners costs as much as a new thread.
+    assert threads_of(route)["green"] <= 2
+    assert longest_move(route) <= 4
+
+
+def test_the_users_band_routes_with_few_threads():
+    canvas = serialization.load(FIXTURES / "red_black_band.json")
+    p, route = routed(canvas, {ACROSS: 6})
+    assert p.width == 97
+    assert sum(threads_of(route).values()) <= 6  # without lanes: 19
+    assert longest_move(route) <= 4
+    assert {d.message.split(":")[0] for d in route.diagnostics if d.code == "open_repeat_lanes"} == {"red", "black"}
+
+
+def test_the_fixture_is_generated_from_its_text():
+    tool = load_fixture_tool("red_black_band")
+    assert (FIXTURES / "red_black_band.json").read_text(encoding="utf-8") == tool.generate()
+
+
+# -- the command line ---------------------------------------------------------------------------------------
+
+
+def test_the_route_command_routes_the_stretched_pattern(tmp_path, capsys):
+    project = tmp_path / "chevron.json"
+    serialization.save(chevron(3), project)
+    out = tmp_path / "route.json"
+    assert main(["route", str(project), "-o", str(out), "--copies-across", "5"]) == 0
+    printed = capsys.readouterr().out
+    assert "open repeats stretched out to 19x5 cells" in printed
+    route = serialization.load_route(out)
+    assert validate_route(stretched(chevron(5)).project, route) == ()
+    assert main(["route", str(project), "-o", str(out), "--copies-down", "2"]) == 1
+    assert "has no open repeat down" in capsys.readouterr().err
+    assert main(["validate", str(project)]) == 0
+    assert "open repeat across (flipped, 3 times)" in capsys.readouterr().out

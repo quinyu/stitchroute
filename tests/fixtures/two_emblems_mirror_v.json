@@ -1,6 +1,6 @@
 {
   "format": "stitchroute.project",
-  "schema_version": 4,
+  "schema_version": 5,
   "name": "two_emblems_mirror_v",
   "width": 84,
   "height": 55,
@@ -1924,5 +1924,6 @@
     "max_travel_length": null
   },
   "symmetry": null,
-  "repeats": []
+  "repeats": [],
+  "open_repeats": []
 }

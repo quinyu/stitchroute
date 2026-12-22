@@ -1,6 +1,6 @@
 {
   "format": "stitchroute.project",
-  "schema_version": 4,
+  "schema_version": 5,
   "name": "three_bands",
   "width": 131,
   "height": 76,
@@ -2247,5 +2247,6 @@
     "max_travel_length": null
   },
   "symmetry": null,
-  "repeats": []
+  "repeats": [],
+  "open_repeats": []
 }

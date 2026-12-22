@@ -40,9 +40,23 @@ from stitchroute.core.geometry import cells_beside_step
 from stitchroute.core.model import OrnamentKind, Project
 from stitchroute.core.route import Diagnostic, Route, RouteSymmetry, Severity, Thread
 
-from .blocks import Block, Placement, Precedence, assemble, block_ports, decompose, order_threads, sequence, two_opt
+from .blocks import (
+    Block,
+    BlockPorts,
+    Placement,
+    Precedence,
+    assemble,
+    block_ports,
+    decompose,
+    or_opt,
+    order_threads,
+    sequence,
+    two_opt,
+)
 from .compile import compile_route
+from .lane_order import lane_order
 from .ornaments import colour_cost, place_ornaments
+from .periodic import PeriodicBand, lane_pieces, solve_band
 from .segments import colours_in_use
 from .symmetry import ColourPlan, PreferredPorts, analyse_symmetry, plan_colour, repeat_diagnostics
 from .travel import TravelGrid
@@ -52,10 +66,22 @@ MAX_IMPROVEMENT_ROUNDS = 10
 
 
 def _improve(
-    placements: list[Placement], grid: TravelGrid, frozen: frozenset[str], precedence: Precedence
+    placements: list[Placement],
+    grid: TravelGrid,
+    frozen: frozenset[str],
+    precedence: Precedence,
+    moves: bool = False,
 ) -> list[Placement]:
-    """2-opt, then ornament placement and 2-opt again while ornaments move; then whole threads in nearest order."""
+    """2-opt, then ornament placement and 2-opt again while ornaments move; then whole threads in nearest order.
+
+    With ``moves`` (a colour with lanes, whose long blocks nearest-neighbour order joins poorly), runs of blocks
+    are also moved elsewhere in the order (:func:`~.blocks.or_opt`) after the first 2-opt.
+    """
     placements = two_opt(placements, grid, precedence=precedence)
+    if moves:
+        longest = max(3, min(len(placements) // 2, MAX_MOVED_RUN))
+        placements = or_opt(placements, grid, precedence=precedence, longest=longest)
+        placements = two_opt(placements, grid, precedence=precedence)
     for _ in range(MAX_IMPROVEMENT_ROUNDS):
         placements, moved = place_ornaments(placements, grid, frozen=frozen, precedence=precedence)
         if not moved:
@@ -117,27 +143,51 @@ def free_ports(project: Project, colour_id: str, grid: TravelGrid) -> PreferredP
     return {p.block.id: (p.entry, p.exit) for p in placements}
 
 
+#: The longest run of blocks moved elsewhere in the order of a colour with lanes.
+MAX_MOVED_RUN = 12
+
+#: The most lanes of one colour the sequencing also starts from.
+MAX_LANE_STARTS = 16
+
+#: Lanes laid in advance: their blocks, and the cells they cover.
+Lanes = tuple[tuple[BlockPorts, ...], frozenset[tuple[int, int]]]
+NO_LANES: Lanes = ((), frozenset())
+
+
 def _sequence_colour(
-    project: Project, colour_id: str, grid: TravelGrid, plan: ColourPlan | None
+    project: Project, colour_id: str, grid: TravelGrid, plan: ColourPlan | None, lanes: Lanes = NO_LANES
 ) -> tuple[list[Placement], frozenset[str], list[Diagnostic]]:
     """Steps 1 to 4 for one colour: its placed blocks, the ids of those with fixed ports, and warnings."""
     over = project.route_settings.over_diagonal
-    cross_blocks, ornament_blocks = decompose(project, colour_id)
+    lane_ports, covered = lanes
+    cross_blocks, ornament_blocks = decompose(project, colour_id, skip=covered)
+    if lane_ports:
+        cross_blocks = tuple(sorted((*cross_blocks, *(p.block for p in lane_ports)), key=lambda b: b.key))
     fixed = plan.ports if plan is not None else {}
     frozen = frozenset(fixed)
+    laid = {p.block.id: p for p in lane_ports}
 
     precedence, warnings = outline_precedence(project, colour_id, cross_blocks, ornament_blocks)
 
-    ports = [fixed.get(b.id) or block_ports(b, over) for b in cross_blocks]
+    ports = [laid.get(b.id) or fixed.get(b.id) or block_ports(b, over) for b in cross_blocks]
     ports += [block_ports(b, over) for b in ornament_blocks]
     first = min(cross_blocks, key=lambda b: b.key).id if cross_blocks else None
-    placements = _improve(sequence(ports, grid, start=first, precedence=precedence), grid, frozen, precedence)
-    if fixed and len(cross_blocks) > 1:
-        # Fixed ports make the direction of a repeat matter: also start from the last block.
-        reverse = sequence(ports, grid, start=cross_blocks[-1].id, precedence=precedence)
-        reverse = _improve(reverse, grid, frozen, precedence)
-        if colour_cost(reverse, grid) < colour_cost(placements, grid):
-            placements = reverse
+    moves = bool(laid)
+    placements = _improve(sequence(ports, grid, start=first, precedence=precedence), grid, frozen, precedence, moves)
+    if (fixed or laid) and len(cross_blocks) > 1:
+        # Fixed ports make the direction of a repeat matter: also start from the last block, and from each lane
+        # (in block order, up to MAX_LANE_STARTS of them).
+        starts = [cross_blocks[-1].id] + sorted(laid)[:MAX_LANE_STARTS]
+        best = colour_cost(placements, grid)
+        candidates = [sequence(ports, grid, start=s, precedence=precedence) for s in dict.fromkeys(starts) if s != first]
+        if laid:
+            others = [p for p in ports if p.block.id not in laid]
+            candidates.append(lane_order(list(laid.values()), others, grid, precedence=precedence))
+        for other in candidates:
+            other = _improve(other, grid, frozen, precedence, moves)
+            cost = colour_cost(other, grid)
+            if cost < best:
+                placements, best = other, cost
     assert precedence.holds([p.ports for p in placements])
     return placements, frozen, warnings
 
@@ -150,6 +200,7 @@ def route_colour(
     first_thread: int = 0,
     plan: ColourPlan | None = None,
     alternative: ColourPlan | None = None,
+    lanes: Lanes = NO_LANES,
 ) -> tuple[list[Thread], list[Diagnostic]]:
     """The threads of one colour, travelling on ``grid``.
 
@@ -157,9 +208,11 @@ def route_colour(
     it every block is solved on its own. ``alternative`` copies the same
     blocks with other representative ports (amendment 8): the colour is
     sequenced with both, and the alternative is kept only if it is strictly
-    cheaper.
+    cheaper. ``lanes`` are blocks laid in advance along an open repeat's
+    copies (:mod:`.periodic`); the cells they cover are left out of the
+    colour's other blocks.
     """
-    placements, frozen, warnings = _sequence_colour(project, colour_id, grid, plan)
+    placements, frozen, warnings = _sequence_colour(project, colour_id, grid, plan, lanes)
     if alternative is not None:
         assert plan is not None and frozenset(alternative.ports) == frozen
         other, _, _ = _sequence_colour(project, colour_id, grid, alternative)
@@ -169,8 +222,40 @@ def route_colour(
     return threads, (list(plan.diagnostics) if plan is not None else []) + warnings + diagnostics
 
 
-def route_project(project: Project) -> Route:
-    """A complete route: the colours in palette order, each colour's threads in the order it was routed."""
+def colour_lanes(
+    project: Project, colour_id: str, grid: TravelGrid, bands: tuple[PeriodicBand, ...]
+) -> tuple[Lanes, list[Diagnostic]]:
+    """The lanes of one colour along every open repeat's copies (amendment 17), and a note for each band."""
+    ports: list[BlockPorts] = []
+    covered: set[tuple[int, int]] = set()
+    notes: list[Diagnostic] = []
+    for band in bands:
+        lanes = solve_band(band, colour_id)
+        if lanes is None:
+            continue
+        pieces, cells = lane_pieces(band, lanes, project, grid)
+        if not pieces:
+            continue
+        ports.extend(pieces)
+        covered.update(cells)
+        notes.append(
+            Diagnostic(
+                Severity.INFO,
+                "open_repeat_lanes",
+                f"{colour_id}: {lanes.lanes} lane(s) {band.axis.value} the open repeat's copies, cost"
+                f" {lanes.period_cost} every {lanes.period} cell(s) ({lanes.crosses} full crosses, at best"
+                f" {2 * lanes.crosses}); {len(cells)} crosses laid in {len(pieces)} run(s)",
+            )
+        )
+    return (tuple(ports), frozenset(covered)), notes
+
+
+def route_project(project: Project, *, bands: tuple[PeriodicBand, ...] = ()) -> Route:
+    """A complete route: the colours in palette order, each colour's threads in the order it was routed.
+
+    ``bands`` are the open repeats' copies in ``project`` (amendment 17, :mod:`stitchroute.stretch`): their full
+    crosses are laid in periodic lanes, and symmetry is not used for a colour that has lanes.
+    """
     settings = project.route_settings
     colours = colours_in_use(project)
     if not colours:
@@ -185,6 +270,14 @@ def route_project(project: Project) -> Route:
     copied: list[str] = []
     re_solved: list[str] = []
     for colour_id in colours:
+        lanes, notes = colour_lanes(project, colour_id, grid, bands)
+        if lanes[0]:
+            colour_threads, colour_diagnostics = route_colour(
+                project, colour_id, grid, first_thread=len(threads), lanes=lanes
+            )
+            threads.extend(colour_threads)
+            diagnostics.extend(notes + colour_diagnostics)
+            continue
         plan = plan_colour(project, colour_id, analysis, grid)
         alternative = None
         if plan.ports:
@@ -209,4 +302,14 @@ def route_project(project: Project) -> Route:
     return compile_route(threads, diagnostics, colour_change_cost=settings.colour_change_cost, symmetry=symmetry)
 
 
-__all__ = ["MAX_IMPROVEMENT_ROUNDS", "free_ports", "outline_precedence", "route_colour", "route_project"]
+__all__ = [
+    "MAX_IMPROVEMENT_ROUNDS",
+    "MAX_LANE_STARTS",
+    "MAX_MOVED_RUN",
+    "NO_LANES",
+    "colour_lanes",
+    "free_ports",
+    "outline_precedence",
+    "route_colour",
+    "route_project",
+]

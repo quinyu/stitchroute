@@ -31,6 +31,7 @@ from stitchroute.core.model import (
     RepeatAxis,
     RepeatKind,
     RouteSettings,
+    Stretch,
 )
 
 CellKey = tuple[int, int]
@@ -131,7 +132,7 @@ def crop_box(project: Project, top: int, bottom: int, left: int, right: int) -> 
     """The grid after cropping to the pattern with this padding (in cells): ``(x0, y0, width, height)``.
 
     ``(x0, y0)`` is the old cell that becomes ``(0, 0)``. Padding wider than the empty margin there grows the grid on
-    that side (``x0`` or ``y0`` below 0).
+    that side (``x0`` or ``y0`` below 0). An open repeat's part is kept whole, blank cells in it included.
     """
     extent = pattern_extent(project)
     if extent is None:
@@ -140,6 +141,12 @@ def crop_box(project: Project, top: int, bottom: int, left: int, right: int) -> 
         if not isinstance(value, int) or isinstance(value, bool) or value < 0:
             raise ModelError(f"{name} padding must be a whole number of cells, 0 or more, not {value!r}")
     x0, y0, x1, y1 = extent
+    for stretch in project.stretches:
+        first, stop = stretch.start // 2, (stretch.end + 1) // 2
+        if stretch.axis is RepeatAxis.ACROSS:
+            x0, x1 = min(x0, first), max(x1, stop)
+        else:
+            y0, y1 = min(y0, first), max(y1, stop)
     width, height = x1 - x0 + left + right, y1 - y0 + top + bottom
     if width > MAX_GRID_SIZE or height > MAX_GRID_SIZE:
         raise ModelError(f"the cropped grid would be {width}x{height}; the limit is {MAX_GRID_SIZE} cells a side")
@@ -150,11 +157,13 @@ def cropped(project: Project, x0: int, y0: int, width: int, height: int) -> Proj
     """A copy of ``project`` on a ``width`` x ``height`` grid whose cell ``(0, 0)`` was ``(x0, y0)``.
 
     Every stitch must fit: cropping only ever drops empty cells. Name, fabric count, palette, settings and
-    ornament ids stay as they are; kept repeats move with the stitches (see :func:`moved_repeat`).
+    ornament ids stay as they are; kept repeats and open repeats move with the stitches (see :func:`moved_repeat`
+    and :func:`moved_stretch`).
     """
     new = Project(width, height, name=project.name, fabric_count=project.fabric_count, colours=project.colours,
                   route_settings=project.route_settings)
     new.repeats = [r for r in (moved_repeat(r, x0, y0, width, height) for r in project.repeats) if r is not None]
+    new.stretches = [s for s in (moved_stretch(s, x0, y0, width, height) for s in project.stretches) if s is not None]
     for cell in project.cells:
         new.set_cell(cell.x - x0, cell.y - y0, cell.colour_id)
     for o in project.ornaments:
@@ -178,6 +187,17 @@ def moved_repeat(repeat: Repeat, x0: int, y0: int, width: int, height: int) -> R
         return None
     low, high = max(repeat.extent[0] - 2 * shift, 0), min(repeat.extent[1] - 2 * shift, 2 * length)
     return Repeat(repeat.axis, repeat.kind, start, end, (first, last), (low, high))
+
+
+def moved_stretch(stretch: Stretch, x0: int, y0: int, width: int, height: int) -> Stretch | None:
+    """An open repeat on a grid cropped so that old cell ``(x0, y0)`` is ``(0, 0)``; ``None`` if its part no longer
+    fits."""
+    across = stretch.axis is RepeatAxis.ACROSS
+    shift, length = (x0, width) if across else (y0, height)
+    start, end = stretch.start - 2 * shift, stretch.end - 2 * shift
+    if start < 0 or end > 2 * length:
+        return None
+    return Stretch(stretch.axis, stretch.kind, start, end, stretch.copies)
 
 
 # -- repeats ------------------------------------------------------------------------

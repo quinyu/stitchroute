@@ -9,7 +9,10 @@
     route invariant and write it as deterministic JSON. Exit status 0 routed
     (warnings such as ``perfect_fallback`` are printed but do not fail), 1
     invalid project, project that cannot be routed or invalid route, 2 a file
-    could not be read or written or wrong command line.
+    could not be read or written or wrong command line. A project with open
+    repeats is routed stretched out (SPEC amendment 17), each part appearing
+    as often as the project says or as ``--copies-across`` and
+    ``--copies-down`` say.
 
 ``python -m stitchroute.cli export-pdf project.json route.json -o out.pdf``
     Validate the project, read the route file, check that the route is a
@@ -17,7 +20,9 @@
     (options ``--step-table``, ``--enlarged``, ``--no-tint``). Exit status 0
     written, 1 invalid project, invalid route file or a route that does not
     fit the project, 2 a file could not be read or written, ReportLab is not
-    installed, or wrong command line.
+    installed, or wrong command line. A project with open repeats is charted
+    stretched out, with the same ``--copies-across`` and ``--copies-down`` as
+    the route was made with.
 """
 
 from __future__ import annotations
@@ -28,20 +33,45 @@ import sys
 from collections.abc import Sequence
 
 from stitchroute.core import serialization
-from stitchroute.core.errors import ProjectFormatError, RouteFormatError, RoutingError
+from stitchroute.core.errors import ModelError, ProjectFormatError, RouteFormatError, RoutingError
 from stitchroute.core.invariants import validate_route
-from stitchroute.core.model import Project
+from stitchroute.core.model import Project, RepeatAxis
 from stitchroute.core.route import Severity
 from stitchroute.routing import check_compiled, route_project
+from stitchroute.stretch import Stretched, stretched
 
 
 def _summary(project: Project) -> str:
     over = project.route_settings.over_diagonal
-    return (
+    text = (
         f"{project.width}x{project.height} cells at {project.fabric_count} stitches per inch,"
         f" {len(project.colours)} colours, {len(project.cells)} full crosses,"
         f" {len(project.ornaments)} ornaments, over-diagonal {over.value} ({over.glyph})"
     )
+    for s in project.stretches:
+        text += f", open repeat {s.axis.value} ({s.kind.value}, {s.copies} times)"
+    return text
+
+
+def _stretched(project: Project, args: argparse.Namespace, path: str) -> Stretched | int:
+    """The project stretched out for its open repeats, or the exit status after reporting why it cannot be."""
+    copies = {
+        axis: n
+        for axis, n in ((RepeatAxis.ACROSS, args.copies_across), (RepeatAxis.DOWN, args.copies_down))
+        if n is not None
+    }
+    for axis in copies:
+        if not any(s.axis is axis for s in project.stretches):
+            print(f"{path}: has no open repeat {axis.value}; --copies-{axis.value} does not apply", file=sys.stderr)
+            return 1
+    try:
+        result = stretched(project, copies=copies)
+    except ModelError as exc:
+        print(f"{path}: cannot stretch the open repeats: {exc}", file=sys.stderr)
+        return 1
+    if project.stretches:
+        print(f"{path}: open repeats stretched out to {result.project.width}x{result.project.height} cells")
+    return result
 
 
 def _load(path: str) -> Project | int:
@@ -67,11 +97,15 @@ def _validate(args: argparse.Namespace) -> int:
 
 
 def _route(args: argparse.Namespace) -> int:
-    project = _load(args.project)
-    if isinstance(project, int):
-        return project
+    loaded = _load(args.project)
+    if isinstance(loaded, int):
+        return loaded
+    stretch = _stretched(loaded, args, args.project)
+    if isinstance(stretch, int):
+        return stretch
+    project = stretch.project
     try:
-        route = route_project(project)
+        route = route_project(project, bands=stretch.bands)
     except RoutingError as exc:
         print(f"{args.project}: cannot route: {exc.message} [{exc.code}]", file=sys.stderr)
         return 1
@@ -118,9 +152,13 @@ def _export_pdf(args: argparse.Namespace) -> int:
     except ImportError as exc:
         print(f"export-pdf needs ReportLab ({exc}): pip install 'stitchroute[pdf]'", file=sys.stderr)
         return 2
-    project = _load(args.project)
-    if isinstance(project, int):
-        return project
+    loaded = _load(args.project)
+    if isinstance(loaded, int):
+        return loaded
+    stretch = _stretched(loaded, args, args.project)
+    if isinstance(stretch, int):
+        return stretch
+    project = stretch.project
     try:
         route = serialization.load_route(args.route)
     except RouteFormatError as exc:
@@ -167,6 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
     route = commands.add_parser("route", help="route a project and write the route as JSON")
     route.add_argument("project", help="path to a project JSON file")
     route.add_argument("-o", "--output", required=True, help="path of the route JSON file to write")
+    _copies_options(route)
     route.set_defaults(handler=_route)
     export = commands.add_parser("export-pdf", help="write the chart and route of a routed project as PDF")
     export.add_argument("project", help="path to a project JSON file")
@@ -177,8 +216,29 @@ def build_parser() -> argparse.ArgumentParser:
         "--enlarged", action="store_true", help="add 12 mm pages for each thread with every stitch numbered"
     )
     export.add_argument("--no-tint", action="store_true", help="draw chart symbols on white, without colour tint")
+    _copies_options(export)
     export.set_defaults(handler=_export_pdf)
     return parser
+
+
+def _copies(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a whole number: {text!r}") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"a part appears at least once, not {value}")
+    return value
+
+
+def _copies_options(parser: argparse.ArgumentParser) -> None:
+    for axis in ("across", "down"):
+        parser.add_argument(
+            f"--copies-{axis}",
+            type=_copies,
+            metavar="N",
+            help=f"how many times the open repeat {axis} shows its part (default: as saved in the project)",
+        )
 
 
 def main(argv: Sequence[str] | None = None) -> int:

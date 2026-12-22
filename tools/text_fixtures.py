@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from stitchroute.core.model import Colour, Project, RouteSettings  # noqa: E402
+from stitchroute.core.model import Colour, Project, RepeatAxis, RepeatKind, RouteSettings, Stretch  # noqa: E402
 from stitchroute.core.serialization import dumps  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -39,6 +39,8 @@ class TextFixture:
     columns: int
     palette: tuple[Colour, ...]
     colour_of: Mapping[str, str]  # grid character -> colour id
+    #: Open repeats (amendment 17), kept with the project.
+    stretches: tuple[Stretch, ...] = ()
 
     @property
     def text_path(self) -> Path:
@@ -72,7 +74,7 @@ class TextFixture:
         return lines
 
     def build(self, rows: list[str]) -> Project:
-        """The project for the rows: default route settings, no ornaments."""
+        """The project for the rows: default route settings, no ornaments, the fixture's open repeats."""
         project = Project(
             self.columns,
             self.rows,
@@ -85,6 +87,7 @@ class TextFixture:
             for x, char in enumerate(row):
                 if char != FABRIC:
                     project.set_cell(x, y, self.colour_of[char])
+        project.stretches = self.stretches
         return project
 
     def grid_of(self, project: Project) -> list[str]:
@@ -114,4 +117,4 @@ class TextFixture:
         return 0
 
 
-__all__ = ["FABRIC", "FABRIC_COUNT", "FIXTURES", "ROOT", "Colour", "TextFixture"]
+__all__ = ["FABRIC", "FABRIC_COUNT", "FIXTURES", "ROOT", "Colour", "RepeatAxis", "RepeatKind", "Stretch", "TextFixture"]

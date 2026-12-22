@@ -1,4 +1,4 @@
-"""JSON save and load for projects (format ``stitchroute.project``, schema version 4; versions 2 and 3 are read
+"""JSON save and load for projects (format ``stitchroute.project``, schema version 5; versions 2 to 4 are read
 too).
 
 Saving is deterministic: the same project content always gives byte-identical
@@ -15,7 +15,9 @@ reserved and must be ``null``: symmetry is derived from the pattern, not stored.
 ``repeats`` (schema version 3, amendment 13) lists the repeats made in the
 editor, kept for routing; a version 2 file has none and no ``repeats`` key.
 A colour's ``anchor_code`` (schema version 4, amendment 16) is its Anchor
-thread number; files of versions 2 and 3 have no such key.
+thread number; files of versions 2 and 3 have no such key. ``open_repeats``
+(schema version 5, amendment 17) lists the open repeats, at most one in each
+direction; files of earlier versions have none and no such key.
 
 Routes are written as format ``stitchroute.route``, schema version 2, by
 :func:`dumps_route` and :func:`save_route`, in the same deterministic layout,
@@ -53,6 +55,7 @@ from .model import (
     Segment,
     SegmentKind,
     SegmentRole,
+    Stretch,
     SymmetryInfo,
 )
 from .route import (
@@ -69,9 +72,9 @@ from .route import (
 )
 
 FORMAT_ID = "stitchroute.project"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 #: Older project schema versions this build still reads.
-READABLE_SCHEMA_VERSIONS = (2, 3, 4)
+READABLE_SCHEMA_VERSIONS = (2, 3, 4, 5)
 
 _TOP_KEYS = (
     "format",
@@ -87,6 +90,7 @@ _TOP_KEYS = (
     "symmetry",
 )
 _REPEAT_KEYS = ("axis", "kind", "start", "end", "band", "extent")
+_OPEN_REPEAT_KEYS = ("axis", "kind", "start", "end", "copies")
 _SETTINGS_FIELDS = tuple(f.name for f in dataclasses.fields(RouteSettings))
 _SETTINGS_ENUMS: dict[str, type[Enum]] = {"over_diagonal": Diagonal, "routing_mode": RoutingMode}
 
@@ -141,6 +145,10 @@ def project_to_dict(project: Project) -> dict[str, Any]:
                 "extent": list(r.extent),
             }
             for r in project.repeats
+        ],
+        "open_repeats": [
+            {"axis": s.axis.value, "kind": s.kind.value, "start": s.start, "end": s.end, "copies": s.copies}
+            for s in project.stretches
         ],
     }
 
@@ -520,7 +528,7 @@ def _describe(value: Any) -> str:
 def project_from_dict(data: Any) -> Project:
     """Build a project from a parsed JSON document, or raise :class:`ProjectFormatError`."""
     r = _Reader()
-    if not r.obj(data, "$", _TOP_KEYS, ("repeats",)):
+    if not r.obj(data, "$", _TOP_KEYS, ("repeats", "open_repeats")):
         r.fail_if_problems()
     if data["format"] != FORMAT_ID:
         r.problem("$.format", f"expected {FORMAT_ID!r}, got {_describe(data['format'])}")
@@ -537,6 +545,10 @@ def project_from_dict(data: Any) -> Project:
         r.problem("$.repeats", "schema version 2 has no repeats; write version 3 or later")
     elif version is not None and version >= 3 and "repeats" not in data:
         r.problem("$", f"missing key 'repeats' (schema version {version})")
+    elif version is not None and version < 5 and "open_repeats" in data:
+        r.problem("$.open_repeats", f"schema version {version} has no open repeats; write version 5 or later")
+    elif version is not None and version >= 5 and "open_repeats" not in data:
+        r.problem("$", f"missing key 'open_repeats' (schema version {version})")
     r.fail_if_problems()  # do not guess at the layout of another format or version
 
     name = r.as_str(data["name"], "$.name")
@@ -561,7 +573,7 @@ def project_from_dict(data: Any) -> Project:
 
     for i, item in enumerate(r.as_list(data["colours"], "$.colours")):
         path = f"$.colours[{i}]"
-        optional = ("dmc_code", "anchor_code") if version == SCHEMA_VERSION else ("dmc_code",)
+        optional = ("dmc_code", "anchor_code") if version is not None and version >= 4 else ("dmc_code",)
         if not r.obj(item, path, ("id", "name", "rgb", "symbol"), optional):
             continue
         try:
@@ -621,6 +633,26 @@ def project_from_dict(data: Any) -> Project:
         project.repeats = repeats
     except ModelError as exc:
         r.problem("$.repeats", str(exc))
+
+    stretches = []
+    for i, item in enumerate(r.as_list(data.get("open_repeats", []), "$.open_repeats")):
+        path = f"$.open_repeats[{i}]"
+        if not r.obj(item, path, _OPEN_REPEAT_KEYS):
+            continue
+        axis = r.as_enum(RepeatAxis, item["axis"], f"{path}.axis")
+        kind = r.as_enum(RepeatKind, item["kind"], f"{path}.kind")
+        start, end = r.as_int(item["start"], f"{path}.start"), r.as_int(item["end"], f"{path}.end")
+        copies = r.as_int(item["copies"], f"{path}.copies")
+        if None in (axis, kind, start, end, copies):
+            continue
+        try:
+            stretches.append(Stretch(axis, kind, start, end, copies))
+        except ModelError as exc:
+            r.problem(path, str(exc))
+    try:
+        project.stretches = stretches
+    except ModelError as exc:
+        r.problem("$.open_repeats", str(exc))
 
     r.fail_if_problems()
     return project

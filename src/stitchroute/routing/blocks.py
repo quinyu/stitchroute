@@ -71,6 +71,8 @@ class BlockKind(Enum):
     CHAIN = "chain"
     SINGLE = "single"
     ORNAMENT = "ornament"
+    #: A run of a periodic lane through an open repeat's copies, routed in advance (:mod:`.periodic`).
+    LANE = "lane"
 
 
 _KIND_ORDER = {kind: i for i, kind in enumerate(BlockKind)}
@@ -100,9 +102,14 @@ def _row_major(cells) -> list[Cell]:
     return sorted(cells, key=lambda c: (c[1], c[0]))
 
 
-def decompose(project: Project, colour_id: str) -> tuple[tuple[Block, ...], tuple[Block, ...]]:
-    """The full-cross blocks and the ornament blocks of one colour, each in canonical order."""
-    cells = {cell.position for cell in project.cells if cell.colour_id == colour_id}
+def decompose(
+    project: Project, colour_id: str, *, skip: frozenset[Cell] = frozenset()
+) -> tuple[tuple[Block, ...], tuple[Block, ...]]:
+    """The full-cross blocks and the ornament blocks of one colour, each in canonical order.
+
+    Cells in ``skip`` (routed in advance, such as the lanes of an open repeat) are left out.
+    """
+    cells = {cell.position for cell in project.cells if cell.colour_id == colour_id} - skip
     blocks: list[Block] = []
     singletons: set[Cell] = set()
     seen: set[Cell] = set()
@@ -211,6 +218,8 @@ class BlockPorts:
     #: A route fixed in advance (a symmetry copy or its representative): the
     #: block has exactly this one entry and exit, and is worked exactly so.
     fixed_items: tuple[Segment | BacksideMove, ...] | None = None
+    #: A lane run routed in advance (:mod:`.periodic`): how it is worked for each entry hole and exit hole.
+    worked: Mapping[tuple[Hole, Hole], tuple[Segment | BacksideMove, ...]] | None = None
 
     @property
     def first_entry(self) -> Entry:
@@ -301,6 +310,8 @@ def block_items(
         raise ValueError(f"block {block.id} cannot end at {exit_} after entering at {entry.hole}")
     if ports.fixed_items is not None:
         return list(ports.fixed_items), []
+    if ports.worked is not None:
+        return list(ports.worked[(entry.hole, exit_)]), []
     if block.kind is BlockKind.ORNAMENT:
         assert block.ornament is not None
         segment = ornament_segment(block.ornament)
@@ -563,6 +574,63 @@ def two_opt(
     return [placements[i] for i in order]
 
 
+#: Limit on passes of :func:`or_opt` (each pass must lower the cost).
+MAX_OR_OPT_PASSES = 20
+
+
+def or_opt(
+    placements: list[Placement], grid: TravelGrid, *, precedence: Precedence = NO_PRECEDENCE, longest: int = 3
+) -> list[Placement]:
+    """Move runs of up to ``longest`` blocks elsewhere in the order, each kept as it is worked, while that strictly
+    lowers the total connection cost. A move that would put a block before everything one of its needs names
+    (``precedence``) is skipped. Runs are tried shortest first, then in order; each run goes to its best place."""
+    k = len(placements)
+    if k < 3:
+        return list(placements)
+    limit = grid.settings.thread_break_cost
+    cost = [[0] * k for _ in range(k)]
+    for i, p in enumerate(placements):
+        search = grid.search((p.exit,), limit)
+        for j, q in enumerate(placements):
+            if i != j:
+                cost[i][j] = _connection(search, q.entry.hole, grid)[0]
+    constrained = any(precedence.needs(p.ports) for p in placements)
+
+    def link(a: int | None, b: int | None) -> int:
+        return 0 if a is None or b is None else cost[a][b]
+
+    order = list(range(k))
+    for _ in range(MAX_OR_OPT_PASSES):
+        improved = False
+        for length in range(1, longest + 1):
+            i = 0
+            while i + length <= len(order):
+                run = order[i : i + length]
+                before = order[i - 1] if i > 0 else None
+                after = order[i + length] if i + length < k else None
+                gain = link(before, run[0]) + link(run[-1], after) - link(before, after)
+                rest = order[:i] + order[i + length :]
+                best: tuple[int, int] | None = None
+                for j in range(len(rest) + 1):
+                    if j == i:
+                        continue
+                    p_ = rest[j - 1] if j > 0 else None
+                    q_ = rest[j] if j < len(rest) else None
+                    delta = link(p_, run[0]) + link(run[-1], q_) - link(p_, q_) - gain
+                    if delta < 0 and (best is None or delta < best[0]):
+                        new = rest[:j] + run + rest[j:]
+                        if not constrained or precedence.holds([placements[n].ports for n in new]):
+                            best = (delta, j)
+                if best is not None:
+                    j = best[1]
+                    order = rest[:j] + run + rest[j:]
+                    improved = True
+                i += 1
+        if not improved:
+            break
+    return [placements[i] for i in order]
+
+
 def order_threads(
     placements: Sequence[Placement], grid: TravelGrid, *, precedence: Precedence = NO_PRECEDENCE
 ) -> list[Placement]:
@@ -774,6 +842,7 @@ def assemble(
 
 
 __all__ = [
+    "MAX_OR_OPT_PASSES",
     "MAX_TWO_OPT_PASSES",
     "NO_PRECEDENCE",
     "Block",
@@ -788,6 +857,7 @@ __all__ = [
     "connection_cost",
     "fixed_ports",
     "decompose",
+    "or_opt",
     "order_threads",
     "sequence",
     "two_opt",

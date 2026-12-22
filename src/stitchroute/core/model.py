@@ -546,6 +546,67 @@ class Repeat:
         return self.extent[1] <= 2 * length and self.band[1] < other
 
 
+#: Most times an open repeat's part may appear (the stretched pattern must also fit :data:`MAX_GRID_SIZE`).
+MAX_STRETCH_COPIES = 999
+
+
+@dataclass(frozen=True, slots=True)
+class Stretch:
+    """An open repeat (SPEC amendment 17): a part of the pattern that repeats as often as the stitcher likes.
+
+    ``start`` and ``end`` bound the part along ``axis`` in half cells, as for :class:`Repeat`: a clean repeat starts
+    and ends on grid lines, a flipped one may also turn in the middle of a cell. The canvas holds the part once;
+    ``copies`` is how many times it appears as drawn when the pattern is stretched, a flipped repeat putting a
+    mirrored copy between each two. What is drawn before and after the part are its end (or corner) pieces, which
+    move apart to make room for the copies. The part takes every row (column) of the grid, so a frame stretches
+    both ways with one open repeat in each direction.
+    """
+
+    axis: RepeatAxis
+    kind: RepeatKind
+    start: int
+    end: int
+    copies: int = 3
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.axis, RepeatAxis):
+            raise ModelError(f"open repeat axis must be a RepeatAxis, got {self.axis!r}")
+        if not isinstance(self.kind, RepeatKind):
+            raise ModelError(f"open repeat kind must be a RepeatKind, got {self.kind!r}")
+        require_int(self.start, "open repeat start")
+        require_int(self.end, "open repeat end")
+        require_int(self.copies, "open repeat copies")
+        if not 0 <= self.start < self.end:
+            raise ModelError(
+                f"an open repeat's part must run from a start to a later end, from 0, not {self.start} to {self.end}"
+            )
+        if self.kind is RepeatKind.CLEAN and (self.start % 2 or self.end % 2):
+            raise ModelError("a clean repeat starts and ends on grid lines (even half-cell positions)")
+        if not 1 <= self.copies <= MAX_STRETCH_COPIES:
+            raise ModelError(f"an open repeat's part appears 1 to {MAX_STRETCH_COPIES} times, not {self.copies}")
+
+    @property
+    def span(self) -> int:
+        """The part's length in half cells."""
+        return self.end - self.start
+
+    @property
+    def period(self) -> int:
+        """Half cells from one appearance of the part as drawn to the next."""
+        return self.span if self.kind is RepeatKind.CLEAN else 2 * self.span
+
+    @property
+    def inserted(self) -> int:
+        """Cells the copies add along the axis."""
+        return (self.copies - 1) * self.period // 2
+
+    def length(self, width: int, height: int) -> int:
+        return width if self.axis is RepeatAxis.ACROSS else height
+
+    def fits(self, width: int, height: int) -> bool:
+        return self.end <= 2 * self.length(width, height)
+
+
 class Project:
     """A cross-stitch pattern: grid size, fabric, palette, full crosses, ornaments, settings.
 
@@ -576,6 +637,7 @@ class Project:
         self._ornament_ids: dict[str, HolePair] = {}
         self._symmetry: SymmetryInfo | None = None
         self._repeats: tuple[Repeat, ...] = ()
+        self._stretches: tuple[Stretch, ...] = ()
         self.fabric_count = fabric_count
         self.route_settings = route_settings if route_settings is not None else RouteSettings()
         for colour in colours:
@@ -653,6 +715,29 @@ class Project:
         if len(set(value)) != len(value):
             raise ModelError("the same repeat is kept twice")
         self._repeats = value
+
+    @property
+    def stretches(self) -> tuple[Stretch, ...]:
+        """Open repeats (amendment 17): at most one in each direction, across first."""
+        return self._stretches
+
+    @stretches.setter
+    def stretches(self, value: Iterable[Stretch]) -> None:
+        value = tuple(value)
+        for stretch in value:
+            if not isinstance(stretch, Stretch):
+                raise ModelError(f"open repeats must be Stretch objects, got {stretch!r}")
+            if not stretch.fits(self._width, self._height):
+                raise ModelError(f"open repeat {stretch} does not fit the {self._width}x{self._height} grid")
+            size = stretch.length(self._width, self._height) + stretch.inserted
+            if size > MAX_GRID_SIZE:
+                raise ModelError(
+                    f"{stretch.copies} copies would make the pattern {size} cells long; at most {MAX_GRID_SIZE}"
+                )
+        axes = [s.axis for s in value]
+        if len(set(axes)) != len(axes):
+            raise ModelError("at most one open repeat in each direction")
+        self._stretches = tuple(sorted(value, key=lambda s: s.axis is not RepeatAxis.ACROSS))
 
     def _pattern_changed(self) -> None:
         self._symmetry = None
@@ -887,6 +972,7 @@ class Project:
             and self._ornaments == other._ornaments
             and self._route_settings == other._route_settings
             and self._repeats == other._repeats
+            and self._stretches == other._stretches
         )
 
     __hash__ = None  # type: ignore[assignment]  # mutable

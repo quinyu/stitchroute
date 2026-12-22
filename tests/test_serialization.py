@@ -7,7 +7,17 @@ import pytest
 from stitchroute.core import serialization
 from stitchroute.core.errors import ProjectFormatError
 from stitchroute.core.geometry import Diagonal
-from stitchroute.core.model import Colour, Ornament, OrnamentKind, Project, Repeat, RepeatAxis, RepeatKind, RouteSettings
+from stitchroute.core.model import (
+    Colour,
+    Ornament,
+    OrnamentKind,
+    Project,
+    Repeat,
+    RepeatAxis,
+    RepeatKind,
+    RouteSettings,
+    Stretch,
+)
 from stitchroute.core.samples import demo_project
 from support import H, two_colour_project
 
@@ -16,7 +26,7 @@ DIAG, ORTHO = OrnamentKind.DIAGONAL, OrnamentKind.ORTHOGONAL
 TINY_JSON = """\
 {
   "format": "stitchroute.project",
-  "schema_version": 4,
+  "schema_version": 5,
   "name": "Tiny",
   "width": 3,
   "height": 2,
@@ -44,13 +54,16 @@ TINY_JSON = """\
     "max_travel_length": null
   },
   "symmetry": null,
-  "repeats": []
+  "repeats": [],
+  "open_repeats": []
 }
 """
 
+#: The same project, as written by schema version 4, which had no open repeats: still read.
+TINY_JSON_V4 = TINY_JSON.replace('"schema_version": 5', '"schema_version": 4').replace(',\n  "open_repeats": []', "")
 #: The same project, but for Anchor codes, as written by schema version 3, which had none: still read.
 TINY_JSON_V3 = (
-    TINY_JSON.replace('"schema_version": 4', '"schema_version": 3')
+    TINY_JSON_V4.replace('"schema_version": 4', '"schema_version": 3')
     .replace(', "anchor_code": "47"', "")
     .replace(', "anchor_code": null', "")
 )
@@ -93,7 +106,7 @@ def test_schema_version_2_is_still_read_without_repeats():
     assert '"repeats"' not in TINY_JSON_V2 and '"schema_version": 2' in TINY_JSON_V2
     project = serialization.loads(TINY_JSON_V2)
     assert project == without_anchor_codes(tiny_project()) and project.repeats == ()
-    assert '"schema_version": 4' in serialization.dumps(project)  # written back as version 4
+    assert '"schema_version": 5' in serialization.dumps(project)  # written back as version 5
 
 
 def test_schema_version_3_is_still_read_without_anchor_codes():
@@ -101,7 +114,7 @@ def test_schema_version_3_is_still_read_without_anchor_codes():
     project = serialization.loads(TINY_JSON_V3)
     assert project == without_anchor_codes(tiny_project())
     written = serialization.dumps(project)
-    assert '"schema_version": 4' in written and written.count('"anchor_code": null') == 2
+    assert '"schema_version": 5' in written and written.count('"anchor_code": null') == 2
     data = json.loads(TINY_JSON_V3)
     data["colours"][0]["anchor_code"] = "47"  # version 3 has no Anchor codes
     assert problems_of(data)[0] == "$.colours[0].anchor_code: unknown key"
@@ -118,7 +131,7 @@ def test_repeats_are_kept_one_per_line_and_read_back():
         '  "repeats": [\n'
         '    {"axis": "across", "kind": "flipped", "start": 1, "end": 4, "band": [0, 1], "extent": [0, 6]},\n'
         '    {"axis": "down", "kind": "clean", "start": 0, "end": 2, "band": [0, 2], "extent": [0, 4]}\n'
-        "  ]\n}\n"
+        "  ],\n"
     ) in text
     again = serialization.loads(text)
     assert again == project and again.repeats == project.repeats
@@ -142,10 +155,66 @@ def test_repeats_are_read_strictly():
     assert problems_of(data) == ("$.repeats: schema version 2 has no repeats; write version 3 or later",)
     data = doc()
     del data["repeats"]
-    assert problems_of(data) == ("$: missing key 'repeats' (schema version 4)",)
+    assert problems_of(data) == ("$: missing key 'repeats' (schema version 5)",)
     data = doc(schema_version=3)
     del data["repeats"]
     assert problems_of(data) == ("$: missing key 'repeats' (schema version 3)",)
+
+
+def test_schema_version_4_is_still_read_without_open_repeats():
+    assert '"open_repeats"' not in TINY_JSON_V4 and '"schema_version": 4' in TINY_JSON_V4
+    project = serialization.loads(TINY_JSON_V4)
+    assert project == tiny_project() and project.stretches == ()
+    assert serialization.dumps(project) == TINY_JSON  # written back as version 5
+
+
+def test_open_repeats_are_kept_one_per_line_and_read_back():
+    project = tiny_project()
+    project.stretches = [
+        Stretch(RepeatAxis.DOWN, RepeatKind.CLEAN, 0, 2, 5),
+        Stretch(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 1, 4),
+    ]
+    assert [s.axis for s in project.stretches] == [RepeatAxis.ACROSS, RepeatAxis.DOWN]
+    text = serialization.dumps(project)
+    assert (
+        '  "open_repeats": [\n'
+        '    {"axis": "across", "kind": "flipped", "start": 1, "end": 4, "copies": 3},\n'
+        '    {"axis": "down", "kind": "clean", "start": 0, "end": 2, "copies": 5}\n'
+        "  ]\n}\n"
+    ) in text
+    again = serialization.loads(text)
+    assert again == project and again.stretches == project.stretches
+
+
+def test_open_repeats_are_read_strictly():
+    data = doc()
+    data["open_repeats"] = [
+        {"axis": "sideways", "kind": "clean", "start": 0, "end": 2, "copies": 2},
+        {"axis": "across", "kind": "clean", "start": 1, "end": 4, "copies": 2},
+        {"axis": "across", "kind": "flipped", "start": 0, "end": 4, "copies": 0},
+        {"axis": "across", "kind": "flipped", "start": 0, "end": 4},
+        {"axis": "across", "kind": "flipped", "start": 0, "end": 4, "copies": 2, "band": [0, 1]},
+    ]
+    problems = problems_of(data)
+    assert problems[0].startswith("$.open_repeats[0].axis:")
+    assert problems[1] == "$.open_repeats[1]: a clean repeat starts and ends on grid lines (even half-cell positions)"
+    assert problems[2] == "$.open_repeats[2]: an open repeat's part appears 1 to 999 times, not 0"
+    assert problems[3] == "$.open_repeats[3]: missing key 'copies'"
+    assert problems[4] == "$.open_repeats[4].band: unknown key"
+    data["open_repeats"] = [
+        {"axis": "across", "kind": "clean", "start": 0, "end": 2, "copies": 2},
+        {"axis": "across", "kind": "clean", "start": 2, "end": 4, "copies": 2},
+    ]
+    assert problems_of(data) == ("$.open_repeats: at most one open repeat in each direction",)
+    data["open_repeats"] = [{"axis": "across", "kind": "clean", "start": 0, "end": 8, "copies": 2}]
+    (problem,) = problems_of(data)
+    assert problem.startswith("$.open_repeats: open repeat Stretch(") and "does not fit the 3x2 grid" in problem
+    data = doc(schema_version=4)
+    data["open_repeats"] = []
+    assert problems_of(data) == ("$.open_repeats: schema version 4 has no open repeats; write version 5 or later",)
+    data = doc()
+    del data["open_repeats"]
+    assert problems_of(data) == ("$: missing key 'open_repeats' (schema version 5)",)
 
 
 @pytest.mark.parametrize("factory", [tiny_project, two_colour_project, demo_project])
@@ -240,10 +309,10 @@ def test_rejects_other_formats_and_schema_versions():
     assert problems_of(doc(format="something.else")) == (
         "$.format: expected 'stitchroute.project', got the string 'something.else'",
     )
-    (problem,) = problems_of(doc(schema_version=5))
-    assert "newer stitchroute" in problem and "this build reads versions 2, 3 and 4" in problem
+    (problem,) = problems_of(doc(schema_version=6))
+    assert "newer stitchroute" in problem and "this build reads versions 2, 3, 4 and 5" in problem
     assert problems_of(doc(schema_version=1)) == (
-        "$.schema_version: unsupported schema version 1; this build reads versions 2, 3 and 4",
+        "$.schema_version: unsupported schema version 1; this build reads versions 2, 3, 4 and 5",
     )
     data = doc(version=1)
     del data["schema_version"]

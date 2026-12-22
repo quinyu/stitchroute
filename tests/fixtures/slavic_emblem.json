@@ -1,6 +1,6 @@
 {
   "format": "stitchroute.project",
-  "schema_version": 4,
+  "schema_version": 5,
   "name": "slavic_emblem",
   "width": 41,
   "height": 55,
@@ -973,5 +973,6 @@
     "max_travel_length": null
   },
   "symmetry": null,
-  "repeats": []
+  "repeats": [],
+  "open_repeats": []
 }
