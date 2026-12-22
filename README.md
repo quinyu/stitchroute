@@ -1,7 +1,8 @@
 # stitchroute
 
 Deterministic needle routes ("needle solutions") for cross-stitch patterns.
-`SPEC.md` is the product specification.
+`SPEC.md` is the product specification; `TODO.md` is the development plan
+and what is left.
 
 Milestone 1 contains the headless core: domain model, JSON project format
 (schema 2), the route data model, route invariants, deterministic
