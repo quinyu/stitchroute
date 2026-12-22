@@ -8,8 +8,8 @@ a PDF.
 * Chart pages tile the pattern at :data:`CHART_CELL` mm a cell. Neighbouring
   pages share :data:`OVERLAP` columns or rows; pages are numbered row by row.
 * Each thread gets a route page showing its cells, scaled to fit (at most
-  :data:`ROUTE_MAX_CELL` mm a cell). Front stitches are numbered 1, 2, 3, ...
-  in working order (backside travel is not numbered), every N stitches, N set
+  :data:`ROUTE_MAX_CELL` mm a cell). Its front stitches are numbered 1, 2, 3,
+  ... in working order (backside travel is not numbered), every N stitches, N set
   by the cell size (:func:`label_interval`). A number lies along its stitch,
   beside it near the arrow head (:func:`stitch_label`). With ``enlarged``, each
   thread also gets pages at :data:`ENLARGED_CELL` mm a cell, tiled like the
@@ -29,7 +29,7 @@ from stitchroute.core.geometry import Hole
 from stitchroute.core.model import Project, Segment
 from stitchroute.core.route import NeedleStep, Route, Thread
 
-from .stats import RouteStats, route_stats, stitch_numbers, symmetry_lines
+from .stats import RouteStats, route_stats, symmetry_lines, thread_stitch_numbers
 
 PAGE_WIDTH = 210.0
 PAGE_HEIGHT = 297.0
@@ -135,7 +135,7 @@ def label_interval(cell_mm: float) -> int:
 class StitchLabel:
     """A front stitch's number on a route drawing."""
 
-    stitch: int  # 1-based front-stitch number (stats.stitch_numbers)
+    stitch: int  # the number drawn: the stitch's place in its thread, from 1 (stats.thread_stitch_numbers)
     step: int  # 1-based number of the needle step it labels
     x: float  # the number's centre, in hole coordinates (y down)
     y: float
@@ -201,7 +201,7 @@ class RouteView:
 def route_views(project: Project, route: Route, stats: RouteStats, enlarged: bool) -> list[RouteView]:
     views = []
     area = route_area()
-    stitches = stitch_numbers(route)
+    stitches = thread_stitch_numbers(route)
     for index, thread in enumerate(route.threads):
         ts = stats.threads[index]
         box = thread_box(thread)
@@ -307,8 +307,9 @@ def report_lines(project: Project, route: Route, stats: RouteStats) -> list[tupl
             "text",
             "Start: first thread, a thread break (same colour) or a colour change. Front: front stitches."
             " Travel: backside unit steps. Orth, Diag, Long: backside moves of one orthogonal step, one diagonal"
-            " step, or more than one step (long jumps). Cost: integer backside cost. Stitches: the front-stitch"
-            " numbers on the route pages. Steps: the needle steps of the step table.",
+            " step, or more than one step (long jumps). Cost: integer backside cost. Stitches: the thread's front"
+            " stitches counted over the whole route, as in brackets in the route page titles (the drawings count"
+            " each thread's stitches from 1). Steps: the needle steps of the step table.",
         )
     )
     moves = stats.moves
@@ -390,7 +391,10 @@ def plan_document(project: Project, route: Route, *, step_table: bool = False, e
         pages.append(Page(len(pages) + 1, "chart", title, tile=tile))
     for view in route_views(project, route, stats, enlarged):
         t = stats.threads[view.thread]
-        title = f"Thread {t.number} of {len(stats.threads)}: {names[t.colour_id]}, stitches {t.first_stitch}-{t.last_stitch}"
+        title = (
+            f"Thread {t.number} of {len(stats.threads)}: {names[t.colour_id]},"
+            f" stitches 1-{t.last_stitch - t.first_stitch + 1} ({t.first_stitch}-{t.last_stitch})"
+        )
         if view.part is not None:
             title += f", enlarged part {view.part[0]} of {view.part[1]}"
         pages.append(Page(len(pages) + 1, "route", safe_text(title), view=view))

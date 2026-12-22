@@ -1133,12 +1133,14 @@ Implementation choices made for amendment 6 that the rulings did not cover (to c
 
 ### Amendment 7: milestone 5, PDF export
 
-Rulings applied to this specification, after review of the first exported PDF:
+Rulings applied to this specification, after review of the first exported PDFs:
 
 1. Backside steps are not numbered, only front stitches.
 2. The numbers are written without a background, near the arrow head.
 3. Each number is turned so that its baseline runs the same way as its stitch (usually a +45 or -45 degree
    rotation).
+4. Each thread's drawing numbers its stitches from 1. The page title shows the route-wide numbering only in
+   brackets, for example "Thread 2 of 3: Dark green, stitches 1-86 (765-850)".
 
 Otherwise section 8 as written, with the command of section 9. Implementation choices made for milestone 5 that
 the specification and the rulings did not cover (to confirm):
@@ -1187,9 +1189,12 @@ Route pages:
 - Markers: thread start (green circle), thread end (black square), thread break (red cross on a start that is a
   break in the same colour). The legend gives the move counts, how the thread starts (first thread, thread break or
   colour change) and its cost breakdown (step cost and the diagonal, long-jump and empty-cell penalties).
-- Stitch numbers (rulings 1 to 3): the route's front stitches are counted 1, 2, 3, ... in working order across all
-  threads, so a thread's numbers continue from the one before; the step table gives each front stitch's number in
-  its Stitch column. A number is shown for every stitch whose number is a multiple of N, N set by the cell size:
+- Stitch numbers (rulings 1 to 4): each thread's front stitches are counted 1, 2, 3, ... in working order, on its
+  overview and on its enlarged parts alike, and the step table's Stitch column gives the same numbers beside the
+  Thread column. The route-wide count (all threads in working order) is shown only in brackets in the route page
+  titles and in the report's thread table. The title of the first thread shows it too, although it is the same, so
+  every title has the same form. A number is shown for every stitch whose number is a multiple of N, N set by the
+  cell size:
   1 from 6 mm, 5 from 3 mm, 10 from 2 mm, 25 from 1 mm, otherwise 50. So patterns drawn at the largest overview
   size (8 mm) have every stitch numbered.
 - A number's centre is 64 % along its stitch, just before the arrow head, and 0.18 of a cell to the right of the
@@ -1211,8 +1216,8 @@ Report pages:
   orientation-preserving and -reversing generator ids, the composite translation, the motif repeat type, the
   self-symmetric blocks, and how many blocks were copied or re-solved.
 
-Step table: 64 steps a page; step number, stitch number (front stitches), thread, kind (front stitches marked
-diagonal or edge), colour, holes, cost and flags. In the CLI it is the `--step-table` option; the checkbox of section 8 comes with the GUI.
+Step table: 64 steps a page; step number, stitch number within its thread (front stitches), thread, kind (front
+stitches marked diagonal or edge), colour, holes, cost and flags. In the CLI it is the `--step-table` option; the checkbox of section 8 comes with the GUI.
 
 Determinism: ReportLab's invariant mode (fixed dates and document id) and only the standard fonts, so the same
 project and route give the same bytes. Characters outside Windows-1252 are shown as `?`.

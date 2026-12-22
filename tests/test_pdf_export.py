@@ -37,6 +37,7 @@ from stitchroute.export.stats import (  # noqa: E402
     route_stats,
     stitch_numbers,
     symmetry_lines,
+    thread_stitch_numbers,
 )
 from stitchroute.routing import route_project  # noqa: E402
 
@@ -185,15 +186,20 @@ def test_route_pages_number_the_front_stitches_of_the_compiled_route(name):
     stitch_ranges = [(t.first_stitch, t.last_stitch) for t in plan.stats.threads]
     assert stitch_ranges[0][0] == 1 and stitch_ranges[-1][1] == route.segment_count
     assert all(b[0] == a[1] + 1 for a, b in zip(stitch_ranges, stitch_ranges[1:]))
+    in_thread = thread_stitch_numbers(route)
+    assert list(in_thread) == fronts
     for page in plan.of_kind("route"):
         view = page.view
+        t = plan.stats.threads[view.thread]
         first, last = ranges[view.thread]
-        expected = [stitches[n] for n in range(first, last + 1) if n in stitches and stitches[n] % view.label_every == 0]
+        # Each drawing counts its own thread's stitches from 1; the route-wide numbers are in the title.
+        assert [in_thread[n] for n in range(first, last + 1) if n in in_thread] == list(range(1, t.last_stitch - t.first_stitch + 2))
+        expected = [in_thread[n] for n in range(first, last + 1) if n in in_thread and in_thread[n] % view.label_every == 0]
         assert [label.stitch for label in view.labels] == expected
         for label in view.labels:
             step = route.steps[label.step - 1]
             assert step.kind is NeedleStepKind.FRONT_STITCH  # backside travel is never numbered
-            assert stitches[label.step] == label.stitch
+            assert stitches[label.step] - t.first_stitch + 1 == label.stitch
             assert label == stitch_label(step, label.stitch, label.step)
     # The numbers drawn on each route page are exactly the planned labels.
     pages = pages_of(render_pdf(project, route, plan=plan))
@@ -208,8 +214,11 @@ def test_the_overview_numbers_every_stitch_of_a_small_pattern():
     for page in plan.of_kind("route"):
         t = plan.stats.threads[page.view.thread]
         assert page.view.cell_mm == layout.ROUTE_MAX_CELL and page.view.label_every == 1
-        assert [label.stitch for label in page.view.labels] == list(range(t.first_stitch, t.last_stitch + 1))
-        assert page.title.endswith(f"stitches {t.first_stitch}-{t.last_stitch}")
+        count = t.last_stitch - t.first_stitch + 1
+        assert [label.stitch for label in page.view.labels] == list(range(1, count + 1))
+        assert page.title.endswith(f"stitches 1-{count} ({t.first_stitch}-{t.last_stitch})")
+    titles = [p.title for p in plan.of_kind("route")]
+    assert titles[1] == "Thread 2 of 5: Red, stitches 1-66 (135-200)"
 
 
 def test_enlarged_pages_number_every_stitch(demo):
@@ -218,7 +227,7 @@ def test_enlarged_pages_number_every_stitch(demo):
     for index, t in enumerate(plan.stats.threads):
         parts = [p.view for p in plan.of_kind("route") if p.view.thread == index and p.view.part is not None]
         assert parts and all(v.cell_mm == layout.ENLARGED_CELL and v.label_every == 1 for v in parts)
-        assert {label.stitch for v in parts for label in v.labels} == set(range(t.first_stitch, t.last_stitch + 1))
+        assert {label.stitch for v in parts for label in v.labels} == set(range(1, t.last_stitch - t.first_stitch + 2))
 
 
 def front(p1, p2):

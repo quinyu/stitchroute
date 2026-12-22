@@ -35,7 +35,7 @@ from .sheet import (
     colour,
     tint,
 )
-from .stats import move_class, stitch_numbers
+from .stats import move_class, thread_stitch_numbers
 
 TOP = MARGIN + HEADER
 
@@ -201,7 +201,7 @@ def draw_route_legend(sheet: Sheet, project: Project, route: Route, page: Page, 
     # How the stitches are numbered, under the line styles.
     every = "every stitch" if page.view.label_every == 1 else f"every {page.view.label_every}th stitch"
     y += 1.0
-    sheet.text(left, y, f"Numbers: front stitches in working order, {every},", size=7.5)
+    sheet.text(left, y, f"Numbers: this thread's front stitches, from 1 in working order, {every},", size=7.5)
     y += 4.2
     sheet.text(left + 3, y, "beside the stitch near its arrow head; travel is not numbered.", size=7.5)
     # Markers and the thread's costs, in a second column.
@@ -256,7 +256,7 @@ STEP_COLUMNS = ((10, "Step", "right"), (23, "Stitch", "right"), (35, "Thread", "
 def draw_steps_page(sheet: Sheet, project: Project, route: Route, page: Page, stats) -> None:
     first, last = page.steps
     names = {c.id: c.name for c in project.colours}
-    stitches = stitch_numbers(route)
+    stitches = thread_stitch_numbers(route)
     thread_of = {}
     for t in stats.threads:
         for n in range(t.first_step, t.last_step + 1):

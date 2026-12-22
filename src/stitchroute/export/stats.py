@@ -87,7 +87,7 @@ class ThreadStats:
     back: Length
     first_step: int  # 1-based numbers of the thread's first and last needle steps
     last_step: int
-    first_stitch: int  # 1-based numbers of the thread's first and last front stitches (stitch_numbers)
+    first_stitch: int  # the thread's first and last front stitches, counted over the whole route (stitch_numbers)
     last_stitch: int
 
     @property
@@ -139,6 +139,22 @@ def stitch_numbers(route: Route) -> dict[int, int]:
     for step_number, step in enumerate(route.steps, start=1):
         if step.kind.value == "front_stitch":
             numbers[step_number] = len(numbers) + 1
+    return numbers
+
+
+def thread_stitch_numbers(route: Route) -> dict[int, int]:
+    """Step number to the front stitch's number within its thread: each thread counts 1, 2, 3, ... again.
+
+    These are the numbers on the route drawings and in the step table.
+    """
+    numbers: dict[int, int] = {}
+    count = 0
+    for step_number, step in enumerate(route.steps, start=1):
+        if step.kind.value == "thread_start":
+            count = 0
+        elif step.kind.value == "front_stitch":
+            count += 1
+            numbers[step_number] = count
     return numbers
 
 
@@ -316,6 +332,7 @@ __all__ = [
     "move_class",
     "route_stats",
     "stitch_numbers",
+    "thread_stitch_numbers",
     "symmetry_lines",
     "thread_step_ranges",
 ]

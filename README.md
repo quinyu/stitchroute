@@ -198,7 +198,8 @@ tools/
   neighbouring pages share two columns or rows. Symbols are vector shapes on
   a light tint of their colour (`--no-tint`: on white); ornaments are lines.
 * Route pages show each thread at up to 8 mm a cell. Only front stitches
-  are numbered (1, 2, 3, ... in working order; travel is not), every N
+  are numbered, each thread from 1 in working order (travel is not); the
+  title gives the route-wide numbers in brackets. A number is shown every N
   stitches by cell size, every stitch from 6 mm. Each number runs along its
   stitch, kept upright, beside it near the arrow head, without a background.
   `--enlarged` adds 12 mm pages with every stitch numbered.
