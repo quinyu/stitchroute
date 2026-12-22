@@ -109,6 +109,9 @@ class LaneEdge:
     shift: int  # periods from the first cross's copy to the next one's
     cost: int  # the move's effective cost (``thread_break_cost`` for a break)
     brk: bool  # a thread break
+    #: The travel itself, from the cross where the cycle's cells and offsets put it (moved on with the cross in
+    #: every copy); ``None``: the cheapest travel, found when the lane is laid.
+    path: tuple[Hole, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +147,12 @@ class BandLanes:
     period: int
     #: Lanes that cannot be joined out and back, over every strip of the band (see :meth:`_State.imbalance`).
     imbalance: int = 0
+    #: Unit chains (:mod:`.chains`): each cycle is one unit's path, its last move the join to the next unit.
+    chained: bool = False
+    #: In unit chains: back steps of one unit (its join included) that lie on another back step of the band.
+    doubled: int = 0
+    #: In unit chains: joins that lie on another back step (none, wherever a join could be found that does not).
+    joins_doubled: int = 0
 
     @property
     def lanes(self) -> int:
@@ -309,11 +318,10 @@ def solve_band(band: PeriodicBand, colour_id: str) -> BandLanes | None:
     return None if best is None else best[1]
 
 
-def _solve(band: PeriodicBand, colour_id: str) -> BandLanes | None:
+def band_nodes(band: PeriodicBand, colour_id: str) -> list[Cell] | None:
+    """The full crosses of ``colour_id`` in the period solved, row by row, or ``None`` if there are none (or more
+    than :data:`MAX_LANE_CROSSES`)."""
     window = band.window
-    settings = window.route_settings
-    over = settings.over_diagonal
-    over_c, under_c = perfect.over_corners(over), perfect.under_corners(over)
     start = band.window_start
     nodes = sorted(
         (
@@ -327,12 +335,34 @@ def _solve(band: PeriodicBand, colour_id: str) -> BandLanes | None:
     )
     if not nodes or len(nodes) > MAX_LANE_CROSSES:
         return None
-    k_max = reach(band.period, settings.thread_break_cost)
+    k_max = reach(band.period, window.route_settings.thread_break_cost)
     for c in nodes:
         for k in (-k_max - 1, k_max + 1):
             other = window.cell_at(*band.shifted(c, k))
             if other is None or other.colour_id != colour_id:
                 raise ValueError(f"the band's window is not periodic around {c} (period {band.period}): a bug")
+    return nodes
+
+
+def clockwise(band: PeriodicBand, members: Sequence[Cell]) -> int:
+    """Which way along the band a strip of these crosses goes round a frame clockwise (``+1`` or ``-1``: along
+    the top to the right, down the right side, along the bottom to the left, up the left side); ``0`` for a bar."""
+    if not band.frame:
+        return 0
+    middle = sum(band.across(c) for c in members) / len(members)
+    if band.axis is RepeatAxis.ACROSS:
+        return 1 if middle < band.window.height / 2 else -1
+    return 1 if middle >= band.window.width / 2 else -1
+
+
+def _solve(band: PeriodicBand, colour_id: str) -> BandLanes | None:
+    window = band.window
+    settings = window.route_settings
+    over = settings.over_diagonal
+    over_c, under_c = perfect.over_corners(over), perfect.under_corners(over)
+    nodes = band_nodes(band, colour_id)
+    if nodes is None:
+        return None
     moves = _Moves(band, nodes)
     limit = settings.thread_break_cost
     n = len(nodes)
@@ -423,20 +453,10 @@ class _State:
         #: the band: 0 where that does not matter.
         self.strip = [root(i) for i in range(n)]
         self.clockwise: dict[int, int] = {}
-        band = moves.band
         for i in range(n):
             strip = self.strip[i]
-            if strip in self.clockwise:
-                continue
-            if not band.frame:
-                self.clockwise[strip] = 0
-                continue
-            members = [moves.nodes[k] for k in range(n) if self.strip[k] == strip]
-            middle = sum(band.across(c) for c in members) / len(members)
-            if band.axis is RepeatAxis.ACROSS:
-                self.clockwise[strip] = 1 if middle < band.window.height / 2 else -1
-            else:
-                self.clockwise[strip] = 1 if middle >= band.window.width / 2 else -1
+            if strip not in self.clockwise:
+                self.clockwise[strip] = clockwise(moves.band, [moves.nodes[k] for k in range(n) if self.strip[k] == strip])
 
     # -- evaluation
 
@@ -714,9 +734,17 @@ def _piece(
             under = perfect.Stitch(cell, SegmentRole.UNDER, entry, perfect.other_corner(entry))
             over_stitch = perfect.Stitch(cell, SegmentRole.OVER, perfect.other_corner(exit_), exit_)
             if previous_exit is not None:
-                path = grid.best_travel(previous_exit, under.start_hole, limit) or grid.best_travel(
-                    previous_exit, under.start_hole, None
-                )
+                j, i = run[q - 1]
+                kept = cycle.edges[j].path
+                if kept is not None:
+                    dx, dy = band.step
+                    turns = offsets[j] + i
+                    path = tuple(Hole(h.x + turns * dx, h.y + turns * dy) for h in kept)
+                    assert path[0] == previous_exit and path[-1] == under.start_hole
+                else:
+                    path = grid.best_travel(previous_exit, under.start_hole, limit) or grid.best_travel(
+                        previous_exit, under.start_hole, None
+                    )
                 assert path is not None
                 items.append(grid.move(path))
             items.append(perfect.stitch_segment(under, colour_id, over))

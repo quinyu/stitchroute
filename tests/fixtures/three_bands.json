@@ -2244,7 +2244,8 @@
     "empty_cell_penalty": 1,
     "thread_break_cost": 10,
     "colour_change_cost": 2,
-    "max_travel_length": null
+    "max_travel_length": null,
+    "open_repeats": "unit_by_unit"
   },
   "symmetry": null,
   "repeats": [],

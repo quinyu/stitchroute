@@ -1,5 +1,6 @@
 """Open repeats (SPEC amendment 17): a part kept once on the canvas, stretched out to as many copies as wanted,
-and routed as an endless band of periodic lanes between its end and corner pieces.
+and routed as an endless band between its end and corner pieces: unit by unit (amendment 18), each unit's end
+joined to the next one's start on no other back step, or in periodic lanes out and back.
 
 Every route here is checked against every route invariant and for doubles (each full cross stitched exactly once,
 its two diagonals each once), as in ``test_kept_repeats``.
@@ -7,6 +8,7 @@ its two diagonals each once), as in ``test_kept_repeats``.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections import Counter
 from pathlib import Path
@@ -21,6 +23,7 @@ from stitchroute.core.geometry import Hole
 from stitchroute.core.invariants import validate_route
 from stitchroute.core.model import (
     Colour,
+    OpenRepeatRouting,
     Ornament,
     OrnamentKind,
     Project,
@@ -32,12 +35,15 @@ from stitchroute.core.route import BacksideMove, Route, Segment
 from stitchroute.core.serialization import dumps_route
 from stitchroute.editing import EditSession, crop_box, cropped
 from stitchroute.routing import route_project
+from stitchroute.routing.chains import chain_options, solve_chain
 from stitchroute.routing.compile import check_compiled
-from stitchroute.routing.periodic import PeriodicBand, solve_band
+from stitchroute.routing.perfect import other_corner
+from stitchroute.routing.periodic import BandLanes, PeriodicBand, solve_band
 from stitchroute.stretch import AxisMap, stretched
 
 ACROSS, DOWN = RepeatAxis.ACROSS, RepeatAxis.DOWN
 CLEAN, FLIPPED = RepeatKind.CLEAN, RepeatKind.FLIPPED
+UNIT_BY_UNIT, OUT_AND_BACK = OpenRepeatRouting.UNIT_BY_UNIT, OpenRepeatRouting.OUT_AND_BACK
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 RED = Colour("red", "Red", "#cc0000", "circle")
 BLACK = Colour("black", "Black", "#1a1a1a", "square")
@@ -74,6 +80,12 @@ def routed(p: Project, copies: dict[RepeatAxis, int] | None = None) -> tuple[Pro
     assert check_compiled(route) == ()
     assert_every_stitch_once(st.project, route)
     return st.project, route
+
+
+def worked(p: Project, way: OpenRepeatRouting) -> Project:
+    """``p``, its open repeats worked ``way``."""
+    p.route_settings = p.route_settings.replace(open_repeats=way)
+    return p
 
 
 def summary(route: Route) -> dict:
@@ -321,12 +333,116 @@ def test_a_colour_without_crosses_in_the_band_has_no_lanes():
     assert solve_band(band_of(["R."], 2), "black") is None
 
 
+# -- unit by unit ---------------------------------------------------------------------------------------------
+
+
+def chain_steps(band: PeriodicBand, lanes: BandLanes, turns: range = range(-5, 6)) -> tuple[Counter, list[list]]:
+    """Every back step of the endless chains, worked out afresh from their crosses, corners and moves over
+    ``turns`` units; and each chain's join in unit 0, as its steps."""
+    steps: Counter = Counter()
+    joins = []
+    for cycle in lanes.cycles:
+        m = len(cycle.cells)
+        assert [e.shift for e in cycle.edges[:-1]] == [0] * (m - 1) and abs(cycle.edges[-1].shift) == 1
+        for k in turns:
+            for t, cell in enumerate(cycle.cells):
+                x, y = band.shifted(cell, k)
+                entry, exit_ = cycle.edges[t - 1].entry, cycle.edges[t].exit
+                steps[frozenset((other_corner(entry).hole(x, y), other_corner(exit_).hole(x, y)))] += 1
+                edge = cycle.edges[t]
+                assert edge.path is not None
+                dx, dy = band.shifted((0, 0), k)
+                path = [Hole(h.x + dx, h.y + dy) for h in edge.path]
+                moved = [frozenset(pair) for pair in zip(path, path[1:])]
+                steps.update(moved)
+                if t == m - 1 and k == 0:
+                    joins.append(moved)
+    return steps, joins
+
+
+SMALL_BANDS = [
+    (["..R.", ".R.R", "R...", ".R.R", "..R."], 4),  # diamonds
+    (["RR", "RR"], 2),
+    (["R...", ".R.R", "..R."], 4),  # a zigzag
+    (["R"], 1),
+    (["RR"], 2),
+    (["R.", ".R"], 2),  # a diagonal
+    (["RRR", "R.R", "RRR"], 3),
+    (["R", "R"], 1),
+]
+
+
+@pytest.mark.parametrize("rows, period", SMALL_BANDS)
+@pytest.mark.parametrize("multiples", [(1,), (1, 2)])
+def test_a_units_end_joins_the_next_units_start_on_no_other_back_step(rows, period, multiples):
+    band = band_of(rows, period, multiples)
+    for lanes in chain_options(band, "red"):
+        steps, joins = chain_steps(dataclasses.replace(band, period=lanes.period), lanes)
+        assert lanes.chained and lanes.joins_doubled == 0 and lanes.breaks == 0
+        for join in joins:
+            assert all(steps[s] == 1 for s in join), (rows, join)
+
+
+def test_the_users_band_joins_on_no_other_back_step():
+    canvas = serialization.load(FIXTURES / "red_black_band.json")
+    for band in stretched(canvas, copies={ACROSS: 6}).bands:
+        for colour in ("red", "black"):
+            for lanes in chain_options(band, colour):
+                steps, joins = chain_steps(dataclasses.replace(band, period=lanes.period, multiples=(1,)), lanes)
+                assert lanes.joins_doubled == 0
+                assert all(steps[s] == 1 for join in joins for s in join)
+
+
+def test_a_join_is_one_row_off_where_it_can_be():
+    lanes = solve_chain(band_of(["R.", ".R"], 2), "red")
+    assert lanes is not None and lanes.period_cost == 4  # at the floor
+    (cycle,) = lanes.cycles
+    a, b = cycle.edges[-1].path
+    assert a.x == b.x and abs(a.y - b.y) == 1  # one step down or up: the next unit starts one row off
+    canvas = serialization.load(FIXTURES / "red_black_band.json")
+    (band,) = stretched(canvas, copies={ACROSS: 6}).bands
+    (cycle,) = solve_chain(band, "black").cycles
+    a, b = cycle.edges[-1].path
+    assert a.x == b.x and abs(a.y - b.y) == 1
+
+
+def test_a_join_keeps_off_a_back_step_even_when_that_costs_more():
+    # One cross a unit: every move is a join. Two steps along the top (cost 3) would lie on the next unit's.
+    lanes = solve_chain(band_of(["R"], 1), "red")
+    assert lanes is not None and lanes.joins_doubled == 0
+    (cycle,) = lanes.cycles
+    assert len(cycle.edges[-1].path) == 2 and lanes.period_cost == 6  # one diagonal step instead
+
+
+def test_chains_go_round_a_frame_clockwise():
+    rows = ["GGGGGGG", "G.....G", "G.....G", "G.....G", "G.....G", "G.....G", "GGGGGGG"]
+    p = draw(rows, Stretch(ACROSS, CLEAN, 4, 8, 5), Stretch(DOWN, CLEAN, 4, 8, 4))
+    across, down = stretched(p).bands
+    for band in (across, down):
+        lanes = solve_chain(band, "green")
+        assert lanes is not None and len(lanes.cycles) == 2  # a strip on either side
+        for cycle in lanes.cycles:
+            side = band.across(cycle.cells[0])
+            # Along the top to the right and the bottom to the left; down the right side and up the left one.
+            first_half = side < (band.window.height if band.axis is ACROSS else band.window.width) / 2
+            expected = (1 if first_half else -1) if band.axis is ACROSS else (-1 if first_half else 1)
+            assert cycle.winding == expected
+
+
+def test_out_and_back_is_a_route_setting_kept_in_the_project(tmp_path):
+    p = worked(chevron(), OUT_AND_BACK)
+    path = tmp_path / "chevron.json"
+    serialization.save(p, path)
+    assert serialization.load(path).route_settings.open_repeats is OUT_AND_BACK
+    assert json.loads(path.read_text(encoding="utf-8"))["route_settings"]["open_repeats"] == "out_and_back"
+
+
 # -- routing ------------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("copies", [3, 12])
-def test_the_chevron_routes_at_the_floor_with_single_steps(copies):
-    p, route = routed(chevron(copies))
+def test_the_chevron_routes_out_and_back_at_the_floor_with_single_steps(copies):
+    p, route = routed(worked(chevron(copies), OUT_AND_BACK))
     s = summary(route)
     assert s["threads"] == 1 and s["backside_cost"] == 2 * len(p.cells) - 1
     assert longest_move(route) == 1
@@ -335,14 +451,26 @@ def test_the_chevron_routes_at_the_floor_with_single_steps(copies):
         assert note.startswith("red: 2 lane(s) across the open repeat's copies, cost 14 every 4 cell(s)")
 
 
+@pytest.mark.parametrize("copies, threads", [(3, 1), (12, 2)])
+def test_the_chevron_routes_unit_by_unit_with_few_threads_and_short_moves(copies, threads):
+    p, route = routed(chevron(copies))
+    # Twelve copies: units of two periods and a second thread cost less than units of one period and one thread.
+    assert summary(route)["threads"] == threads
+    assert longest_move(route) <= 3
+    (note,) = [d.message for d in route.diagnostics if d.code == "open_repeat_chains"]
+    assert note.startswith("red: 1 unit chain(s) across the open repeat's copies, a unit every")
+    assert "1 of 1 join(s) on no other back step" in note
+
+
 def test_lanes_route_the_chevron_cheaper_than_without():
-    st = stretched(chevron(12))
+    st = stretched(worked(chevron(12), OUT_AND_BACK))
     with_lanes = summary(route_project(st.project, bands=st.bands))
     without = summary(route_project(st.project))
     assert with_lanes["backside_cost"] < without["backside_cost"]
 
 
-def test_a_frame_border_takes_few_threads_and_short_moves():
+@pytest.mark.parametrize("way, green", [(UNIT_BY_UNIT, 3), (OUT_AND_BACK, 2)])
+def test_a_frame_border_takes_few_threads_and_short_moves(way, green):
     rows = [
         "GGGGGGG",
         "G.....G",
@@ -352,21 +480,26 @@ def test_a_frame_border_takes_few_threads_and_short_moves():
         "G.....G",
         "GGGGGGG",
     ]
-    p = draw(rows, Stretch(ACROSS, CLEAN, 4, 8, 5), Stretch(DOWN, CLEAN, 4, 8, 4))
+    p = worked(draw(rows, Stretch(ACROSS, CLEAN, 4, 8, 5), Stretch(DOWN, CLEAN, 4, 8, 4)), way)
     stitched, route = routed(p)
     assert (stitched.width, stitched.height) == (15, 13)
-    # Once round and back would be one thread, but going back round the corners costs as much as a new thread.
-    assert threads_of(route)["green"] <= 2
+    # Out and back: once round and back would be one thread, but going back round the corners costs as much as a
+    # new thread. Unit by unit: a chain along each side.
+    assert threads_of(route)["green"] <= green
     assert longest_move(route) <= 4
 
 
-def test_the_users_band_routes_with_few_threads():
-    canvas = serialization.load(FIXTURES / "red_black_band.json")
+@pytest.mark.parametrize("way, threads, longest, code", [
+    (UNIT_BY_UNIT, 5, 5, "open_repeat_chains"),
+    (OUT_AND_BACK, 6, 4, "open_repeat_lanes"),
+])
+def test_the_users_band_routes_with_few_threads(way, threads, longest, code):
+    canvas = worked(serialization.load(FIXTURES / "red_black_band.json"), way)
     p, route = routed(canvas, {ACROSS: 6})
     assert p.width == 97
-    assert sum(threads_of(route).values()) <= 6  # without lanes: 19
-    assert longest_move(route) <= 4
-    assert {d.message.split(":")[0] for d in route.diagnostics if d.code == "open_repeat_lanes"} == {"red", "black"}
+    assert sum(threads_of(route).values()) <= threads  # with neither: 19
+    assert longest_move(route) <= longest  # in the end pieces
+    assert {d.message.split(":")[0] for d in route.diagnostics if d.code == code} == {"red", "black"}
 
 
 def test_the_fixture_is_generated_from_its_text():

@@ -28,7 +28,7 @@ from stitchroute.core import serialization
 from stitchroute.core.errors import RoutingError
 from stitchroute.core.geometry import Diagonal, Hole
 from stitchroute.core.invariants import validate_route
-from stitchroute.core.model import Project, RouteSettings, RoutingMode
+from stitchroute.core.model import OpenRepeatRouting, Project, RouteSettings, RoutingMode
 from stitchroute.core.route import BacksideMove, CostBreakdown, Route, Severity
 from stitchroute.export.stats import RouteStats, move_class
 from stitchroute.routing import route_project
@@ -120,8 +120,17 @@ class RoutePanel(QWidget):
         self.mode.addItem("perfect", RoutingMode.PERFECT)
         self.mode.addItem("cross first (later)", RoutingMode.CROSS_FIRST)
         self.mode.model().item(1).setEnabled(False)
+        self.open_repeats = QComboBox()
+        self.open_repeats.addItem("unit by unit", OpenRepeatRouting.UNIT_BY_UNIT)
+        self.open_repeats.addItem("out and back", OpenRepeatRouting.OUT_AND_BACK)
+        self.open_repeats.setToolTip(
+            "How an open repeat's copies are worked: the same route in every unit, each unit's end joined to the"
+            " next one's start, so the band can go on for as long as you like; or out along the band and back,"
+            " often cheaper, with the length decided first"
+        )
         form.addRow("Over-diagonal", self.over)
         form.addRow("Routing mode", self.mode)
+        form.addRow("Open repeats", self.open_repeats)
         self.spins: dict[str, QSpinBox] = {}
         for spec in SPINS:
             spin = QSpinBox()
@@ -133,6 +142,7 @@ class RoutePanel(QWidget):
         self.max_travel.setSpecialValueText("no limit")
         form.addRow("Longest travel", self.max_travel)
         self.over.currentIndexChanged.connect(self._edited)
+        self.open_repeats.currentIndexChanged.connect(self._edited)
         for spin in (*self.spins.values(), self.max_travel):
             spin.valueChanged.connect(self._edited)
         self.compute = QPushButton("Compute needle solution")
@@ -170,6 +180,7 @@ class RoutePanel(QWidget):
         self._loading = True
         self.over.setCurrentIndex(self.over.findData(settings.over_diagonal))
         self.mode.setCurrentIndex(self.mode.findData(settings.routing_mode))
+        self.open_repeats.setCurrentIndex(self.open_repeats.findData(settings.open_repeats))
         for name, spin in self.spins.items():
             spin.setValue(getattr(settings, name))
         self.max_travel.setValue(settings.max_travel_length or 0)
@@ -181,6 +192,7 @@ class RoutePanel(QWidget):
             over_diagonal=self.over.currentData(),
             routing_mode=self.mode.currentData(),
             max_travel_length=self.max_travel.value() or None,
+            open_repeats=self.open_repeats.currentData(),
             **values,
         )
 

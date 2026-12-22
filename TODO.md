@@ -82,6 +82,12 @@ its choices listed in amendment 7.
   the part and the end piece, rows and columns counted as stitched; the tools
   work on a copy as on the part; Edit > Open repeat sets the part and its
   number of copies; the route, replay and PDF are of the stitched pattern.
+- [x] Amendment 18: open repeats worked unit by unit, each unit's end joined
+  to the next one's start on no other back step, preferably one row off;
+  out and back kept as a route setting.
+- [ ] Amendment 18, back steps: other back steps of a unit may still lie on
+  each other, and those of different colours or of the end pieces on a
+  chain's; they are counted, not avoided.
 - [ ] Floret symmetry, announced by the user: eight eighths, the mirrors
   across the rows, the columns and both diagonals joined together. The router
   already detects all eight symmetries of a square (amendment 4); the editor's

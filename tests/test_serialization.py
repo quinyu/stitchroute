@@ -51,7 +51,8 @@ TINY_JSON = """\
     "empty_cell_penalty": 1,
     "thread_break_cost": 10,
     "colour_change_cost": 2,
-    "max_travel_length": null
+    "max_travel_length": null,
+    "open_repeats": "unit_by_unit"
   },
   "symmetry": null,
   "repeats": [],
@@ -60,7 +61,11 @@ TINY_JSON = """\
 """
 
 #: The same project, as written by schema version 4, which had no open repeats: still read.
-TINY_JSON_V4 = TINY_JSON.replace('"schema_version": 5', '"schema_version": 4').replace(',\n  "open_repeats": []', "")
+TINY_JSON_V4 = (
+    TINY_JSON.replace('"schema_version": 5', '"schema_version": 4')
+    .replace(',\n  "open_repeats": []', "")
+    .replace(',\n    "open_repeats": "unit_by_unit"', "")
+)
 #: The same project, but for Anchor codes, as written by schema version 3, which had none: still read.
 TINY_JSON_V3 = (
     TINY_JSON_V4.replace('"schema_version": 4', '"schema_version": 3')
@@ -347,6 +352,7 @@ def test_omitted_settings_fields_take_defaults():
         ("diagonal_penalty", 0, "diagonal_penalty must be at least 1"),
         ("thread_break_cost", 2.5, "expected an integer"),
         ("max_travel_length", 0, "max_travel_length must be at least 1"),
+        ("open_repeats", "sideways", "expected 'unit_by_unit' or 'out_and_back'"),
     ],
 )
 def test_settings_values_are_checked_on_load(field, value, fragment):

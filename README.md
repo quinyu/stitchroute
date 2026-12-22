@@ -71,9 +71,13 @@ layer marks them (amendment 13).
 An open repeat (amendment 17, project schema 5) keeps a band's or frame's
 repeating part once, between its end or corner pieces, and says how many
 times it appears. The pattern is stretched out for routing
-(`stitchroute.stretch`), and each colour's crosses along the copies are laid
-in lanes worked out once for an endless band, out and back, so the route can
-go on for as many copies as wanted. On the command line, `route` and
+(`stitchroute.stretch`), and each colour's crosses along the copies are
+worked unit by unit (amendment 18): the same route in every unit, each
+unit's end joined to the next unit's start, preferably one row off and never
+on another back step, so the band can go on for as long as wanted. The route
+panel's Open repeats setting can lay them out and back instead, in lanes
+worked out once for an endless band, often cheaper with the length decided
+first. On the command line, `route` and
 `export-pdf` stretch such a project, with `--copies-across` and
 `--copies-down` to change the number of copies. In the editor, Edit > Open
 repeat sets the part and how often it appears; the canvas shows the pattern
@@ -144,6 +148,7 @@ src/stitchroute/
     travel.py        integer Dijkstra on the hole grid, cost breakdowns
     blocks.py        blocks and their ports, nearest neighbour, 2-opt, or-opt, threads
     periodic.py      open repeats: lanes of an endless band (assignment, patching, local search), their runs
+    chains.py        open repeats unit by unit: a ring of moves a unit, joined on no other back step
     lane_order.py    a colour with lanes ordered lanes first
     ornaments.py     ornaments along the path: placement between and inside blocks
     symmetry.py      token grids, bands, generator detection, route copying

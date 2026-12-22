@@ -35,9 +35,12 @@ introduced). Within a colour, the single-colour thread order is kept.
 
 from __future__ import annotations
 
+import itertools
+from collections.abc import Sequence
+
 from stitchroute.core.errors import RoutingError
 from stitchroute.core.geometry import cells_beside_step
-from stitchroute.core.model import OrnamentKind, Project
+from stitchroute.core.model import OpenRepeatRouting, OrnamentKind, Project
 from stitchroute.core.route import Diagnostic, Route, RouteSymmetry, Severity, Thread
 
 from .blocks import (
@@ -56,7 +59,8 @@ from .blocks import (
 from .compile import compile_route
 from .lane_order import lane_order
 from .ornaments import colour_cost, place_ornaments
-from .periodic import PeriodicBand, lane_pieces, solve_band
+from .chains import chain_options
+from .periodic import BandLanes, PeriodicBand, lane_pieces, solve_band
 from .segments import colours_in_use
 from .symmetry import ColourPlan, PreferredPorts, analyse_symmetry, plan_colour, repeat_diagnostics
 from .travel import TravelGrid
@@ -201,6 +205,7 @@ def route_colour(
     plan: ColourPlan | None = None,
     alternative: ColourPlan | None = None,
     lanes: Lanes = NO_LANES,
+    lane_choices: Sequence[tuple[Lanes, Sequence[Diagnostic]]] = (),
 ) -> tuple[list[Thread], list[Diagnostic]]:
     """The threads of one colour, travelling on ``grid``.
 
@@ -210,51 +215,86 @@ def route_colour(
     sequenced with both, and the alternative is kept only if it is strictly
     cheaper. ``lanes`` are blocks laid in advance along an open repeat's
     copies (:mod:`.periodic`); the cells they cover are left out of the
-    colour's other blocks.
+    colour's other blocks. ``lane_choices`` are ways to lay them, each with
+    its notes, in place of ``lanes``: the colour is sequenced with each, and
+    one is kept only if it is strictly cheaper than those before it.
     """
-    placements, frozen, warnings = _sequence_colour(project, colour_id, grid, plan, lanes)
+    notes: Sequence[Diagnostic] = ()
+    if lane_choices:
+        best = None
+        for choice, choice_notes in lane_choices:
+            found = _sequence_colour(project, colour_id, grid, plan, choice)
+            cost = colour_cost(found[0], grid)
+            if best is None or cost < best:
+                (placements, frozen, warnings), notes, best = found, choice_notes, cost
+    else:
+        placements, frozen, warnings = _sequence_colour(project, colour_id, grid, plan, lanes)
     if alternative is not None:
         assert plan is not None and frozenset(alternative.ports) == frozen
         other, _, _ = _sequence_colour(project, colour_id, grid, alternative)
         if colour_cost(other, grid) < colour_cost(placements, grid):
             placements = other
     threads, diagnostics = assemble(placements, grid, colour_id, first_thread=first_thread, fixed_blocks=frozen)
-    return threads, (list(plan.diagnostics) if plan is not None else []) + warnings + diagnostics
+    return threads, list(notes) + (list(plan.diagnostics) if plan is not None else []) + warnings + diagnostics
+
+
+#: The most ways of laying a colour's open repeats the engine routes it with (combinations of the unit lengths).
+MAX_LANE_CHOICES = 4
 
 
 def colour_lanes(
     project: Project, colour_id: str, grid: TravelGrid, bands: tuple[PeriodicBand, ...]
-) -> tuple[Lanes, list[Diagnostic]]:
-    """The lanes of one colour along every open repeat's copies (amendment 17), and a note for each band."""
-    ports: list[BlockPorts] = []
-    covered: set[tuple[int, int]] = set()
-    notes: list[Diagnostic] = []
+) -> list[tuple[Lanes, list[Diagnostic]]]:
+    """Ways to lay one colour's full crosses along every open repeat's copies, each with a note for every band:
+    as the route settings say, unit chains (amendment 18) with each unit length the band allows, or lanes out and
+    back (amendment 17). None if no band lays any of the colour's crosses."""
+    by_unit = project.route_settings.open_repeats is OpenRepeatRouting.UNIT_BY_UNIT
+    per_band: list[list[tuple[list[BlockPorts], frozenset[tuple[int, int]], Diagnostic]]] = []
     for band in bands:
-        lanes = solve_band(band, colour_id)
-        if lanes is None:
-            continue
-        pieces, cells = lane_pieces(band, lanes, project, grid)
-        if not pieces:
-            continue
-        ports.extend(pieces)
-        covered.update(cells)
-        notes.append(
-            Diagnostic(
-                Severity.INFO,
-                "open_repeat_lanes",
-                f"{colour_id}: {lanes.lanes} lane(s) {band.axis.value} the open repeat's copies, cost"
-                f" {lanes.period_cost} every {lanes.period} cell(s) ({lanes.crosses} full crosses, at best"
-                f" {2 * lanes.crosses}); {len(cells)} crosses laid in {len(pieces)} run(s)",
-            )
-        )
-    return (tuple(ports), frozenset(covered)), notes
+        found = chain_options(band, colour_id) if by_unit else [solve_band(band, colour_id)]
+        ways = []
+        for lanes in found:
+            if lanes is None:
+                continue
+            pieces, cells = lane_pieces(band, lanes, project, grid)
+            if pieces:
+                ways.append((pieces, cells, _lanes_note(band, lanes, cells, pieces)))
+        if ways:
+            per_band.append(ways)
+    choices: list[tuple[Lanes, list[Diagnostic]]] = []
+    for combination in itertools.islice(itertools.product(*per_band), MAX_LANE_CHOICES):
+        if not combination:
+            break
+        ports = tuple(p for pieces, _, _ in combination for p in pieces)
+        covered = frozenset(c for _, cells, _ in combination for c in cells)
+        choices.append(((ports, covered), [note for _, _, note in combination]))
+    return choices
+
+
+def _lanes_note(band: PeriodicBand, lanes: BandLanes, cells: frozenset[tuple[int, int]], pieces: list) -> Diagnostic:
+    laid = f"{len(cells)} crosses laid in {len(pieces)} run(s)"
+    cost = (
+        f"cost {lanes.period_cost} every {lanes.period} cell(s) ({lanes.crosses} full crosses, at best"
+        f" {2 * lanes.crosses})"
+    )
+    if not lanes.chained:
+        message = f"{lanes.colour_id}: {lanes.lanes} lane(s) {band.axis.value} the open repeat's copies, {cost}; {laid}"
+        return Diagnostic(Severity.INFO, "open_repeat_lanes", message)
+    joins = len(lanes.cycles)
+    message = (
+        f"{lanes.colour_id}: {joins} unit chain(s) {band.axis.value} the open repeat's copies, a unit every"
+        f" {lanes.period} cell(s), {cost}; {joins - lanes.joins_doubled} of {joins} join(s) on no other back step,"
+        f" back steps doubled in a unit {lanes.doubled}; {laid}"
+    )
+    return Diagnostic(Severity.INFO, "open_repeat_chains", message)
 
 
 def route_project(project: Project, *, bands: tuple[PeriodicBand, ...] = ()) -> Route:
     """A complete route: the colours in palette order, each colour's threads in the order it was routed.
 
     ``bands`` are the open repeats' copies in ``project`` (amendment 17, :mod:`stitchroute.stretch`): their full
-    crosses are laid in periodic lanes, and symmetry is not used for a colour that has lanes.
+    crosses are laid unit by unit (amendment 18) or in lanes out and back, as ``route_settings.open_repeats``
+    says, and symmetry is not used for a colour laid so.
     """
     settings = project.route_settings
     colours = colours_in_use(project)
@@ -270,13 +310,13 @@ def route_project(project: Project, *, bands: tuple[PeriodicBand, ...] = ()) -> 
     copied: list[str] = []
     re_solved: list[str] = []
     for colour_id in colours:
-        lanes, notes = colour_lanes(project, colour_id, grid, bands)
-        if lanes[0]:
+        choices = colour_lanes(project, colour_id, grid, bands)
+        if choices:
             colour_threads, colour_diagnostics = route_colour(
-                project, colour_id, grid, first_thread=len(threads), lanes=lanes
+                project, colour_id, grid, first_thread=len(threads), lane_choices=choices
             )
             threads.extend(colour_threads)
-            diagnostics.extend(notes + colour_diagnostics)
+            diagnostics.extend(colour_diagnostics)
             continue
         plan = plan_colour(project, colour_id, analysis, grid)
         alternative = None
@@ -304,6 +344,7 @@ def route_project(project: Project, *, bands: tuple[PeriodicBand, ...] = ()) -> 
 
 __all__ = [
     "MAX_IMPROVEMENT_ROUNDS",
+    "MAX_LANE_CHOICES",
     "MAX_LANE_STARTS",
     "MAX_MOVED_RUN",
     "NO_LANES",

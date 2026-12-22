@@ -28,11 +28,11 @@ travel is replaced by a thread break anyway), which keeps it local.
 from __future__ import annotations
 
 import heapq
-from collections.abc import Iterable
+from collections.abc import Iterable, Set as AbstractSet
 from dataclasses import dataclass
 
 from stitchroute.core.errors import ModelError
-from stitchroute.core.geometry import Hole, StepKind, cells_beside_step, step_kind
+from stitchroute.core.geometry import Hole, HolePair, StepKind, cells_beside_step, step_kind
 from stitchroute.core.model import OrnamentKind, Project, RouteSettings
 from stitchroute.core.route import BacksideMove, CostBreakdown
 
@@ -133,11 +133,22 @@ class TravelGrid:
         """The cheapest path from ``a`` to ``b`` costing at most ``limit``, or ``None``."""
         return self.search((a,), limit).path(b)
 
+    def travel_avoiding(
+        self, a: Hole, b: Hole, limit: int | None, avoid: AbstractSet[HolePair]
+    ) -> tuple[Hole, ...] | None:
+        """The cheapest path from ``a`` to ``b`` costing at most ``limit`` that takes none of the unit steps in
+        ``avoid``, or ``None``; ties go as in :meth:`best_travel` (not cached)."""
+        if a == b:
+            return None
+        return TravelSearch(self, (a,), limit, avoid).path(b)
+
 
 class TravelSearch:
     """A finished multi-source Dijkstra search. Sources are reached at cost 0 and length 0."""
 
-    def __init__(self, grid: TravelGrid, sources: tuple[Hole, ...], limit: int | None) -> None:
+    def __init__(
+        self, grid: TravelGrid, sources: tuple[Hole, ...], limit: int | None, avoid: AbstractSet[HolePair] = frozenset()
+    ) -> None:
         self.grid = grid
         self.limit = limit
         jump = grid.settings.long_jump_penalty
@@ -163,6 +174,8 @@ class TravelSearch:
             for dx, dy in _NEIGHBOURS:
                 nx, ny = x + dx, y + dy
                 if not (0 <= nx <= grid.width and 0 <= ny <= grid.height) or (nx, ny) in done:
+                    continue
+                if avoid and HolePair(here, Hole(nx, ny)) in avoid:
                     continue
                 nd = d + grid.step_cost(here, Hole(nx, ny)).total + jump
                 if bound is not None and nd > bound:

@@ -17,7 +17,9 @@ editor, kept for routing; a version 2 file has none and no ``repeats`` key.
 A colour's ``anchor_code`` (schema version 4, amendment 16) is its Anchor
 thread number; files of versions 2 and 3 have no such key. ``open_repeats``
 (schema version 5, amendment 17) lists the open repeats, at most one in each
-direction; files of earlier versions have none and no such key.
+direction; files of earlier versions have none and no such key. So does
+``route_settings.open_repeats`` (schema version 5, amendment 18), how their
+copies are worked: ``unit_by_unit`` if omitted.
 
 Routes are written as format ``stitchroute.route``, schema version 2, by
 :func:`dumps_route` and :func:`save_route`, in the same deterministic layout,
@@ -44,6 +46,7 @@ from .model import (
     Generator,
     GeneratorKind,
     MotifRepeatType,
+    OpenRepeatRouting,
     Ornament,
     OrnamentKind,
     Project,
@@ -92,7 +95,11 @@ _TOP_KEYS = (
 _REPEAT_KEYS = ("axis", "kind", "start", "end", "band", "extent")
 _OPEN_REPEAT_KEYS = ("axis", "kind", "start", "end", "copies")
 _SETTINGS_FIELDS = tuple(f.name for f in dataclasses.fields(RouteSettings))
-_SETTINGS_ENUMS: dict[str, type[Enum]] = {"over_diagonal": Diagonal, "routing_mode": RoutingMode}
+_SETTINGS_ENUMS: dict[str, type[Enum]] = {
+    "over_diagonal": Diagonal,
+    "routing_mode": RoutingMode,
+    "open_repeats": OpenRepeatRouting,
+}
 
 
 # -- writing --------------------------------------------------------------

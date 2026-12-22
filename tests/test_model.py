@@ -9,6 +9,7 @@ from stitchroute.core.model import (
     SYMBOL_SHAPES,
     Cell,
     Colour,
+    OpenRepeatRouting,
     Ornament,
     OrnamentKind,
     Project,
@@ -280,6 +281,7 @@ def test_route_settings_defaults_match_the_spec():
         "thread_break_cost": 10,
         "colour_change_cost": 2,
         "max_travel_length": None,
+        "open_repeats": OpenRepeatRouting.UNIT_BY_UNIT,
     }
     assert settings.under_diagonal is Diagonal.SLASH
     assert settings.replace(over_diagonal=Diagonal.SLASH).under_diagonal is Diagonal.BACKSLASH
@@ -311,6 +313,7 @@ def test_thread_break_only_when_travel_costs_strictly_more():
         {"colour_change_cost": -2},
         {"max_travel_length": 0},
         {"max_travel_length": 2.5},
+        {"open_repeats": "out_and_back"},
     ],
 )
 def test_route_settings_reject_bad_values(changes):

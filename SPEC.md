@@ -1738,9 +1738,60 @@ Implementation choices made for amendment 17 (to confirm):
     the pattern as drawn, with the part's ends marked. It and Edit > Repeat close each other.
   - The side panel's counts, the route, its warnings, the replay and the PDF and route exports are of the
     stitched pattern: routing in the background stretches a copy of the project with its bands.
-- Not yet: showing fewer copies than are stitched; editing an open repeat's part by dragging its ends on the
-  stitched view.
+- Every copy is shown, each diluted with white the same way (confirmed by the user: "Show all copies, but in the
+  same way, diluted by white").
+- Not yet: editing an open repeat's part by dragging its ends on the stitched view.
 - Tests: the model's checks and schema 5 (versions 2 to 4 read), the stretched chevron, band, frame and their
   ornaments, the axis maps, cropping, bands solved at their floor (diamonds 14 a period, bars, zigzags, a row out
   and back), routes checked against every invariant and for doubles (the chevron at its floor with single steps,
   a frame border, the user's band), the fixture and the command line.
+
+### Amendment 18: open repeats worked unit by unit
+
+Ruling (from the user): the start and end points of the repeat's route, preferably one row apart, must be able to
+join without overlapping a vertical stitch that is there either before or after the join.
+
+Implementation choices made for amendment 18 (to confirm):
+
+- Reading: a unit of the band, one period (or two, below), is worked the same way every time, from a start to an
+  end, and each unit's end is joined to the next unit's start, so the band can go on unit by unit for as long as
+  wanted. No back step of the join lies on another back step of the band: of the unit it ends, of the unit it
+  starts, or of any other, the step inside a cross included. This is now the default way to work an open repeat:
+  the route setting `open_repeats` is `unit_by_unit`, or `out_and_back` for amendment 17's lanes. It is stored in
+  schema 5 project files (`unit_by_unit` if omitted) and shown in the route panel as "Open repeats".
+- Chains (`routing.chains`): for each colour and strip of a band (a part whose crosses moves can join), a ring of
+  moves through one unit's crosses, each cross worked whole as with lanes, one turn of which reaches the same cross
+  a unit on. Rings come from local search (a nearest-neighbour path improved by moving runs of up to three crosses
+  either way round, reversing parts of it, and closing it where the join is cheapest), over several boundaries
+  between units and, for a bar, both ways along it; round a frame a strip goes clockwise. Where amendment 17's
+  lanes lay a strip as one lane going a way it may go, that lane is a ring too.
+- The join: every move of a ring comes round once a unit, so any of them can be the one between units. The join
+  taken is a move none of whose back steps lies on another back step of the band; of those, preferably one step
+  across the band (one row off in a band along the rows), then the cheapest. Where there is none, the move whose
+  travel can be found again keeping off every other back step, the corners at its ends chosen anew, at the least
+  extra cost; only if none can be, the move doubling the fewest back steps, which the diagnostic counts. One cross
+  a unit (a single row of period 1) makes every move a join, so two steps along the top, which would lie on the
+  next unit's, give way to one diagonal step.
+- Two periods: a band is also solved with units of two periods. Which lays the stitched copies best depends on how
+  many whole units fit into them, so the colour is routed with each and the cheaper kept by the route settings
+  (each thread break at `thread_break_cost`). The runs of whole units become blocks as lanes do (amendment 17);
+  the end and corner pieces and the crosses left over at the ends of the copies are routed as usual.
+- An info diagnostic `open_repeat_chains` gives each colour's chains, unit length, cost per unit, how many joins lie
+  on no other back step, the back steps doubled in a unit and the crosses laid.
+- Cost: two strands, like the chevron's upper and lower halves, are cheapest worked out along one and back along
+  the other, which a unit cannot do: each unit takes both. Back cost unit by unit against out and back:
+  - the user's band, 3 copies: 4 threads and 724 against 8 threads and 648;
+  - 6 copies: 5 threads and 1385 against 6 and 1374;
+  - 12 copies: 5 threads and 2801 against 6 and 2790;
+  - the chevron, 3 copies: 1 thread and 50 against 1 and 37, the floor;
+  - 12 copies: 2 threads and 195 against 1 and 163;
+  - a frame border: 4 threads and 227 against 5 and 214.
+  On the user's band black joins one step down, one row off; red has no such move that keeps off the other back
+  steps, so it joins one step along. Longest moves: 5 cells, in the end pieces, against 4.
+- Not yet: other back steps of a unit may still lie on each other (the step inside a cross on a move to the next
+  cross, say; 49 of a red unit's on the user's band), and back steps of different colours, or of the end pieces,
+  on a chain's; they are counted, not avoided.
+- Tests: joins on no other back step, worked out afresh from each chain's crosses, corners and moves over eleven
+  units, on eight small bands with units of one and two periods and on the user's band; one row off where it can
+  be; a join that gives way at a cost; chains clockwise round a frame; the setting kept in the project, read and
+  checked; routes unit by unit and out and back for the chevron, a frame border and the user's band.

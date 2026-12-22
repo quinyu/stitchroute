@@ -212,6 +212,13 @@ class RoutingMode(Enum):
     CROSS_FIRST = "cross_first"  # reserved; not implemented yet
 
 
+class OpenRepeatRouting(Enum):
+    """How an open repeat's copies are worked (amendments 17 and 18)."""
+
+    UNIT_BY_UNIT = "unit_by_unit"  # the same route in every unit, each unit's end joined to the next one's start
+    OUT_AND_BACK = "out_and_back"  # lanes along the copies, joined at the ends
+
+
 @dataclass(frozen=True, slots=True)
 class RouteSettings:
     """Project-wide routing settings. All costs are integers.
@@ -233,6 +240,7 @@ class RouteSettings:
     colour_change_cost: int = 2
     #: Longest travel (in unit steps) that may be carried; ``None`` for no limit.
     max_travel_length: int | None = None
+    open_repeats: OpenRepeatRouting = OpenRepeatRouting.UNIT_BY_UNIT
 
     def __post_init__(self) -> None:
         if not isinstance(self.over_diagonal, Diagonal):
@@ -241,6 +249,8 @@ class RouteSettings:
             raise ModelError(f"routing_mode must be a RoutingMode, got {self.routing_mode!r}")
         if self.routing_mode is not RoutingMode.PERFECT:
             raise ModelError(f"routing_mode {self.routing_mode.value!r} is reserved and not implemented yet")
+        if not isinstance(self.open_repeats, OpenRepeatRouting):
+            raise ModelError(f"open_repeats must be an OpenRepeatRouting, got {self.open_repeats!r}")
         for name in (
             "diagonal_penalty",
             "long_jump_penalty",

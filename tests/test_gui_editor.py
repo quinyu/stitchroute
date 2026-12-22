@@ -22,7 +22,7 @@ from stitchroute.core import serialization  # noqa: E402
 from stitchroute.core.errors import RoutingError  # noqa: E402
 from stitchroute.core.geometry import Diagonal, Hole, HolePair  # noqa: E402
 from stitchroute.core.invariants import validate_route  # noqa: E402
-from stitchroute.core.model import SYMBOL_SHAPES, Colour, OrnamentKind, Project, Stretch  # noqa: E402
+from stitchroute.core.model import SYMBOL_SHAPES, Colour, OpenRepeatRouting, OrnamentKind, Project, Stretch  # noqa: E402
 from stitchroute.editing import RepeatAxis, RepeatKind, SymmetryBrush  # noqa: E402
 from stitchroute.gui import route_panel  # noqa: E402
 from stitchroute.gui.canvas import Tool  # noqa: E402
@@ -256,6 +256,11 @@ def test_the_settings_panel_edits_the_project_settings(window):
     w.undo_action.trigger()
     assert w.project.route_settings.over_diagonal is Diagonal.BACKSLASH
     assert panel.over.currentData() is Diagonal.BACKSLASH and panel.spins["thread_break_cost"].value() == 15
+    assert panel.open_repeats.currentData() is OpenRepeatRouting.UNIT_BY_UNIT
+    panel.open_repeats.setCurrentIndex(panel.open_repeats.findData(OpenRepeatRouting.OUT_AND_BACK))
+    assert w.project.route_settings.open_repeats is OpenRepeatRouting.OUT_AND_BACK
+    w.undo_action.trigger()
+    assert panel.open_repeats.currentData() is OpenRepeatRouting.UNIT_BY_UNIT
     assert not panel.mode.model().item(1).isEnabled()  # cross_first is reserved
 
 
