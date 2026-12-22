@@ -69,7 +69,7 @@ def test_ornaments_are_worked_along_the_path():
     plain_route, route = route_project(plain), route_project(decorated)
     assert_valid(plain, plain_route)
     assert_valid(decorated, route)
-    assert len(plain_route.threads) == 3  # without ornaments, each block and the single cross need a thread
+    assert len(plain_route.threads) == 2  # without ornaments, the single cross (2, 4) needs its own thread
     first, far = route.threads
     assert kinds(first) == ["x"] * 8 + ["o"] + ["x"] * 8 + ["o", "o"] + ["x"] * 2
     assert kinds(far) == ["o"]

@@ -458,14 +458,13 @@ class TokenSet:
         return pairs
 
 
-def minimal_translation(tokens: TokenSet) -> tuple[int, int] | None:
-    """The first translation that holds on the overlap and repeats every token, by ``tx + ty``, then ``ty``, then ``tx``.
+def _translation_candidates(tokens: TokenSet) -> list[tuple[int, int]]:
+    """Every translation that can hold, by ``tx + ty``, then ``ty``, then ``tx``.
 
-    Exactly the same result as trying every ``(tx, ty)`` in that order, but
-    candidates are pruned first with two anchor tokens: if anchor ``a`` shifted
-    by ``T`` lies in the box, it must land on a token of its class, so ``T``
-    is one of the offsets from ``a`` to those tokens; likewise backwards for
-    anchor ``b``. Only translations no anchor rules out are checked in full.
+    Candidates are pruned with two anchor tokens: if anchor ``a`` shifted by
+    ``T`` lies in the box, it must land on a token of its class, so ``T`` is
+    one of the offsets from ``a`` to those tokens; likewise backwards for
+    anchor ``b``. Only translations no anchor rules out are left.
     """
     x0, y0, x1, y1 = tokens.box
     width, height = x1 - x0, y1 - y0
@@ -496,10 +495,35 @@ def minimal_translation(tokens: TokenSet) -> tuple[int, int] | None:
         for tx in range(width + 1):
             if (tx > fx or ty > fy) and (tx > bx or ty > by) and allowed((tx, ty)):
                 candidates.add((tx, ty))
-    for tx, ty in sorted(candidates, key=lambda t: (t[0] + t[1], t[1], t[0])):
-        if tokens.translation_holds(tx, ty):
-            return (tx, ty)
-    return None
+    return sorted(candidates, key=lambda t: (t[0] + t[1], t[1], t[0]))
+
+
+def minimal_translation(tokens: TokenSet) -> tuple[int, int] | None:
+    """The first translation that holds on the overlap and repeats every token, by ``tx + ty``, then ``ty``, then ``tx``.
+
+    Exactly the same result as trying every ``(tx, ty)`` in that order; only
+    the candidates the anchors leave are checked in full.
+    """
+    return next((t for t in _translation_candidates(tokens) if tokens.translation_holds(*t)), None)
+
+
+def minimal_translations(tokens: TokenSet) -> tuple[tuple[int, int], ...]:
+    """All minimal independent translations: the minimal one, then the first after it not parallel to it.
+
+    In the plane at most two translations are independent. The second is the
+    first translation in the same order whose direction differs from the
+    first's (a non-zero cross product), so a pattern periodic in two
+    directions reports both.
+    """
+    found: list[tuple[int, int]] = []
+    for t in _translation_candidates(tokens):
+        if found and found[0][0] * t[1] - found[0][1] * t[0] == 0:
+            continue  # parallel to the first: a multiple of it, or of a common period
+        if tokens.translation_holds(*t):
+            found.append(t)
+            if len(found) == 2:
+                break
+    return tuple(found)
 
 
 def point_candidates(box: Box) -> list[Isometry]:
@@ -520,20 +544,20 @@ def point_candidates(box: Box) -> list[Isometry]:
 class Detected:
     """What detection found on one token set."""
 
-    translation: Isometry | None
+    translations: tuple[Isometry, ...]  # the minimal independent translations, in search order
     points: tuple[Isometry, ...]  # mirrors and rotations, in kind order
 
     @property
     def all(self) -> tuple[Isometry, ...]:
-        return ((self.translation,) if self.translation is not None else ()) + self.points
+        return self.translations + self.points
 
 
 def detect(tokens: TokenSet | None) -> Detected:
     if tokens is None:
-        return Detected(None, ())
-    t = minimal_translation(tokens)
+        return Detected((), ())
+    translations = tuple(translate(*t) for t in minimal_translations(tokens))
     points = tuple(g for g in point_candidates(tokens.box) if tokens.holds_exactly(g))
-    return Detected(translate(*t) if t is not None else None, points)
+    return Detected(translations, points)
 
 
 def _linear_closure(linears: Iterable[tuple[int, int, int, int]]) -> set[tuple[int, int, int, int]]:
@@ -580,15 +604,12 @@ _INVOLUTIONS = (
 )
 
 
-def composite_partners(tokens: TokenSet, found: Detected) -> list[Isometry]:
-    """The involutions ``g`` for which ``T`` after ``g`` is again a symmetry of ``g``'s kind.
+def composite_partners(tokens: TokenSet, found: Detected, t: Isometry) -> list[Isometry]:
+    """The involutions ``g`` for which the translation ``t`` after ``g`` is again a symmetry of ``g``'s kind.
 
-    Then ``T`` is the product of two point symmetries, and its fundamental
+    Then ``t`` is the product of two point symmetries, and its fundamental
     domain holds a motif and its image under ``g``: more than one primitive motif.
     """
-    t = found.translation
-    if t is None:
-        return []
     partners = []
     for g in found.points:
         kind = kind_of(g)
@@ -708,16 +729,18 @@ def analyse_symmetry(project: Project) -> SymmetryAnalysis:
         band_generators.append(own)
         layer_generators.append(layers)
 
-        t = found.translation
-        partners = composite_partners(tokens, found)
+        # The composite translation is the first reported translation that is a product of point symmetries.
+        composite, partners = next(
+            ((t, ps) for t in found.translations if (ps := composite_partners(tokens, found, t))), (None, [])
+        )
         layer_all = [g for gs in layers.values() for g in gs]
         detected = sorted(list(own) + layer_all, key=lambda g: generator_order(g, palette))
         partial.append(
             dict(
                 band_id=band.band_id,
                 y_range=band.y_range,
-                primitive_generators=_generators(Detected(t, tuple(primitive_points(found.points)))),
-                composite_translation=make_generator(t) if t is not None and partners else None,
+                primitive_generators=_generators(Detected(found.translations, tuple(primitive_points(found.points)))),
+                composite_translation=make_generator(composite) if composite is not None else None,
                 motif_repeat_type=(
                     MotifRepeatType.FRONT_BACK if any(g.sign == -1 for g in partners) else MotifRepeatType.FRONT_FRONT
                 ),
@@ -992,6 +1015,7 @@ __all__ = [
     "kind_of",
     "make_generator",
     "minimal_translation",
+    "minimal_translations",
     "mirror_diag_bs",
     "mirror_diag_fs",
     "mirror_h",

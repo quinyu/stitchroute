@@ -41,6 +41,7 @@ from stitchroute.routing.symmetry import (
     kind_of,
     make_generator,
     minimal_translation,
+    minimal_translations,
     mirror_diag_bs,
     mirror_diag_fs,
     mirror_h,
@@ -323,6 +324,21 @@ token_lists = st.lists(
 )
 
 
+def test_a_band_periodic_in_two_directions_reports_both_translations():
+    """Amendment 6, ruling 2: every minimal independent translation is reported, in search order."""
+    cells = {(3 * i, j): "red" for i in range(3) for j in range(2)}  # vertical dominoes three cells apart
+    info = detect_symmetry(project(cells))
+    (only,) = info.bands
+    assert ids(g for g in only.primitive_generators if g.kind is GeneratorKind.TRANSLATE) == [
+        "translate_0_1",
+        "translate_3_0",
+    ]
+    assert {"translate_0_1", "translate_3_0"} <= set(ids(only.route_copy_generators))
+    assert {"translate_0_1", "translate_3_0"} <= set(ids(info.global_generators))
+    frieze = TokenSet.of(pattern_tokens(project({(3 * i, 0): "red" for i in range(3)})))
+    assert minimal_translations(frieze) == ((3, 0),)  # one direction only: one translation
+
+
 @given(tokens=token_lists)
 @example(tokens=[("cross", 0, 0, "r"), ("cross", 3, 0, "r"), ("cross", 6, 0, "r")])
 @example(tokens=[("cross", 0, 0, "r"), ("orthogonal", 1, 0, 1, 1, "b")])
@@ -337,8 +353,11 @@ def test_translation_check_and_search_match_brute_force(tokens):
                 assert ts.translation_holds(tx, ty) == (ts.holds_on_overlap(t) and ts.every_token_repeats(t))
                 if ts.translation_holds(tx, ty):
                     holding.append((tx, ty))
-    expected = min(holding, key=lambda t: (t[0] + t[1], t[1], t[0])) if holding else None
+    in_order = sorted(holding, key=lambda t: (t[0] + t[1], t[1], t[0]))
+    expected = in_order[0] if in_order else None
     assert minimal_translation(ts) == expected
+    independent = [t for t in in_order if expected and expected[0] * t[1] - expected[1] * t[0] != 0]
+    assert minimal_translations(ts) == tuple(in_order[:1] + independent[:1])
 
 
 @given(tokens=token_lists)
@@ -666,18 +685,22 @@ def test_chains_are_copied_and_a_fallback_chain_is_not(monkeypatch):
 
 
 def test_a_non_unit_seam_that_free_ports_could_avoid_is_a_warning():
-    """Two dominoes related by a half turn: the copy enters at its far corner."""
-    p = project({(0, 0): "red", (1, 0): "red", (0, 2): "red", (1, 2): "red"})
+    """An L-tromino and its half-turn image (no translation relates them): the copy enters at its far corner.
+
+    Two dominoes did this before every minimal independent translation was
+    reported (amendment 6); a domino pair is always related by a translation too.
+    """
+    p = project({c: "red" for c in [(0, 0), (0, 1), (1, 1), (2, 0), (3, 0), (3, 1)]})
     route = route_project(p)
     assert_valid(p, route)
-    assert route.symmetry.copied_blocks == ("solid-0-2",)
-    assert "rot180_2_3_2" in copy_diagnostics(route)[0]
+    assert route.symmetry.copied_blocks == ("solid-2-0",)
+    assert "rot180_2_1_1" in copy_diagnostics(route)[0]
     seams = [d for d in route.diagnostics if d.code == "symmetry_seam_nonunit"]
     assert [(d.severity.value, d.message) for d in seams] == [
         (
             "warning",
-            "seam from block solid-0-0 to block solid-0-2: symmetry fixed their ports, and (0, 0) to (1, 3)"
-            " takes 4 travel step(s) where the free ports allow one orthogonal step",
+            "seam from block solid-0-0 to block solid-2-0: symmetry fixed their ports, and (0, 0) to (3, 2)"
+            " takes 5 travel step(s) where the free ports allow one orthogonal step",
         )
     ]
 
