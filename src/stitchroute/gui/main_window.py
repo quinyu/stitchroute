@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QThreadPool, Qt
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
+from shiboken6 import isValid
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QScrollArea,
+    QSplitter,
     QWidget,
 )
 
@@ -27,11 +29,13 @@ from stitchroute.core.route import Route
 from stitchroute.core.samples import demo_project
 from stitchroute.editing import EditSession, SymmetryBrush, crop_box, pattern_extent
 from stitchroute.export.stats import RouteStats, route_stats
+from stitchroute.replay import Replay, Side
 
 from .canvas import LAYERS, PatternCanvas, Tool
 from .dialogs import ColourDialog, CropDialog, ExportPdfDialog, KeptRepeatsDialog, NewProjectDialog, PropertiesDialog
 from .repeat_dialog import RepeatDialog
 from .palette_panel import PalettePanel
+from .replay_panel import ReplayPanel, ReplayView
 from .route_panel import RouteJob, RoutePanel, RouteSignals
 
 FILE_FILTER = "stitchroute project (*.stitchroute.json *.json)"
@@ -80,12 +84,38 @@ class MainWindow(QMainWindow):
         self.pool.setMaxThreadCount(1)
 
         self.canvas = PatternCanvas(self.session)
-        self.setCentralWidget(self.canvas)
+        #: The back in the replay's side-by-side view: it only shows, never edits.
+        self.back_canvas = PatternCanvas(self.session)
+        self.back_canvas.read_only = True
+        self.back_canvas.hide()
+        self.views = QSplitter(Qt.Orientation.Horizontal)
+        self.views.addWidget(self.canvas)
+        self.views.addWidget(self.back_canvas)
+        self.views.setChildrenCollapsible(False)
+        self.setCentralWidget(self.views)
+        self._replay: Replay | None = None
+        self._syncing_views = False
         self.palette_panel = PalettePanel()
         self.route_panel = RoutePanel()
+        self.replay_panel = ReplayPanel()
         left = self._dock("Colours", self.palette_panel, Qt.DockWidgetArea.LeftDockWidgetArea)
         right = self._dock("Route", self.route_panel, Qt.DockWidgetArea.RightDockWidgetArea)
         self.resizeDocks([left, right], [360, 400], Qt.Orientation.Horizontal)
+        self.replay_dock = QDockWidget("Replay", self)
+        self.replay_dock.setObjectName("Replay")
+        self.replay_dock.setWidget(self.replay_panel)
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.replay_dock)
+        self.replay_dock.hide()
+        self.replay_dock.visibilityChanged.connect(self._replay_dock_toggled)
+        self.replay_panel.changed.connect(self._replay_moved)
+        for canvas in (self.canvas, self.back_canvas):
+            canvas.replayPicked.connect(self.replay_panel.set_position)
+            canvas.replayKey.connect(self.replay_panel.key)
+        self.canvas.zoomChanged.connect(lambda _: self._sync_views(self.canvas, self.back_canvas))
+        self.back_canvas.zoomChanged.connect(lambda _: self._sync_views(self.back_canvas, self.canvas))
+        for source, target in ((self.canvas, self.back_canvas), (self.back_canvas, self.canvas)):
+            for bar in (source.horizontalScrollBar(), source.verticalScrollBar()):
+                bar.valueChanged.connect(lambda _, s=source, t=target: self._sync_views(s, t))
 
         self.palette_panel.colourSelected.connect(self._colour_selected)
         self.palette_panel.addRequested.connect(self.add_colour_dialog)
@@ -98,6 +128,7 @@ class MainWindow(QMainWindow):
         self.route_panel.locationSelected.connect(self.canvas.show_location)
         self.canvas.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.canvas.hovered.connect(self._hovered)
+        self.back_canvas.hovered.connect(self._hovered)
         self.canvas.zoomChanged.connect(self._zoomed)
 
         self.hover_label = QLabel()
@@ -176,6 +207,12 @@ class MainWindow(QMainWindow):
             action.setChecked(True)
             self.layer_actions[name] = action
             view_menu.addAction(action)
+        view_menu.addSeparator()
+        self.replay_action = self.replay_dock.toggleViewAction()
+        self.replay_action.setText("&Replay")
+        self.replay_action.setShortcut("Ctrl+R")
+        self.replay_action.setToolTip("Replay the route one needle step at a time")
+        view_menu.addAction(self.replay_action)
 
         tools = self.addToolBar("Tools")
         tools.setObjectName("Tools")
@@ -239,6 +276,7 @@ class MainWindow(QMainWindow):
         self._deleted_note = None
         self._job += 1  # a route still being computed is for the old project
         self.canvas.set_session(self.session)
+        self.back_canvas.set_session(self.session)
         self._project_replaced()
 
     def _project_replaced(self) -> None:
@@ -269,6 +307,7 @@ class MainWindow(QMainWindow):
             self._stats = route_stats(self.project, route)
         self.canvas.set_route(route)
         self.canvas.viewport().update()
+        self._show_replay()
         if not self.session.in_step:
             if self.repeat_dialog is not None:
                 self.repeat_dialog.refresh()
@@ -307,6 +346,61 @@ class MainWindow(QMainWindow):
     def _thread_selected(self, index: int | None) -> None:
         self.canvas.selected_thread = index
         self.canvas.viewport().update()
+        if index is not None and self.replaying:
+            self.replay_panel.show_thread(index)
+
+    # -- replay -------------------------------------------------------------------
+
+    @property
+    def replaying(self) -> bool:
+        """Whether the canvas shows the replay: the replay panel is open and the route is current."""
+        return not self.replay_dock.isHidden() and self.route is not None
+
+    def open_replay(self) -> ReplayPanel:
+        self.replay_dock.show()
+        self.replay_dock.raise_()
+        return self.replay_panel
+
+    def _replay_dock_toggled(self, _visible: bool) -> None:
+        if isValid(self.replay_panel) and isValid(self.replay_panel.model):  # not while the window is torn down
+            self._show_replay()
+
+    def _show_replay(self) -> None:
+        """Give the replay panel the current route, and show the replay on the canvas while the panel is open."""
+        route = self.route
+        if route is None or self.replay_dock.isHidden():
+            note = self._route_status() if self._route is not None or self._job_state is not None else (
+                "No route yet: compute the needle solution to replay it.")
+            self.replay_panel.set_replay(None, self.project, note)
+        else:
+            if self._replay is None or self._replay.route is not route:
+                self._replay = Replay(route)
+            self.replay_panel.set_replay(self._replay, self.project)
+        self._replay_moved()
+
+    def _replay_moved(self) -> None:
+        on = self.replaying and self.replay_panel.replay is not None
+        view, position = self.replay_panel.view, self.replay_panel.position
+        replay = self.replay_panel.replay if on else None
+        front = Side.BACK if view is ReplayView.BACK else Side.FRONT
+        self.canvas.set_replay(replay, position, front)
+        split = on and view is ReplayView.SPLIT
+        self.back_canvas.set_replay(replay if split else None, position, Side.BACK)
+        if split != self.back_canvas.isVisible():
+            self.back_canvas.setVisible(split)
+            if split:
+                self.views.setSizes([1, 1])
+                self._sync_views(self.canvas, self.back_canvas)
+
+    def _sync_views(self, source: PatternCanvas, target: PatternCanvas) -> None:
+        """Keep the back in the side-by-side replay view at the front's zoom and scroll, and the other way."""
+        if self._syncing_views or not target.isVisible():
+            return
+        self._syncing_views = True
+        try:
+            target.follow(source)
+        finally:
+            self._syncing_views = False
 
     def _hovered(self, text: str) -> None:
         self.hover_label.setText(text)
@@ -630,6 +724,5 @@ class MainWindow(QMainWindow):
         QMessageBox.about(
             self,
             "About stitchroute",
-            f"stitchroute {__version__}\nDeterministic needle routes for cross-stitch patterns.\n"
-            "Replay comes in the next milestone.",
+            f"stitchroute {__version__}\nDeterministic needle routes for cross-stitch patterns.",
         )

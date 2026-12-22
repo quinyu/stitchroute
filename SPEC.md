@@ -585,9 +585,9 @@ For each band:
 
 Use PySide6. Keep routing headless and callable from the GUI.
 
-Amendment 10 records how milestone 6 builds the main window and the route panel; the replay panel is milestone 7.
-Amendment 11 adds cropping the grid to the pattern, amendment 12 repeating part of it, and amendment 13 keeps
-those repeats with the project for routing.
+Amendment 10 records how milestone 6 builds the main window and the route panel, and amendment 14 how milestone 7
+builds the replay panel. Amendment 11 adds cropping the grid to the pattern, amendment 12 repeating part of it,
+and amendment 13 keeps those repeats with the project for routing.
 
 ### Main window
 
@@ -750,11 +750,13 @@ src/stitchroute/
     app.py
     main_window.py
     chart_view.py       # read-only chart preview
-    canvas.py           # later
+    canvas.py           # the pattern canvas: tools, layers, the route and the replay drawn
     tools.py            # later
-    route_panel.py      # later
-    replay_panel.py     # later
-    replay_model.py     # later
+    route_panel.py      # settings, compute, the route's threads and warnings
+    replay_panel.py     # milestone 7: replay controls, views and the step table
+    replay_model.py     # the step table's rows, as the PDF writes them
+  editing.py            # milestone 6: the edit session, undo, fills, crop and repeats (amendments 10 to 13)
+  replay.py             # milestone 7: replay positions, the needle, jumps and step words, headless
   cli.py                # validate and route; export-pdf later
 tests/
 ```
@@ -1509,3 +1511,52 @@ Implementation choices made for amendment 13 (to confirm):
   vertical bars of the Danish method); that is not a doubled stitch and is unchanged.
 - Not done: copying ornaments or the travel between blocks along a kept repeat; repeat generators for blocks that
   reach outside the repeat.
+
+### Amendment 14: milestone 7, the replay panel
+
+There were no rulings beyond section 7.
+
+Implementation choices made for amendment 14 (to confirm):
+
+- Headless: `stitchroute/replay.py` (`Replay`) works out what is done, where the needle is and where to jump, with
+  no Qt; the panel and the canvas only show it. Position `p`, from 0 to the number of steps, means that the first
+  `p` steps of `route.steps` are done; step `p`, counted from 1 as in the step table, is the current one. Position 0
+  is before the first thread starts.
+- The needle is where the current step left it: up on the front at a thread's start hole, and at the back after a
+  front stitch (at its `p2`), after each unit of travel and where a thread ends. The canvas draws it as a dark dot
+  on the front and a hollow ring at the back.
+- The panel (View > Replay, Ctrl+R) docks below the canvas and is closed at start. Its buttons go to the start, back
+  to the start of this colour or the one before, back to the start of this thread or the one before, one step back,
+  play or pause, one step on, on to the next thread, on to the next colour change and to the end. A slider covers
+  every position, with the position shown as `p / N`. The speed runs from 1 to 500 steps a second (default 10); the
+  replay is drawn at most 50 times a second, so faster speeds take several steps a frame. The view is Front, Back,
+  or Front and back. A sentence says what the current step does, naming cells by column and row from 1, as the
+  chart numbers them, and holes as `(x, y)`, as the route JSON and the PDF do. Play at the end plays again from the
+  start.
+- "Jump to colour change" goes to the start of a thread in a new colour (flag `colour_change`) or of the first
+  thread. Jumps by thread were added, as a thread break starts a thread but no colour. While the panel is open,
+  choosing a thread in the route panel's list jumps to its start.
+- The step table has the PDF step table's columns (Step, Stitch, Thread, Kind, Colour, From, To, Cost, Flags), which
+  include those section 7 names. Rows are made as they are shown, so long routes open at once. Clicking a row, or
+  moving to one with the keys, jumps to that step, and the current row follows the replay. A row's tool tip is its
+  sentence.
+- While the panel is open and the route is current, the canvas shows the replay in place of the route layers and
+  does not edit. A left click jumps to the step nearest the point, within 0.35 of a cell: a front stitch in the
+  front view, a unit of travel in the back view, the earlier on a tie. Left and Right step, and Home and End go to
+  the start and the end; panning and zooming work as ever. To edit, close the panel. An edit, with the panel open
+  or not, makes the route stale and the panel says so. Undoing the edit brings the replay back at the step it was
+  left at, as closing and opening the panel does; a new route starts at the beginning.
+- Drawing, after section 7's encoding: the chart lies under a fabric wash. In the front view, completed front
+  stitches are solid in their colour and completed travel is dashed and translucent in the move colours. In the
+  back view, travel is solid in the move colours (unit orthogonal green, diagonal red, long jump orange) and the
+  front stitches are faint. Both views put a ring at each thread start (blue where the colour changes) and a red
+  cross at a thread break, and draw the current step in cyan: an arrow on a stitch or a unit of travel, a ring at a
+  thread start, a square at its end. The washed chart is drawn once for a view, so a step redraws only the route.
+- The back view is not mirrored (to confirm): it is drawn as if seen through the fabric from the front, so every
+  hole stays where the chart has it; turning the fabric over would swap left and right. The split view shows the
+  front on the left and the back on the right, with zoom and scroll kept in step both ways; the back only shows.
+- Tests: `tests/test_replay.py` covers the replay headless (step counts, the needle, jumps, picking, the sentences,
+  the table texts, two fixtures). `tests/test_gui_replay.py` drives the panel: opening it, stepping, the slider and
+  the table, jumps, the route panel's threads, playing, pixels of the front and back views, the split view, clicks
+  that never edit, a stale route and its undo, and no route.
+- Not done: a mirrored back view; exporting the replay (as frames or a video).

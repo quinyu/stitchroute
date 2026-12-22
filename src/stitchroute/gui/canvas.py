@@ -19,13 +19,24 @@ import math
 from enum import Enum
 
 from PySide6.QtCore import QLineF, QPoint, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen, QPolygonF, QResizeEvent, QWheelEvent
+from PySide6.QtGui import (
+    QColor,
+    QKeyEvent,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QPixmap,
+    QPolygonF,
+    QResizeEvent,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import QAbstractScrollArea, QWidget
 
 from stitchroute.core.errors import ModelError
 from stitchroute.core.geometry import Diagonal, Hole, HolePair
 from stitchroute.core.model import Project
-from stitchroute.core.route import BacksideMove, Route
+from stitchroute.core.route import BacksideMove, NeedleStepKind, Route, StepFlag
 from stitchroute.editing import (
     EditSession,
     RepeatAxis,
@@ -36,6 +47,7 @@ from stitchroute.editing import (
     rectangle_cells,
 )
 from stitchroute.export.stats import move_class
+from stitchroute.replay import Replay, Side
 
 from .symbols import symbol_colour, symbol_path, tint
 
@@ -49,6 +61,7 @@ CHANGE_COLOUR = QColor("#1565c0")
 HIGHLIGHT = QColor("#00b8d4")
 #: Repeats kept with the project for routing.
 KEPT_REPEAT = QColor(122, 79, 191, 210)
+NEEDLE = QColor("#212121")
 
 MIN_CELL_PX = 2.0
 MAX_CELL_PX = 80.0
@@ -96,6 +109,8 @@ class PatternCanvas(QAbstractScrollArea):
     message = Signal(str)  # an edit that could not be made, and why
     zoomChanged = Signal(float)
     repeatPicked = Signal(int, int)  # repeat positions dragged out on the canvas, in half cells
+    replayPicked = Signal(int)  # the replay position of the step clicked on
+    replayKey = Signal(str)  # "previous", "next", "first" or "last", pressed while replaying
 
     def __init__(self, session: EditSession, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -119,6 +134,14 @@ class PatternCanvas(QAbstractScrollArea):
         #: While set, a left-button drag sets repeat positions along this axis, snapped to this many half cells.
         self.repeat_pick: tuple[RepeatAxis, int] | None = None
         self._pick_anchor: int | None = None
+        #: While set, the canvas shows this replay at ``replay_position`` from ``replay_side`` and does not edit.
+        self.replay: Replay | None = None
+        self.replay_position = 0
+        self.replay_side = Side.FRONT
+        self._replay_lines: tuple[Replay, dict[str, list[QLineF]]] | None = None
+        self._backdrop: tuple[Replay, Project, tuple, QPixmap] | None = None  # the faded chart under a replay
+        #: A canvas that only shows (the back in the split replay view): the tools never edit through it.
+        self.read_only = False
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -160,6 +183,16 @@ class PatternCanvas(QAbstractScrollArea):
         self.route = route
         if route is None or (self.selected_thread is not None and self.selected_thread >= len(route.threads)):
             self.selected_thread = None
+        self.viewport().update()
+
+    def set_replay(self, replay: Replay | None, position: int = 0, side: Side | None = None) -> None:
+        """Show ``replay`` at ``position`` (``None``: the pattern and its route as usual)."""
+        if replay is None:
+            self._backdrop = None  # let the pixmap go
+        self.replay = replay
+        self.replay_position = 0 if replay is None else replay.clamp(position)
+        if side is not None:
+            self.replay_side = side
         self.viewport().update()
 
     def set_layer(self, name: str, visible: bool) -> None:
@@ -241,6 +274,16 @@ class PatternCanvas(QAbstractScrollArea):
         self.viewport().update()
         self.zoomChanged.emit(cell_px)
 
+    def follow(self, other: PatternCanvas) -> None:
+        """Take ``other``'s zoom and scroll: the two sides of the split replay view stay in step."""
+        if self.cell_px != other.cell_px:
+            self.cell_px = other.cell_px
+            self._update_scrollbars()
+            self.zoomChanged.emit(self.cell_px)
+        self.horizontalScrollBar().setValue(other.horizontalScrollBar().value())
+        self.verticalScrollBar().setValue(other.verticalScrollBar().value())
+        self.viewport().update()
+
     def zoom_in(self) -> None:
         self.set_zoom(self.cell_px * ZOOM_STEP)
 
@@ -264,6 +307,11 @@ class PatternCanvas(QAbstractScrollArea):
     # -- input --------------------------------------------------------------------
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        keys = {Qt.Key.Key_Left: "previous", Qt.Key.Key_Right: "next", Qt.Key.Key_Home: "first", Qt.Key.Key_End: "last"}
+        if self.replay is not None and event.key() in keys:
+            self.replayKey.emit(keys[event.key()])
+            event.accept()
+            return
         if event.key() == Qt.Key.Key_Space and not event.isAutoRepeat():
             self._space = True
             self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
@@ -295,6 +343,13 @@ class PatternCanvas(QAbstractScrollArea):
         if self.repeat_pick is not None:
             if button == Qt.MouseButton.LeftButton:
                 self._pick_anchor = self.pick_position(event.position())
+            return
+        if self.replay is not None or self.read_only:
+            if self.replay is not None and button == Qt.MouseButton.LeftButton:
+                g = self.to_grid(event.position())
+                position = self.replay.nearest(g.x(), g.y(), self.replay_side)
+                if position is not None:
+                    self.replayPicked.emit(position)
             return
         if button not in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton) or self._stroke is not None:
             return
@@ -465,9 +520,33 @@ class PatternCanvas(QAbstractScrollArea):
         )
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
-        p = self._drawn
         painter = QPainter(self.viewport())
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self.replay is not None:
+            painter.drawPixmap(0, 0, self._replay_backdrop())
+            self._draw_replay(painter)
+        else:
+            self._draw_chart(painter)
+            if self.repeat_preview is not None:
+                self._draw_repeat(painter)
+            else:
+                if self.layers["repeats"]:
+                    self._draw_kept_repeats(painter)
+                if self.route is not None and self.layers["backside"]:
+                    self._draw_backside(painter)
+                if self.route is not None and self.layers["route"]:
+                    self._draw_front(painter)
+        self._draw_preview(painter)
+        size = self.cell_px
+        if self.highlight is not None:
+            painter.setPen(QPen(HIGHLIGHT, max(2.0, size * 0.12)))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(self.to_view(self.highlight.x, self.highlight.y), max(6.0, size * 0.6), max(6.0, size * 0.6))
+        painter.end()
+
+    def _draw_chart(self, painter: QPainter) -> None:
+        """The fabric, the grid, the crosses and the ornaments, as the layers show them."""
+        p = self._drawn
         painter.fillRect(self.viewport().rect(), QColor("#ffffff"))
         size = self.cell_px
         corner = self.to_view(0, 0)
@@ -486,21 +565,33 @@ class PatternCanvas(QAbstractScrollArea):
                 self._draw_stitches(painter, cells)
         if self.layers["ornaments"]:
             self._draw_ornaments(painter, x0, y0, x1, y1)
-        if self.layers["repeats"] and self.repeat_preview is None:
-            self._draw_kept_repeats(painter)
-        if self.repeat_preview is not None:
-            self._draw_repeat(painter)
-        elif self.route is not None:
-            if self.layers["backside"]:
-                self._draw_backside(painter)
-            if self.layers["route"]:
-                self._draw_front(painter)
-        self._draw_preview(painter)
-        if self.highlight is not None:
-            painter.setPen(QPen(HIGHLIGHT, max(2.0, size * 0.12)))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawEllipse(self.to_view(self.highlight.x, self.highlight.y), max(6.0, size * 0.6), max(6.0, size * 0.6))
+
+    def _replay_backdrop(self) -> QPixmap:
+        """The chart under a fabric wash, drawn once for a replay and a view: stepping redraws only the route.
+
+        While a replay shows, the route is current, so the pattern is the one it was computed for: the replay, the
+        project drawn, the zoom, the scroll, the size and the layers say what the backdrop shows.
+        """
+        ratio = self.devicePixelRatioF()
+        view = self.viewport().size()
+        key = (self.cell_px, self.horizontalScrollBar().value(), self.verticalScrollBar().value(), view.width(),
+               view.height(), ratio, self.show_symbols, self.layers["crosses"], self.layers["ornaments"])
+        cached = self._backdrop
+        if cached is not None and cached[0] is self.replay and cached[1] is self._drawn and cached[2] == key:
+            return cached[3]
+        pixmap = QPixmap(round(view.width() * ratio), round(view.height() * ratio))
+        pixmap.setDevicePixelRatio(ratio)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self._draw_chart(painter)
+        p = self._drawn
+        corner = self.to_view(0, 0)
+        wash = QColor(FABRIC)
+        wash.setAlpha(205)
+        painter.fillRect(QRectF(corner.x(), corner.y(), p.width * self.cell_px, p.height * self.cell_px), wash)
         painter.end()
+        self._backdrop = (self.replay, p, key, pixmap)
+        return pixmap
 
     def _cells_in(self, x0: int, y0: int, x1: int, y1: int):
         """The full crosses in the visible cells: looked up one by one when little of the grid shows."""
@@ -629,6 +720,111 @@ class PatternCanvas(QAbstractScrollArea):
                 painter.setPen(QPen(KEPT_REPEAT, width if part else width * 0.7,
                                     Qt.PenStyle.SolidLine if part else Qt.PenStyle.DashLine))
                 painter.drawLine(QLineF(self.to_view(x0, y0), self.to_view(x1, y1)))
+
+    def _lines(self) -> dict[str, list[QLineF]]:
+        """The replay's lines in grid units, by colour id (front stitches) and travel class, made once per replay."""
+        if self._replay_lines is None or self._replay_lines[0] is not self.replay:
+            lines = {}
+            for key, group in (*self.replay.fronts.items(), *self.replay.travels.items()):
+                lines[key] = [QLineF(a.x, a.y, b.x, b.y) for a, b in group.lines]
+            self._replay_lines = (self.replay, lines)
+        return self._replay_lines[1]
+
+    def _draw_replay(self, painter: QPainter) -> None:
+        """The replay: the chart faded, the steps done, the current step highlighted and the needle.
+
+        From the front, front stitches are solid in their colour and travel is dashed and faint, as if seen through
+        the fabric; from the back, travel is solid in the move colours and the front stitches are faint.
+        """
+        replay, position, project = self.replay, self.replay_position, self.project
+        size = self.cell_px
+        corner = self.to_view(0, 0)
+        front = self.replay_side is Side.FRONT
+        lines = self._lines()
+        painter.save()
+        painter.translate(corner)
+        painter.scale(size, size)
+
+        def pen(colour: QColor, width: float, style=Qt.PenStyle.SolidLine) -> QPen:
+            result = QPen(colour, width, style, Qt.PenCapStyle.RoundCap if style == Qt.PenStyle.SolidLine
+                          else Qt.PenCapStyle.FlatCap)
+            result.setCosmetic(True)
+            return result
+
+        def draw_travel() -> None:
+            for key, group in replay.travels.items():
+                count = group.done(position)
+                if not count:
+                    continue
+                colour = QColor(MOVE_COLOURS[key])
+                colour.setAlpha(120 if front else 235)
+                painter.setPen(pen(colour, max(1.0, size * 0.06), Qt.PenStyle.DashLine) if front
+                               else pen(colour, max(1.5, size * 0.1)))
+                painter.drawLines(lines[key][:count])
+
+        def draw_fronts() -> None:
+            for key, group in replay.fronts.items():
+                count = group.done(position)
+                if not count:
+                    continue
+                colour = QColor(project.colour(key).rgb).darker(115) if project.has_colour(key) else QColor("#000")
+                colour.setAlpha(255 if front else 60)
+                painter.setPen(pen(colour, max(1.5, size * 0.13) if front else max(1.0, size * 0.06)))
+                painter.drawLines(lines[key][:count])
+
+        if front:
+            draw_travel()
+            draw_fronts()
+        else:
+            draw_fronts()
+            draw_travel()
+        painter.restore()
+
+        if size >= 8:
+            r = max(3.0, size * 0.22)
+            for index in replay.thread_starts:
+                if index >= position:
+                    break
+                step = replay.steps[index]
+                c = self.to_view(step.p1.x, step.p1.y)
+                if StepFlag.THREAD_BREAK in step.flags:
+                    painter.setPen(QPen(BREAK_COLOUR, max(1.5, size * 0.08)))
+                    painter.drawLine(QLineF(c.x() - r, c.y() - r, c.x() + r, c.y() + r))
+                    painter.drawLine(QLineF(c.x() - r, c.y() + r, c.x() + r, c.y() - r))
+                else:
+                    ring = CHANGE_COLOUR if StepFlag.COLOUR_CHANGE in step.flags else START_COLOUR
+                    painter.setPen(QPen(ring, max(1.5, size * 0.08)))
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    painter.drawEllipse(c, r, r)
+
+        step = replay.current(position)
+        if step is not None:
+            painter.setPen(QPen(HIGHLIGHT, max(2.5, size * 0.18), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setBrush(HIGHLIGHT)
+            if step.p2 is not None:
+                line = QLineF(self.to_view(step.p1.x, step.p1.y), self.to_view(step.p2.x, step.p2.y))
+                painter.drawLine(line)
+                self._arrow_head(painter, line, max(6.0, size * 0.3))
+            else:
+                c = self.to_view(step.p1.x, step.p1.y)
+                r = max(5.0, size * 0.3)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                if step.kind is NeedleStepKind.THREAD_START:
+                    painter.drawEllipse(c, r, r)
+                else:
+                    painter.drawRect(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r))
+        needle = replay.needle(position)
+        if needle is not None:
+            hole, side = needle
+            c = self.to_view(hole.x, hole.y)
+            r = max(3.5, size * 0.17)
+            if side is Side.FRONT:
+                painter.setPen(QPen(QColor("#ffffff"), max(1.0, size * 0.05)))
+                painter.setBrush(NEEDLE)
+            else:
+                painter.setPen(QPen(NEEDLE, max(1.5, size * 0.08)))
+                painter.setBrush(QColor("#ffffff"))
+            painter.drawEllipse(c, r, r)
 
     def _thread_alpha(self, index: int) -> int:
         return 255 if self.selected_thread is None or self.selected_thread == index else 45

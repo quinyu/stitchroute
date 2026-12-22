@@ -33,8 +33,7 @@ whole pattern, and copies the route of a solved block to its images under
 orientation-preserving generators (translations, half turns, diagonal
 mirrors). Nothing is copied across a mirror in a vertical or horizontal axis
 or a quarter turn: those swap `/` and `\` and would break the global
-over-diagonal, so such blocks are solved on their own. GUI editing and
-replay come in later milestones.
+over-diagonal, so such blocks are solved on their own.
 
 Amendment 5 lets ornaments join the full crosses' path instead of always
 following them: they are sequenced with the cross blocks of their colour,
@@ -66,7 +65,18 @@ mirrored again and again, with a faded preview while the positions are set
 (amendment 12). The repeat is kept with the project (schema version 3) and
 the router copies needle routes along it where the stitches still follow it;
 Edit > Kept repeats lists and forgets them, and the View menu's Kept repeats
-layer marks them (amendment 13). Replay comes in milestone 7.
+layer marks them (amendment 13).
+
+Milestone 7 replays the route one atomic needle step at a time (View >
+Replay, Ctrl+R): play and pause at 1 to 500 steps a second, the previous or
+next step, thread or colour change, a slider over every step, and the step
+table with the PDF's columns, where a click jumps to that step. The canvas
+shows the chart faded, with the stitches done solid on the front, the
+travel at the back in the move colours (orthogonal green, diagonal red,
+long jump orange), the current step in cyan and the needle; the view is
+the front, the back, or both side by side in step. While replaying, a click
+on the canvas jumps to the nearest step instead of editing, and Left and
+Right step. Amendment 14 lists the choices.
 
 ## Running
 
@@ -118,14 +128,17 @@ src/stitchroute/
     pdf.py           render_pdf
   editing.py       headless edit session: undo steps, fill shapes, symmetry brush,
                    cropping, repeats
+  replay.py        headless replay: positions, the needle, jumps, nearest step, step words
   gui/             PySide6 only
     app.py           entry point
     main_window.py   menus, tools, docks, files, background routing, export
-    canvas.py        zoom, pan, layers, route and backside overlays, tool strokes
+    canvas.py        zoom, pan, layers, route and backside overlays, tool strokes, the replay
     palette_panel.py palette and thread key
     route_panel.py   settings, compute, summary, threads, warnings; the routing job
     dialogs.py       new project, colour, properties, crop, PDF options
     repeat_dialog.py repeats, previewed on the canvas
+    replay_panel.py  replay controls, views and the step table
+    replay_model.py  the step table's rows
     symbols.py       chart symbols as Qt paths
   cli.py           python -m stitchroute.cli validate | route | export-pdf
 tests/
