@@ -224,6 +224,62 @@ def test_cropping_moves_an_open_repeat_and_keeps_its_part_whole():
     assert session.project.stretches == p.stretches
 
 
+def test_every_cell_and_line_shown_maps_back_to_what_it_repeats():
+    p = draw(["RRRRR", "R...R"], Stretch(ACROSS, CLEAN, 2, 6, 3))
+    p.add_ornament(Ornament("o1", OrnamentKind.ORTHOGONAL, "black", Hole(1, 1), Hole(1, 2)))
+    p.add_ornament(Ornament("o2", OrnamentKind.DIAGONAL, "black", Hole(2, 1), Hole(3, 2)))
+    p.add_ornament(Ornament("o3", OrnamentKind.DIAGONAL, "black", Hole(3, 1), Hole(4, 2)))
+    st = stretched(p, bands=False)
+    assert st.bands == () and st.across.copy_cells() == (3, 7) and st.down.copy_cells() is None
+    assert st.across.borders() == [2, 6, 10, 14]  # the part's two ends, then where its copies meet
+    for y in range(st.project.height):
+        for x in range(st.project.width):
+            sx, sy = st.source_cell(x, y)
+            assert (x, y) in st.shown_at(sx, sy)
+            assert st.is_copy(x, y) == (st.canvas_cell(x, y) is None) == (3 <= x < 7)
+            shown, drawn = st.project.cell_at(x, y), p.cell_at(sx, sy)
+            assert (shown and shown.colour_id) == (drawn and drawn.colour_id)
+    for x in range(p.width):
+        assert all(st.source_cell(*cell) == (x, 0) for cell in st.shown_at(x, 0))
+    back = {o.id: st.source_holes(o.holes) for o in st.project.ornaments}
+    assert back["o2.1"] == back["o2.2"] == back["o2"] == p.ornament("o2").holes
+    assert back["o3"] == p.ornament("o3").holes  # moved on with the end piece, and back
+    end_line = back["o1.0"]  # the start line's twin, along the part's end
+    assert (end_line.a, end_line.b) == (Hole(3, 1), Hole(3, 2)) and back["o1.0.1"] == back["o1.0.2"] == end_line
+
+
+def test_a_line_in_a_mirrored_copy_maps_to_its_mirror_image_in_the_part():
+    p = chevron()
+    p.add_ornament(Ornament("d", OrnamentKind.DIAGONAL, "black", Hole(0, 1), Hole(1, 2)))  # \ in column 1
+    st = stretched(p, bands=False)
+    mirrored = next(o for o in st.project.ornaments if o.id == "d.1")
+    assert {mirrored.p1, mirrored.p2} == {Hole(4, 2), Hole(5, 1)}  # / in column 5
+    assert st.source_holes(mirrored.holes) == p.ornament("d").holes
+
+
+def test_an_open_repeat_is_one_undo_step_and_the_stitched_view_follows():
+    session = EditSession(draw(CHEVRON))
+    plain = session.stitched()
+    assert plain.project is session.project and session.stitched() is plain  # made again only after a change
+    session.set_stretch(ACROSS, Stretch(ACROSS, FLIPPED, 1, 5, 3))
+    assert session.undo_label == "Open repeat" and session.stitched().project.width == 11
+    session.set_stretch(ACROSS, Stretch(ACROSS, FLIPPED, 1, 5, 5))
+    assert session.stitched().project.width == 19
+    session.paint([(1, 0)], "red")
+    assert grid(session.stitched().project)[0] == ".RRR" * 4 + ".RR"  # columns 1 2 3 2 1 2 3 ...
+    session.set_stretch(ACROSS, None)
+    assert session.undo_label == "Forget open repeat" and session.stitched().project is session.project
+    with pytest.raises(ModelError, match="cannot be kept down"):
+        session.set_stretch(DOWN, Stretch(ACROSS, FLIPPED, 1, 5, 3))
+    session.undo()
+    session.undo()
+    assert session.stitched().project.width == 19 and grid(session.stitched().project)[0] == "..R." * 4 + "..R"
+    session.undo()
+    assert session.project.stretches == (Stretch(ACROSS, FLIPPED, 1, 5, 3),)
+    session.undo()
+    assert session.project.stretches == () and not session.can_undo
+
+
 # -- the endless band ---------------------------------------------------------------------------------------
 
 

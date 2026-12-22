@@ -33,6 +33,7 @@ from stitchroute.replay import Replay, Side
 
 from .canvas import LAYERS, PatternCanvas, Tool
 from .dialogs import ColourDialog, CropDialog, ExportPdfDialog, KeptRepeatsDialog, NewProjectDialog, PropertiesDialog
+from .open_repeat_dialog import OpenRepeatDialog
 from .repeat_dialog import RepeatDialog
 from .palette_panel import PalettePanel
 from .replay_panel import ReplayPanel, ReplayView
@@ -96,6 +97,7 @@ class MainWindow(QMainWindow):
         self._crop_padding = (0, 0, 0, 0)
         self._deleted_note: str | None = None  # why there is no route, when a crop deleted it
         self.repeat_dialog: RepeatDialog | None = None
+        self.open_repeat_dialog: OpenRepeatDialog | None = None
         self._signals = RouteSignals(self)
         self._signals.finished.connect(self._route_finished)
         self._signals.failed.connect(self._route_failed)
@@ -206,9 +208,11 @@ class MainWindow(QMainWindow):
         edit_menu.addAction(self.redo_action)
         edit_menu.addSeparator()
         edit_menu.addAction(self._action("&Crop to pattern…", self.crop_dialog))
-        self.repeat_action = self._action("R&epeat…", self.open_repeat_dialog)
+        self.repeat_action = self._action("R&epeat…", self.show_repeat_dialog)
         edit_menu.addAction(self.repeat_action)
         edit_menu.addAction(self._action("&Kept repeats…", self.kept_repeats_dialog))
+        self.open_repeat_action = self._action("&Open repeat…", self.show_open_repeat_dialog)
+        edit_menu.addAction(self.open_repeat_action)
         edit_menu.addAction(self._action("Project &properties…", self.properties_dialog))
 
         view_menu = bar.addMenu("&View")
@@ -277,6 +281,12 @@ class MainWindow(QMainWindow):
         return self.session.project
 
     @property
+    def stitched(self) -> Project:
+        """The pattern as it is stitched and routed: the project with its open repeats stretched out (amendment
+        17), or the project itself."""
+        return self.session.stitched().project
+
+    @property
     def route(self) -> Route | None:
         """The current route: one computed for the pattern and settings as they are now, or ``None``."""
         if self._route is not None and self._route_state == self.session.state:
@@ -285,8 +295,9 @@ class MainWindow(QMainWindow):
 
     def set_project(self, project: Project, path: Path | None = None) -> None:
         """Start editing ``project`` (undo history, route and selection start afresh)."""
-        if self.repeat_dialog is not None:
-            self.repeat_dialog.reject()
+        for dialog in (self.repeat_dialog, self.open_repeat_dialog):
+            if dialog is not None:
+                dialog.reject()
         self._path = path
         self.session = EditSession(project)
         self.session.listeners.append(self._project_changed)
@@ -304,9 +315,10 @@ class MainWindow(QMainWindow):
         self._project_changed()
 
     def _grid_resized(self) -> None:
-        """The grid has a new size (another project, a crop, or its undo): brush choices, view and marks follow."""
-        p = self.project
-        self._grid_size = (p.width, p.height)
+        """The grid shown has a new size (another project, a crop, an open repeat, or their undo): brush choices,
+        view and marks follow."""
+        p, shown = self.project, self.stitched
+        self._grid_size = (shown.width, shown.height)
         square = p.width == p.height
         quarter = self.brush_box.findData(SymmetryBrush.QUARTER_TURNS)
         self.brush_box.model().item(quarter).setEnabled(square)
@@ -317,22 +329,25 @@ class MainWindow(QMainWindow):
 
     def _project_changed(self) -> None:
         """After every edit, undo and redo: refresh the panels, and show the route only if it is still current."""
-        if self._grid_size != (self.project.width, self.project.height):
+        shown = self.stitched
+        if self._grid_size != (shown.width, shown.height):
             self._grid_resized()
         route = self.route
         if route is None:
             self._stats = None
         elif self._stats is None:
-            self._stats = route_stats(self.project, route)
+            self._stats = route_stats(shown, route)
         self.canvas.set_route(route)
-        self.canvas.viewport().update()
+        self.canvas.refresh()
+        self.back_canvas.refresh()
         self._show_replay()
         if not self.session.in_step:
-            if self.repeat_dialog is not None:
-                self.repeat_dialog.refresh()
-            self.palette_panel.refresh(self.project, self._stats, self.project.fabric_count)
+            for dialog in (self.repeat_dialog, self.open_repeat_dialog):
+                if dialog is not None:
+                    dialog.refresh()
+            self.palette_panel.refresh(shown, self._stats, self.project.fabric_count)
             self.route_panel.show_settings(self.project.route_settings)
-            self.route_panel.show_route(self.project, route, self._stats, self._route_status())
+            self.route_panel.show_route(shown, route, self._stats, self._route_status())
         self._refresh_actions()
 
     def _route_status(self) -> str:
@@ -529,8 +544,10 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Cropped to {p.width} x {p.height} cells.", 6000)
         return True
 
-    def open_repeat_dialog(self) -> RepeatDialog:
+    def show_repeat_dialog(self) -> RepeatDialog:
         """Open the repeat dialog beside the window (or bring it forward); the canvas previews the repeat."""
+        if self.open_repeat_dialog is not None:
+            self.open_repeat_dialog.reject()
         if self.repeat_dialog is None:
             self.repeat_dialog = RepeatDialog(self)
             self.repeat_dialog.finished.connect(self._repeat_dialog_closed)
@@ -557,6 +574,38 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"Repeated: {changed} cells and stitch places changed." if changed else "The repeat changed nothing.", 6000
         )
+        return True
+
+    def show_open_repeat_dialog(self) -> OpenRepeatDialog:
+        """Open the open repeat dialog beside the window (or bring it forward); the canvas marks the part."""
+        if self.repeat_dialog is not None:
+            self.repeat_dialog.reject()
+        if self.open_repeat_dialog is None:
+            self.open_repeat_dialog = OpenRepeatDialog(self)
+            self.open_repeat_dialog.finished.connect(self._open_repeat_dialog_closed)
+            self.open_repeat_dialog.show()
+        self.open_repeat_dialog.raise_()
+        self.open_repeat_dialog.activateWindow()
+        return self.open_repeat_dialog
+
+    def _open_repeat_dialog_closed(self) -> None:
+        dialog, self.open_repeat_dialog = self.open_repeat_dialog, None
+        if dialog is not None:
+            dialog.deleteLater()
+        self.canvas.refresh()
+
+    def set_open_repeat(self, axis, stretch) -> bool:
+        """Keep ``stretch`` as the open repeat along ``axis``, or forget it (``None``), as one undo step."""
+        if self.session.in_step or not self._edit(self.session.set_stretch, axis, stretch):
+            return False
+        where = "left and right" if axis.value == "across" else "up and down"
+        if stretch is None:
+            self.statusBar().showMessage(f"The open repeat {where} is forgotten; the part stays as drawn.", 6000)
+        else:
+            shown = self.stitched
+            self.statusBar().showMessage(
+                f"Open repeat {where}: the part appears {stretch.copies} times; {shown.width} x {shown.height} cells"
+                " as stitched.", 6000)
         return True
 
     def kept_repeats_dialog(self) -> None:
@@ -707,8 +756,9 @@ class MainWindow(QMainWindow):
         except ImportError as exc:
             QMessageBox.critical(self, "Export PDF", f"PDF export needs ReportLab ({exc}): pip install 'stitchroute[pdf]'")
             return False
-        plan = plan_document(self.project, route, step_table=step_table, enlarged=enlarged)
-        data = render_pdf(self.project, route, tint=tint, plan=plan)
+        stitched = self.stitched
+        plan = plan_document(stitched, route, step_table=step_table, enlarged=enlarged)
+        data = render_pdf(stitched, route, tint=tint, plan=plan)
         try:
             temporary = Path(f"{path}.tmp")
             temporary.write_bytes(data)

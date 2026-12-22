@@ -97,6 +97,47 @@ class AxisMap:
         """Where canvas cell ``i`` is shown in the stretched pattern."""
         return (self.placed(2 * i + 1) - 1) // 2
 
+    def source_pair(self, a: int, b: int) -> tuple[int, int]:
+        """Where the ends ``a`` and ``b`` of a line in the stretched pattern come from: both the way its midpoint
+        does, as :func:`stretched` places ornaments by their midpoints."""
+        s = self.stretch
+        mid = (a + b) // 2
+        if s is None or mid <= s.end:
+            return a, b
+        if mid > s.end + self.added:
+            return a - self.added, b - self.added
+        m = self.copy_at(mid)
+        assert m is not None
+        if s.kind is RepeatKind.CLEAN or m % 2 == 0:
+            return a - m * s.span, b - m * s.span
+        return 2 * s.end + (m - 1) * s.span - a, 2 * s.end + (m - 1) * s.span - b
+
+    def shown_at(self, i: int) -> list[int]:
+        """Every stretched cell that shows or repeats canvas cell ``i``, in order."""
+        found = [self.display_cell(i)]
+        s = self.stretch
+        t = 2 * i + 1
+        if s is not None and s.start <= t <= s.end:
+            for m in range(1, self.added // s.span + 1):
+                image = self.image(m, t)
+                if self.copy_at(image) == m:
+                    found.append((image - 1) // 2)
+        return sorted(found)
+
+    def copy_cells(self) -> tuple[int, int] | None:
+        """The stretched cells ``[first, stop)`` the copies add, or ``None`` where they add none."""
+        s = self.stretch
+        if s is None or self.added == 0:
+            return None
+        return ((s.end + 1) // 2, (s.end + self.added + 1) // 2)
+
+    def borders(self) -> list[int]:
+        """The part's two ends and the lines where its copies meet, in half cells along the stretched pattern."""
+        s = self.stretch
+        if s is None:
+            return []
+        return [s.start] + [s.end + m * s.span for m in range(self.added // s.span + 1)]
+
     def band(self) -> tuple[int, int] | None:
         """The stretched cells ``[lo, hi)`` the part and its copies take, or ``None`` with fewer than two copies."""
         s = self.stretch
@@ -223,6 +264,26 @@ class Stretched:
         """Where canvas cell ``(x, y)`` is shown in the stretched pattern."""
         return (self.across.display_cell(x), self.down.display_cell(y))
 
+    def is_copy(self, x: int, y: int) -> bool:
+        """Whether stretched cell ``(x, y)`` is one the copies add."""
+        return self.across.is_copy(x) or self.down.is_copy(y)
+
+    def shown_at(self, x: int, y: int) -> list[tuple[int, int]]:
+        """Every stretched cell that shows or repeats canvas cell ``(x, y)``."""
+        return [(a, b) for b in self.down.shown_at(y) for a in self.across.shown_at(x)]
+
+    def source_holes(self, pair: HolePair) -> HolePair | None:
+        """The canvas line that a line of the stretched pattern shows or repeats (``None`` if it has no length)."""
+        ax, bx = self.across.source_pair(2 * pair.a.x, 2 * pair.b.x)
+        ay, by = self.down.source_pair(2 * pair.a.y, 2 * pair.b.y)
+        a, b = Hole(ax // 2, ay // 2), Hole(bx // 2, by // 2)
+        return None if a == b else HolePair(a, b)
+
+
+def unstretched(project: Project) -> Stretched:
+    """``project`` as it is drawn, as a :class:`Stretched` that maps every cell to itself (no copy, no band)."""
+    return Stretched(project, AxisMap(None, project.width), AxisMap(None, project.height), ())
+
 
 def _maps(project: Project, copies: dict[RepeatAxis, int]) -> tuple[AxisMap, AxisMap]:
     found = {s.axis: s for s in project.stretches}
@@ -239,16 +300,18 @@ def _build(project: Project, across: AxisMap, down: AxisMap) -> Project:
     return _stretch_axis(_stretch_axis(project, across, RepeatAxis.ACROSS), down, RepeatAxis.DOWN)
 
 
-def stretched(project: Project, *, copies: dict[RepeatAxis, int] | None = None) -> Stretched:
+def stretched(project: Project, *, copies: dict[RepeatAxis, int] | None = None, bands: bool = True) -> Stretched:
     """``project`` with its open repeats stretched out, ``copies`` overriding how often a part appears.
 
     The stretched project keeps the project's name, fabric, palette and settings, and has no open repeats (or kept
-    repeats) of its own. A band is made for an open repeat with at least two copies, where its endless sample fits
-    within the largest grid.
+    repeats) of its own. With ``bands``, a band is made for an open repeat with at least two copies, where its
+    endless sample fits within the largest grid; to show the pattern, none is needed.
     """
     across, down = _maps(project, copies or {})
     result = _build(project, across, down)
-    bands = []
+    if not bands:
+        return Stretched(result, across, down, ())
+    found = []
     for axis, amap in ((RepeatAxis.ACROSS, across), (RepeatAxis.DOWN, down)):
         span = amap.band()
         if span is None:
@@ -277,8 +340,8 @@ def stretched(project: Project, *, copies: dict[RepeatAxis, int] | None = None) 
         if not cross:
             continue
         frame = across.band() is not None and down.band() is not None
-        bands.append(PeriodicBand(axis, period, lo, hi, cross, window, lo + k * period, multiples, frame))
-    return Stretched(result, across, down, tuple(bands))
+        found.append(PeriodicBand(axis, period, lo, hi, cross, window, lo + k * period, multiples, frame))
+    return Stretched(result, across, down, tuple(found))
 
 
-__all__ = ["AxisMap", "Stretched", "stretched"]
+__all__ = ["AxisMap", "Stretched", "stretched", "unstretched"]

@@ -78,8 +78,15 @@ its choices listed in amendment 7.
   kept once between its end or corner pieces, stretched out to any number of
   copies, and routed as an endless band of periodic lanes; on the command
   line with `--copies-across` and `--copies-down`.
-- [ ] Amendment 17, the editor: the copies in greyed fields, setting an open
-  repeat and its number of copies, replay and PDF of the stretched pattern.
+- [x] Amendment 17, the editor: the copies shown diluted with white between
+  the part and the end piece, rows and columns counted as stitched; the tools
+  work on a copy as on the part; Edit > Open repeat sets the part and its
+  number of copies; the route, replay and PDF are of the stitched pattern.
+- [ ] Floret symmetry, announced by the user: eight eighths, the mirrors
+  across the rows, the columns and both diagonals joined together. The router
+  already detects all eight symmetries of a square (amendment 4); the editor's
+  symmetry brush has no diagonal mirrors yet, and no way to draw one eighth
+  and see the other seven as an open repeat's copies are seen.
 - [ ] Amendment 17, the solver: on the user's red and black band the lanes'
   back costs about 4% more than routing without them (counting each thread
   at `thread_break_cost`), though the assignment's bound is below it; better

@@ -32,6 +32,7 @@ from stitchroute.core.model import Project, RouteSettings, RoutingMode
 from stitchroute.core.route import BacksideMove, CostBreakdown, Route, Severity
 from stitchroute.export.stats import RouteStats, move_class
 from stitchroute.routing import route_project
+from stitchroute.stretch import stretched
 from stitchroute.routing.compile import check_compiled
 
 from .symbols import colour_icon
@@ -51,7 +52,8 @@ class RouteSignals(QObject):
 
 
 class RouteJob(QRunnable):
-    """Route a copy of a project; report through ``signals`` (delivered in the GUI thread)."""
+    """Route a copy of a project, its open repeats stretched out; report through ``signals`` (delivered in the GUI
+    thread)."""
 
     def __init__(self, number: int, project: Project, signals: RouteSignals) -> None:
         super().__init__()
@@ -61,8 +63,13 @@ class RouteJob(QRunnable):
 
     def run(self) -> None:
         try:
-            route = route_project(self.project)
-            issues = validate_route(self.project, route) + check_compiled(route)
+            if self.project.stretches:
+                view = stretched(self.project)
+                project, bands = view.project, view.bands
+            else:
+                project, bands = self.project, ()
+            route = route_project(project, bands=bands)
+            issues = validate_route(project, route) + check_compiled(route)
         except RoutingError as exc:
             self.signals.failed.emit(self.number, f"Cannot route: {exc.message} [{exc.code}]")
             return

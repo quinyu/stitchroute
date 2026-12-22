@@ -1722,8 +1722,24 @@ Implementation choices made for amendment 17 (to confirm):
 - Fixture: `red_black_band`, the user's band: 7 rows, one period of 16 columns and its first column again, a
   flipped open repeat from the middle of column 6 to the middle of column 14, 3 copies (the picture's 48 columns
   and one more).
-- Not yet: the editor showing the copies in greyed fields and a control for the number of copies; replay and the
-  PDF of a stretched pattern from the GUI; editing a copy to change the part.
+- Editor (from the user: the copies greyed, or diluted with white, so that it is plain they are repetitions of
+  the one kind or the other and the rest of the strip needs no copies drawn): the canvas shows the pattern as it
+  is stitched, with each open repeat's copies, as many as it keeps, diluted with white (a wash of white at 2/3)
+  between the part and the end piece after it; solid lines mark the part's two ends and dashed lines where its
+  copies meet (the Kept repeats layer). Rows and columns are counted as stitched; the status bar names the
+  column and row a copy repeats.
+  - The tools work on a copy as on the part it repeats, as a symmetry brush does: a cross, a fill or an ornament
+    there changes the part and so every copy; an ornament in a mirrored copy lands mirrored in the part; the
+    symmetry brush then works on the pattern as drawn. A rectangle or line being dragged previews every cell it
+    will change.
+  - Edit > Open repeat: which way, clean or flipped, the part's two ends (dragged along the pattern or typed, in
+    half cells for a flipped part), and how often the part appears (1 to 999), with the stitched length. It opens
+    on the open repeat kept that way; Keep and Forget are each one undo step. While it is open the canvas shows
+    the pattern as drawn, with the part's ends marked. It and Edit > Repeat close each other.
+  - The side panel's counts, the route, its warnings, the replay and the PDF and route exports are of the
+    stitched pattern: routing in the background stretches a copy of the project with its bands.
+- Not yet: showing fewer copies than are stitched; editing an open repeat's part by dragging its ends on the
+  stitched view.
 - Tests: the model's checks and schema 5 (versions 2 to 4 read), the stretched chevron, band, frame and their
   ornaments, the axis maps, cropping, bands solved at their floor (diamonds 14 a period, bars, zigzags, a row out
   and back), routes checked against every invariant and for doubles (the chevron at its floor with single steps,

@@ -21,8 +21,9 @@ from support import BLUE, RED  # noqa: E402
 from stitchroute.core import serialization  # noqa: E402
 from stitchroute.core.errors import RoutingError  # noqa: E402
 from stitchroute.core.geometry import Diagonal, Hole, HolePair  # noqa: E402
-from stitchroute.core.model import SYMBOL_SHAPES, Colour, OrnamentKind, Project  # noqa: E402
-from stitchroute.editing import RepeatKind, SymmetryBrush  # noqa: E402
+from stitchroute.core.invariants import validate_route  # noqa: E402
+from stitchroute.core.model import SYMBOL_SHAPES, Colour, OrnamentKind, Project, Stretch  # noqa: E402
+from stitchroute.editing import RepeatAxis, RepeatKind, SymmetryBrush  # noqa: E402
 from stitchroute.gui import route_panel  # noqa: E402
 from stitchroute.gui.canvas import Tool  # noqa: E402
 from stitchroute.gui.dialogs import ExportPdfDialog, KeptRepeatsDialog  # noqa: E402
@@ -213,9 +214,9 @@ def test_a_route_finished_after_an_edit_is_dropped(qtbot, window, monkeypatch):
     release = threading.Event()
     real = route_panel.route_project
 
-    def slow(project):
+    def slow(project, **options):
         release.wait(10)
-        return real(project)
+        return real(project, **options)
 
     monkeypatch.setattr(route_panel, "route_project", slow)
     w.compute_route()
@@ -231,7 +232,7 @@ def test_a_routing_error_is_reported(qtbot, window, monkeypatch):
     w = window
     click_cell(w, 1, 1)
 
-    def fail(project):
+    def fail(project, **options):
         raise RoutingError("test_failure", "the test says no")
 
     monkeypatch.setattr(route_panel, "route_project", fail)
@@ -508,7 +509,7 @@ def faded(colour: QColor) -> bool:
 def test_the_repeat_dialog_previews_the_copies_faded(window):
     w = window
     motif(w)
-    d = w.open_repeat_dialog()
+    d = w.show_repeat_dialog()
     assert w.repeat_action.text() == "R&epeat…"
     assert (d.spec().start, d.spec().end) == (4, 10)  # around the stitches: columns 3-5
     plan, preview = w.canvas.repeat_preview
@@ -542,7 +543,7 @@ def test_the_repeat_dialog_previews_the_copies_faded(window):
 def test_dragging_on_the_canvas_sets_the_positions_and_paints_nothing(window):
     w = window
     motif(w)
-    d = w.open_repeat_dialog()
+    d = w.show_repeat_dialog()
     stroke(w, [at(w, 1.1, 3.5), at(w, 4.0, 3.5), at(w, 6.4, 3.5)])
     assert (d.spec().start, d.spec().end) == (2, 12)  # clean: grid lines only
     assert len(crosses(w)) == 4 and w.undo_action.text() == "&Undo Paint"  # nothing painted
@@ -566,7 +567,7 @@ def test_a_repeat_is_one_undo_step_and_leaves_the_route_behind(qtbot, window):
     w = window
     motif(w)
     wait_for_route(qtbot, w)
-    d = w.open_repeat_dialog()
+    d = w.show_repeat_dialog()
     d.band_last.setValue(2)  # rows 1-2 only: the red cross in row 3 is not copied
     d.apply_button.click()
     assert w.repeat_dialog is None and w.canvas.repeat_preview is None
@@ -582,7 +583,7 @@ def test_a_repeat_is_one_undo_step_and_leaves_the_route_behind(qtbot, window):
 def test_a_new_project_closes_the_repeat_dialog(window):
     w = window
     motif(w)
-    w.open_repeat_dialog()
+    w.show_repeat_dialog()
     w.session.mark_saved()
     w.set_project(Project(5, 5, colours=[RED]))
     assert w.repeat_dialog is None and w.canvas.repeat_preview is None and w.canvas.repeat_pick is None
@@ -595,7 +596,7 @@ def purple(colour: QColor) -> bool:
 def test_a_kept_repeat_is_drawn_listed_and_forgotten(window):
     w = window
     motif(w)
-    d = w.open_repeat_dialog()
+    d = w.show_repeat_dialog()
     d.band_last.setValue(2)
     d.apply_button.click()
     (kept,) = w.project.repeats
@@ -629,9 +630,139 @@ def test_a_kept_repeat_is_drawn_listed_and_forgotten(window):
 def test_kept_repeats_are_saved_with_the_project(window, tmp_path):
     w = window
     motif(w)
-    d = w.open_repeat_dialog()
+    d = w.show_repeat_dialog()
     d.apply_button.click()
     path = tmp_path / "kept.stitchroute.json"
     assert w.save_to(path)
     again = serialization.load(path)
     assert again.repeats == w.project.repeats and len(again.repeats) == 1
+
+
+# -- open repeats (amendment 17) ------------------------------------------------------
+
+
+def bar(w, *stretches: Stretch) -> None:
+    """A 6 x 3 bar: a blue end piece in column 1, the part in columns 2-4, a blue end piece in column 5."""
+    p = Project(6, 3, name="Bar", colours=[RED, BLUE])
+    for y, row in enumerate(("BRRRB.", "BR..B.", "BRRRB.")):
+        for x, ch in enumerate(row):
+            if ch != ".":
+                p.set_cell(x, y, "red" if ch == "R" else "blue")
+    p.stretches = stretches
+    w.set_project(p)
+    w.canvas.set_zoom(30)
+
+
+PART = Stretch(RepeatAxis.ACROSS, RepeatKind.CLEAN, 2, 8, 3)  # columns 2-4, three times
+
+
+def diluted(colour: QColor, like: QColor) -> bool:
+    """A stitch colour under the copies' white wash: lighter than the colour, still nearest it in hue."""
+    return colour.lightness() > like.lightness() + 40 and colour.hue() == pytest.approx(like.hue(), abs=12)
+
+
+def test_an_open_repeats_copies_are_shown_diluted_between_the_part_and_the_end(window):
+    w = window
+    bar(w, PART)
+    assert (w.canvas.shown.width, w.canvas.shown.height) == (12, 3) and (w.project.width, w.project.height) == (6, 3)
+    assert pixel(w, 1.5, 0.5) == QColor(RED.rgb)  # the part as drawn
+    assert diluted(pixel(w, 4.5, 0.5), QColor(RED.rgb))  # its first copy
+    assert diluted(pixel(w, 7.5, 0.5), QColor(RED.rgb))
+    assert pixel(w, 10.5, 0.5) == QColor(BLUE.rgb)  # the end piece, moved on, at full strength
+    assert w.canvas.describe(at(w, 5.5, 1.5)) == "column 6, row 2 (a copy of column 3, row 2)"
+    assert w.canvas.describe(at(w, 10.5, 1.5)) == "column 11, row 2; full cross Blue"
+    assert w.palette_panel.table.item(0, 3).text() == "21"  # red crosses as stitched: 7 in the part and each copy
+
+
+def test_the_tools_work_on_a_copy_as_on_the_part_it_repeats(window):
+    w = window
+    bar(w, PART)
+    click_cell(w, 5, 1)  # a copy of column 3
+    assert crosses(w)[(2, 1)] == "red" and w.canvas.shown.cell_at(8, 1).colour_id == "red"
+    assert len(crosses(w)) == 14  # one cross drawn, shown three times
+    click_cell(w, 10, 0, RIGHT)  # the end piece after the copies: column 5 as drawn
+    assert (4, 0) not in crosses(w)
+    w.undo_action.trigger()
+    w.undo_action.trigger()
+    assert (2, 1) not in crosses(w) and crosses(w)[(4, 0)] == "blue"
+    w.set_tool(Tool.FLOOD)
+    click_cell(w, 6, 1)  # the hole in the second copy floods the hole in the part
+    assert crosses(w)[(2, 1)] == crosses(w)[(3, 1)] == "red"
+    w.undo_action.trigger()
+    w.set_project(Project(3, 5, colours=[RED, BLUE]))
+    w.set_open_repeat(RepeatAxis.ACROSS, Stretch(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 1, 5, 3))
+    w.canvas.set_zoom(30)
+    w.set_tool(Tool.SLASH)
+    click_cell(w, 4, 1)  # / on the mirrored copy of column 1 is \\ in column 1 as drawn
+    assert w.project.ornament_at(HolePair(Hole(0, 1), Hole(1, 2))) is not None
+    assert len(w.project.ornaments) == 1
+
+
+def test_the_open_repeat_dialog_marks_the_part_and_keeps_it(window):
+    w = window
+    bar(w)
+    d = w.show_open_repeat_dialog()
+    assert w.open_repeat_action.text() == "&Open repeat…" and not d.forget_button.isEnabled()
+    assert w.canvas.part_marks == (RepeatAxis.ACROSS, 0, 10)  # around the stitches
+    stroke(w, [at(w, 1.1, 1.5), at(w, 2.5, 1.5), at(w, 3.9, 1.5)])
+    assert d.stretch == PART and len(crosses(w)) == 13  # nothing painted
+    assert w.canvas.part_marks == (RepeatAxis.ACROSS, 2, 8)
+    assert d.summary.text() == "The part is 3 cells long. It appears 3 times; the pattern is 12 cells wide as stitched."
+    d.keep_button.click()
+    assert w.open_repeat_dialog is None and w.project.stretches == (PART,)
+    assert w.canvas.part_marks is None and w.canvas.repeat_pick is None and w.canvas.shown.width == 12
+    assert w.undo_action.text() == "&Undo Open repeat"
+
+    d = w.show_open_repeat_dialog()  # opens on the open repeat kept
+    assert d.stretch == PART and not d.keep_button.isEnabled() and d.forget_button.isEnabled()
+    assert w.canvas.shown is w.project  # the pattern as drawn while the part is set
+    d.copies_spin.setValue(5)
+    assert d.summary.text().endswith("the pattern is 18 cells wide as stitched.")
+    d.copies_spin.setValue(999)
+    assert d.summary.text() == "The pattern would be 3000 cells long; at most 2000." and not d.keep_button.isEnabled()
+    d.kind_box.setCurrentIndex(d.kind_box.findData(RepeatKind.FLIPPED))
+    d.copies_spin.setValue(2)
+    d.set_positions(3, 7)
+    assert d.summary.text() == (
+        "The part is 2 cells long. It appears 2 times as drawn, with 1 mirrored copy between; the pattern is 10"
+        " cells wide as stitched."
+    )
+    d.keep_button.click()
+    assert w.project.stretches == (Stretch(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 3, 7, 2),)
+    d = w.show_open_repeat_dialog()
+    d.forget_button.click()
+    assert w.project.stretches == () and w.canvas.shown.width == 6
+    assert w.undo_action.text() == "&Undo Forget open repeat"
+    w.undo_action.trigger()
+    w.undo_action.trigger()
+    assert w.project.stretches == (PART,) and w.canvas.shown.width == 12
+
+
+def test_the_route_the_replay_and_the_pdf_follow_the_stitched_pattern(qtbot, window, tmp_path):
+    w = window
+    w.set_project(Project(3, 5, name="Chevron", colours=[RED, BLUE]))
+    for x, y in ((2, 0), (1, 1), (0, 2), (1, 3), (2, 4)):
+        w.session.paint([(x, y)], "red")
+    w.set_open_repeat(RepeatAxis.ACROSS, Stretch(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 1, 5, 3))
+    wait_for_route(qtbot, w)
+    assert not validate_route(w.stitched, w.route) and len(w.route.threads) == 1
+    assert len(w.route.threads[0].segments) == 2 * len(w.stitched.cells) == 2 * 19
+    assert w.palette_panel.table.item(0, 5).text() == "1"  # one red thread
+    w.open_replay()
+    assert w.replaying and w.canvas.replay is not None
+    w.replay_dock.hide()
+    path = tmp_path / "chevron.pdf"
+    assert w.export_pdf(path) and path.read_bytes().startswith(b"%PDF")
+    w.set_open_repeat(RepeatAxis.ACROSS, Stretch(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 1, 5, 4))
+    assert w.route is None and w.canvas.shown.width == 15  # more copies: route it again
+
+
+def test_a_new_project_or_the_repeat_dialog_closes_the_open_repeat_dialog(window):
+    w = window
+    w.show_open_repeat_dialog()
+    w.show_repeat_dialog()
+    assert w.open_repeat_dialog is None and w.repeat_dialog is not None and w.canvas.part_marks is None
+    w.show_open_repeat_dialog()
+    assert w.repeat_dialog is None and w.open_repeat_dialog is not None
+    w.set_project(Project(4, 4, colours=[RED]))
+    assert w.open_repeat_dialog is None and w.canvas.part_marks is None and w.canvas.repeat_pick is None

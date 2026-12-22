@@ -75,8 +75,10 @@ times it appears. The pattern is stretched out for routing
 in lanes worked out once for an endless band, out and back, so the route can
 go on for as many copies as wanted. On the command line, `route` and
 `export-pdf` stretch such a project, with `--copies-across` and
-`--copies-down` to change the number of copies. The editor does not yet show
-the copies or set open repeats.
+`--copies-down` to change the number of copies. In the editor, Edit > Open
+repeat sets the part and how often it appears; the canvas shows the pattern
+as stitched, the copies diluted with white, and the tools work on a copy as
+on the part it repeats.
 
 Milestone 7 replays the route one atomic needle step at a time (View >
 Replay, Ctrl+R): play and pause at 1 to 500 steps a second, the previous or
@@ -170,6 +172,7 @@ src/stitchroute/
     route_panel.py   settings, compute, summary, threads, warnings; the routing job
     dialogs.py       new project, colour, properties, crop, PDF options
     repeat_dialog.py repeats, previewed on the canvas
+    open_repeat_dialog.py an open repeat's part and its number of copies
     replay_panel.py  replay controls, views and the step table
     replay_model.py  the step table's rows
     floss_picker.py  DMC or Anchor flosses to pick from: nearest to a colour, then favourites

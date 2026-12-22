@@ -33,6 +33,7 @@ from stitchroute.core.model import (
     RouteSettings,
     Stretch,
 )
+from stitchroute.stretch import Stretched, stretched, unstretched
 
 CellKey = tuple[int, int]
 
@@ -630,13 +631,14 @@ class Change:
     #: A step that swaps the whole project (cropping changes the grid's size): the project objects before and after.
     project: list[Project] | None = None
     repeats: list[tuple[Repeat, ...]] | None = None
+    stretches: list[tuple[Stretch, ...]] | None = None
     number: int = 0
 
     def prune(self) -> bool:
         """Drop what ended as it began; true if anything is left."""
         self.cells = {k: v for k, v in self.cells.items() if v[0] != v[1]}
         self.ornaments = {k: v for k, v in self.ornaments.items() if v[0] != v[1]}
-        for name in ("palette", "settings", "name", "fabric_count", "repeats"):
+        for name in ("palette", "settings", "name", "fabric_count", "repeats", "stretches"):
             pair = getattr(self, name)
             if pair is not None and pair[0] == pair[1]:
                 setattr(self, name, None)
@@ -649,6 +651,7 @@ class Change:
             or self.fabric_count
             or self.project
             or self.repeats
+            or self.stretches
         )
 
     def apply(self, project: Project, side: int) -> None:
@@ -679,6 +682,8 @@ class Change:
             project.fabric_count = self.fabric_count[side]
         if self.repeats is not None:
             project.repeats = self.repeats[side]
+        if self.stretches is not None:
+            project.stretches = self.stretches[side]
 
 
 def colour_id_for(name: str, taken: Iterable[str]) -> str:
@@ -708,6 +713,8 @@ class EditSession:
         self._open: Change | None = None
         self._count = 0
         self._saved_state = 0
+        self._revision = 0
+        self._stitched: tuple[Project, int, Stretched] | None = None
         self.listeners: list[Callable[[], None]] = []
 
     # -- steps ------------------------------------------------------------------
@@ -751,15 +758,33 @@ class EditSession:
         return self._open
 
     def _notify(self) -> None:
+        self._revision += 1
         for listener in list(self.listeners):
             listener()
+
+    @property
+    def revision(self) -> int:
+        """Counts the changes listeners heard of: the project's content is unchanged while this is."""
+        return self._revision
+
+    def stitched(self) -> Stretched:
+        """The pattern as it is stitched: its open repeats stretched out (amendment 17), or the project itself,
+        mapped to itself, when it has none. Made again only after a change."""
+        cached = self._stitched
+        if cached is not None and cached[0] is self.project and cached[1] == self._revision:
+            return cached[2]
+        p = self.project
+        view = stretched(p, bands=False) if p.stretches else unstretched(p)
+        self._stitched = (p, self._revision, view)
+        return view
 
     @property
     def state(self) -> int:
         """The undo step the project is at (0 before any); -1 while an open step has changed something."""
         if self._open is not None and any(
             getattr(self._open, name)
-            for name in ("cells", "ornaments", "palette", "settings", "name", "fabric_count", "project", "repeats")
+            for name in ("cells", "ornaments", "palette", "settings", "name", "fabric_count", "project", "repeats",
+                         "stretches")
         ):
             return -1
         return self._undo[-1].number if self._undo else 0
@@ -1056,6 +1081,18 @@ class EditSession:
             after = before[:index] + before[index + 1:]
             change.repeats = [before, after] if change.repeats is None else [change.repeats[0], after]
             self.project.repeats = after
+
+    def set_stretch(self, axis: RepeatAxis, stretch: Stretch | None) -> None:
+        """Keep ``stretch`` as the open repeat along ``axis`` (amendment 17), or none: one undo step."""
+        if stretch is not None and stretch.axis is not axis:
+            raise ModelError(f"an open repeat {stretch.axis.value} cannot be kept {axis.value}")
+        before = self.project.stretches
+        after = tuple(s for s in before if s.axis is not axis) + (() if stretch is None else (stretch,))
+        label = "Open repeat" if stretch is not None else "Forget open repeat"
+        with self.step(label):
+            change = self._change(label)
+            self.project.stretches = after
+            change.stretches = [before if change.stretches is None else change.stretches[0], self.project.stretches]
 
     def set_fabric_count(self, count: int) -> None:
         with self.step("Fabric count"):
