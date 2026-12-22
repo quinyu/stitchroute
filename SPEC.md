@@ -755,12 +755,13 @@ src/stitchroute/
     route_panel.py      # settings, compute, the route's threads and warnings
     replay_panel.py     # milestone 7: replay controls, views and the step table
     replay_model.py     # the step table's rows, as the PDF writes them
-    floss_picker.py     # amendment 15: a brand's flosses to pick a colour from, favourites first
+    floss_picker.py     # amendment 15: DMC or Anchor flosses to pick from: nearest to a colour, favourites first
     settings.py         # the user's settings: the favourite flosses
   editing.py            # milestone 6: the edit session, undo, fills, crop and repeats (amendments 10 to 13)
   replay.py             # milestone 7: replay positions, the needle, jumps and step words, headless
-  flosses.py            # amendment 15: thread catalogues, their order, search and favourites, headless
-  data/                 # the catalogues: dmc.csv (number, name, rgb)
+  flosses.py            # amendment 15: thread catalogues, conversions, order, search and favourites, headless
+  colour_match.py       # amendment 15: sRGB to CIELAB, CIEDE2000, colours typed by hand
+  data/                 # dmc.csv and anchor.csv (number, name, rgb); dmc-anchor.csv (dmc, anchor)
   cli.py                # validate and route; export-pdf later
 tests/
 ```
@@ -1577,37 +1578,61 @@ Implementation choices made for amendment 14 (to confirm):
   and its undo, and no route.
 - Not done: exporting the replay (as frames or a video).
 
-### Amendment 15: thread catalogues and favourites
+### Amendment 15: thread catalogues, conversions, favourites and colour matching
 
 Ruling (from the user): import the colour data, numbers, names and RGB values, of DMC and Anchor flosses, and the
 conversions between them; start with DMC, from https://lordlibidan.com/dmc-color-chart/. As a stitcher seldom has
 more than 20 to 30 colours, up to 32 can be favourites, shown at the top of the list whether it is sorted by name
-or by number.
+or by number. Anchor: the "Anchor Colour Chart" PDF the user gave, and Lord Libidan's conversion charts. If the
+user dials in an RGB or HSV value, CIEDE2000 finds the nearest matching threads, shown as the first four.
 
 Implementation choices made for amendment 15 (to confirm):
 
 - `stitchroute/flosses.py`, headless and standard library only, reads a brand's catalogue, packaged as
-  `stitchroute/data/<brand>.csv` with the columns `number,name,rgb` after `#` lines saying where it came from.
-  `tools/make_flosses.py` makes the file from the chart page saved as HTML: it reads each table row's swatch
-  colour, number and name with the standard library's HTML parser; nothing on the page is run.
+  `stitchroute/data/<brand>.csv` with the columns `number,name,rgb` after `#` lines saying where it came from, and
+  the conversion table `stitchroute/data/dmc-anchor.csv` (`dmc,anchor`). `tools/make_flosses.py` makes `dmc.csv`
+  from the chart page saved as HTML: it reads each table row's swatch colour, number and name with the standard
+  library's HTML parser; nothing on the page is run.
 - DMC: the 501 flosses the page lists (read on 22 December 2026), with its "commonly used (unofficial) names" and
   their "(US only)" notes. A note's pointer to further reading is dropped (868 is "Hazel Nut Brown (disputed)").
   Blanc and White are both kept, with the same colour, as the page has them. Numbers are written as the page
   writes them (`Blanc`, `Ecru`, `1` to `35`, ...) and found in any letter case. Screen colours are approximate.
+- Anchor: the 444 flosses of xstitchify.com's chart (5 pages). The pages are pictures, so numbers and names were
+  read with Tesseract OCR, each number three ways, and every cell was then checked by eye against the page;
+  colours are the mean of a disc at each swatch's centre. The chart's "Seagreenmed" (187), "Tawnyu Med Dk" (1050)
+  and "Plum dk" (94) are written Sea Green Med, Tawny Med Dk and Plum Dk; 969 and 970 are both "Wineberry Med"
+  and 1017 is "Antique", as on the chart. The swatch colours come from another maker than DMC's, so colours of the
+  two brands compare only roughly (Anchor 403 Black is #2c2628, DMC 310 Black #000000).
+- Conversions: the 446 pairs of Lord Libidan's DMC to Anchor chart, one Anchor number for each DMC number; Blanc
+  and 603 have none, and newer DMC numbers (1 to 35 and others) are not on the chart. The charts are pictures:
+  read with OCR, every row checked by eye (five misreadings corrected), and the Anchor to DMC chart has the same
+  446 pairs. Four pairs have colours far apart (CIEDE2000 over 40: 3818-926, 3866-936, 3857-95, 3859-923); they
+  are kept as the chart gives them, possibly errors in the chart.
 - Order: by number, in shade-card order, codes with letters first (B5200, Blanc, Ecru, White, alphabetically) and
   then plain numbers by value; or by name, alphabetically in any case, the number breaking ties. A search finds a
   floss whose number starts with the text or whose name contains it.
-- Favourites: at most 32, listed first in the same order as the rest, with a star and in bold. A click on the star
-  column, or the button under the list, makes the current floss a favourite or no longer one; with 32 already the
-  button is disabled, and a click on a star says to take one off first. They belong to the stitcher, not to a
-  project: they are kept in the user's settings (an INI file in the user's settings folder, key
-  `flosses/favourites`, as `DMC 310` and the like), not in project files.
-- The list is in the Add colour and Edit colour dialogs, above the fields. Picking a floss sets the colour and the
-  DMC code, and the name unless the colour has a name of its own: the name changes only while it is empty, or still
-  the name of the floss picked before (when editing, of the colour's own DMC code). Typing a DMC code moves the list
-  to it and changes nothing else. Opening the dialog changes nothing: an edited colour keeps its own RGB until a
-  floss is picked.
-- Tests: `tests/test_flosses.py` (order, search, errors, favourites, the packaged DMC catalogue) and
-  `tests/test_gui_flosses.py` (the list, stars, the limit, the dialogs). The conftest keeps GUI settings in a
-  temporary folder.
-- Not yet: Anchor and the conversions between the brands.
+- Favourites: at most 32 of both brands together, listed first in the same order as the rest, with a star and in
+  bold. A click on the star column, or the button under the list, makes the current floss a favourite or no
+  longer one; with 32 already the button is disabled, and a click on a star says to take one off first. They
+  belong to the stitcher, not to a project: they are kept in the user's settings (an INI file in the user's
+  settings folder, key `flosses/favourites`, as `DMC 310` and `Anchor 403`), not in project files.
+- Colour matching (`stitchroute/colour_match.py`): sRGB to CIELAB with the D65 white of sRGB itself (grey has
+  a = b = 0), and CIEDE2000 with kL = kC = kH = 1, as in Sharma, Wu and Dalal (2005); their 34 test pairs are in
+  the tests. A colour is given by typing it in the search box (`#bd1136` or `#b13`; `rgb(189, 17, 54)`, `189 17 54`
+  or `189,17,54`; `hsv(345, 91%, 74%)` or `hsv 345 91 74`, hue in degrees and saturation and value in percent), or
+  by setting it with the Colour button (whose dialog has RGB and HSV fields). The four flosses nearest to it, of
+  those the search finds in the brand shown, come first (equal differences by number), each once; then the
+  favourites; then the rest. They are in italics, with the difference in a ΔE column shown only then. A typed
+  colour goes before a dialled one; the dialled one stays while the dialog is open. Editing a colour whose DMC
+  code is no known thread starts with that colour's own RGB as the one to match.
+- The list is in the Add colour and Edit colour dialogs, above the fields, with a DMC or Anchor switch and a column
+  of the other brand's equivalents (nearest in colour first). Picking a floss sets the colour, and the name unless
+  the colour has a name of its own: the name changes only while it is empty, or still the name of the floss
+  picked before (when editing, of the colour's own DMC code). The project keeps a DMC code only: a DMC floss gives
+  its number; an Anchor floss gives its DMC equivalent nearest in colour, or none if the chart has none. Typing a
+  DMC code moves the list to it and changes nothing else. Opening the dialog changes no field.
+- Tests: `tests/test_colour_match.py` (Sharma's pairs, CIELAB, typed colours), `tests/test_flosses.py` (order,
+  search, errors, favourites, nearest, the packaged catalogues and conversions) and `tests/test_gui_flosses.py`
+  (the list, stars, the limit, brands, typed and dialled colours, the dialogs). The conftest keeps GUI settings in
+  a temporary folder.
+- Not yet: an Anchor code kept in the project (and shown in the PDF key) beside the DMC code.

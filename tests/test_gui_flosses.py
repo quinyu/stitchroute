@@ -1,4 +1,5 @@
-"""Picking a palette colour from the DMC list, with favourites first (amendment 15).
+"""Picking a palette colour from the DMC or Anchor list: favourites first, and the nearest four to a colour
+typed or dialled in before them (amendment 15).
 
 Driven with pytest-qt on the offscreen platform; skipped when PySide6 or pytest-qt is not installed. The conftest
 keeps the favourites in a temporary settings folder.
@@ -16,9 +17,18 @@ from PySide6.QtCore import Qt  # noqa: E402
 from support import RED  # noqa: E402
 
 from stitchroute.core.model import Colour, Project  # noqa: E402
-from stitchroute.flosses import MAX_FAVOURITES, Brand, Favourites, Order, catalogue, find  # noqa: E402
+from stitchroute.flosses import (  # noqa: E402
+    MAX_FAVOURITES,
+    Brand,
+    Favourites,
+    Order,
+    catalogue,
+    conversions,
+    find,
+    nearest,
+)
 from stitchroute.gui.dialogs import ColourDialog  # noqa: E402
-from stitchroute.gui.floss_picker import NO_STAR, STAR, FlossPicker  # noqa: E402
+from stitchroute.gui.floss_picker import DISTANCE_COLUMN, NO_STAR, OTHER_COLUMN, STAR, FlossPicker  # noqa: E402
 from stitchroute.gui.settings import load_favourites, save_favourites  # noqa: E402
 
 
@@ -113,3 +123,81 @@ def test_editing_a_colour_starts_at_its_floss(qtbot):
     dialog.picker.search.setText("413")
     dialog.picker.table.setCurrentIndex(dialog.picker.model.index(0, 1))
     assert dialog.name.text() == find("413").name and dialog.colour().id == "black"
+
+
+def pick_row(dialog, row):
+    dialog.picker.table.setCurrentIndex(dialog.picker.model.index(row, 1))
+
+
+def test_a_colour_typed_in_the_search_puts_the_nearest_four_first(picker):
+    assert picker.table.isColumnHidden(DISTANCE_COLUMN)
+    for text in ("#bd1136", "189 17 54", "rgb(189, 17, 54)"):
+        picker.search.setText(text)
+        assert shown(picker, rows=4) == [f.number for f, _ in nearest(catalogue(), "#bd1136")]
+        assert shown(picker, rows=1) == ["321"] and shown(picker, DISTANCE_COLUMN, 2)[0] == "0.0"
+        assert picker.model.rowCount() == 501 and shown(picker, DISTANCE_COLUMN)[4] == ""  # the rest follow
+    assert not picker.table.isColumnHidden(DISTANCE_COLUMN) and "Nearest to #bd1136 first" in picker.count.text()
+    picker.search.setText("hsv 0 0 0")
+    assert shown(picker, rows=1) == ["310"]
+    picker.search.setText("red")  # a name, not a colour: no ΔE column
+    assert picker.table.isColumnHidden(DISTANCE_COLUMN) and picker.model.target is None
+
+
+def test_both_brands_and_their_equivalents(qtbot):
+    dialog = ColourDialog(Project(4, 4, colours=[RED]))
+    qtbot.addWidget(dialog)
+    picker = dialog.picker
+    assert picker.brand_box.count() == 2 and picker.brand is Brand.DMC
+    assert picker.model.headerData(OTHER_COLUMN, Qt.Orientation.Horizontal) == "≈ Anchor"
+    picker.search.setText("310")
+    assert shown(picker, OTHER_COLUMN, 1) == ["403"]
+    picker.set_brand(Brand.ANCHOR)
+    assert picker.search.text() == "310" and shown(picker, 2) == ["Topaz Vy Dk"]  # the search stays: Anchor 310
+    picker.search.clear()
+    assert picker.model.rowCount() == 444
+    picker.search.setText("403")
+    assert shown(picker, rows=1) == ["403"] and shown(picker, OTHER_COLUMN, 1) == ["310"]
+    assert picker.model.headerData(OTHER_COLUMN, Qt.Orientation.Horizontal) == "≈ DMC"
+    picker.select(find("321"))  # a DMC floss: the list turns to DMC
+    assert picker.brand is Brand.DMC and picker.current() == find("321")
+
+
+def test_an_anchor_floss_gives_its_dmc_equivalent(qtbot):
+    dialog = ColourDialog(Project(4, 4, colours=[RED]))
+    qtbot.addWidget(dialog)
+    dialog.picker.set_brand(Brand.ANCHOR)
+    dialog.picker.search.setText("403")
+    pick_row(dialog, 0)
+    black = find("403", Brand.ANCHOR)
+    assert (dialog.name.text(), dialog.rgb, dialog.dmc.text()) == ("Black", black.rgb, "310")
+    paired = {anchor for _, anchor in conversions()}
+    lonely = next(f for f in catalogue(Brand.ANCHOR) if f.number not in paired)
+    dialog.picker.search.setText(lonely.number)
+    pick_row(dialog, dialog.picker.model.row_of(lonely))
+    assert dialog.dmc.text() == "" and dialog.rgb == lonely.rgb and dialog.name.text() == lonely.name
+
+
+def test_a_dialled_colour_puts_the_nearest_four_first(qtbot):
+    dialog = ColourDialog(Project(4, 4, colours=[RED]))
+    qtbot.addWidget(dialog)
+    dialog.set_rgb("#BD1136")  # as the Colour button's dialog gives it
+    picker = dialog.picker
+    assert dialog.rgb == "#bd1136" and picker.model.target == "#bd1136"
+    assert shown(picker, rows=1) == ["321"] and not picker.table.isColumnHidden(DISTANCE_COLUMN)
+    pick_row(dialog, 1)  # the second nearest: its colour is taken, and the list stays as it was
+    second = picker.model.shown[1]
+    assert dialog.rgb == second.rgb and dialog.dmc.text() == second.number and picker.model.target == "#bd1136"
+    picker.search.setText("#000000")  # a colour typed in the search goes before the dialled one
+    assert shown(picker, rows=1) == ["310"]
+    picker.search.clear()
+    assert shown(picker, rows=1) == ["321"]
+    picker.set_brand(Brand.ANCHOR)  # the same colour, matched among the other brand's threads
+    assert shown(picker, rows=4) == [f.number for f, _ in nearest(catalogue(Brand.ANCHOR), "#bd1136")]
+
+
+def test_editing_a_colour_of_no_known_thread_shows_the_nearest_first(qtbot):
+    plum = Colour("plum", "Plum", "#bd1136", "circle")
+    dialog = ColourDialog(Project(4, 4, colours=[plum]), plum)
+    qtbot.addWidget(dialog)
+    assert dialog.picker.model.target == "#bd1136" and shown(dialog.picker, rows=1) == ["321"]
+    assert dialog.rgb == "#bd1136" and dialog.dmc.text() == "" and dialog.picker.current() is None

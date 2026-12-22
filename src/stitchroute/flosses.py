@@ -1,11 +1,13 @@
-"""Thread catalogues: each brand's floss numbers, names and colours, and the favourites shown first.
+"""Thread catalogues: each brand's floss numbers, names and colours, the conversions between brands, and the
+order of a list: the nearest to a colour first, then favourites, then the rest.
 
 Headless and standard library only. A catalogue is a CSV file packaged in ``stitchroute/data`` with the columns
-``number,name,rgb``; lines starting with ``#`` say where the data came from. ``tools/make_flosses.py`` makes the
-files from the brand's colour chart.
+``number,name,rgb``; lines starting with ``#`` say where the data came from (``dmc.csv``, ``anchor.csv``).
+``dmc-anchor.csv`` pairs each DMC number with the Anchor number a conversion chart gives for it (``dmc,anchor``).
 
 A stitcher keeps few threads at hand, so up to :data:`MAX_FAVOURITES` of them can be marked as favourites; lists
-show them first, in the same order as the rest (by number or by name).
+show them first, in the same order as the rest (by number or by name). Given a colour, a list shows the
+:data:`NEAREST` flosses nearest to it by CIEDE2000 before everything else.
 """
 
 from __future__ import annotations
@@ -18,10 +20,15 @@ from enum import Enum
 from functools import cache
 from importlib.resources import files
 
+from stitchroute.colour_match import difference
 from stitchroute.core.errors import ModelError
 
 #: The most threads that can be favourites.
 MAX_FAVOURITES = 32
+#: How many flosses nearest to a colour come first in a list.
+NEAREST = 4
+#: The conversion table: DMC numbers and the Anchor number a chart gives for each.
+CONVERSIONS_FILE = "dmc-anchor.csv"
 
 _RGB = re.compile(r"#[0-9a-f]{6}")
 _PARTS = re.compile(r"(\d+)")
@@ -29,6 +36,7 @@ _PARTS = re.compile(r"(\d+)")
 
 class Brand(Enum):
     DMC = "DMC"
+    ANCHOR = "Anchor"
 
     @property
     def data_file(self) -> str:
@@ -112,12 +120,62 @@ def catalogue(brand: Brand = Brand.DMC) -> tuple[Floss, ...]:
     return parse_catalogue(brand, data.read_text(encoding="utf-8"), f"stitchroute/data/{brand.data_file}")
 
 
+def parse_conversions(text: str, source: str = "conversions") -> tuple[tuple[str, str], ...]:
+    """``(dmc, anchor)`` number pairs of a conversion file's text, in file order; raises :class:`ModelError`
+    naming the line for a number neither catalogue has, a pair listed twice or a malformed row."""
+    pairs: list[tuple[str, str]] = []
+    header = None
+    for number_of_line, line in enumerate(text.splitlines(), start=1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        row = [field.strip() for field in next(csv.reader([line]))]
+        where = f"{source}, line {number_of_line}"
+        if header is None:
+            header = row
+            if header != ["dmc", "anchor"]:
+                raise ModelError(f"{where}: the first row must be dmc,anchor, got {','.join(row)}")
+            continue
+        if len(row) != 2 or not all(row):
+            raise ModelError(f"{where}: expected a DMC number and an Anchor number")
+        dmc, anchor = find(row[0], Brand.DMC), find(row[1], Brand.ANCHOR)
+        if dmc is None or anchor is None:
+            missing = f"DMC {row[0]}" if dmc is None else f"Anchor {row[1]}"
+            raise ModelError(f"{where}: {missing} is not in the catalogue")
+        if (dmc.number, anchor.number) in pairs:
+            raise ModelError(f"{where}: DMC {dmc.number} and Anchor {anchor.number} are paired twice")
+        pairs.append((dmc.number, anchor.number))
+    if header is None:
+        raise ModelError(f"{source}: no dmc,anchor header")
+    return tuple(pairs)
+
+
+@cache
+def conversions() -> tuple[tuple[str, str], ...]:
+    """The packaged ``(dmc, anchor)`` number pairs."""
+    data = files("stitchroute") / "data" / CONVERSIONS_FILE
+    return parse_conversions(data.read_text(encoding="utf-8"), f"stitchroute/data/{CONVERSIONS_FILE}")
+
+
+def equivalents(floss: Floss) -> tuple[Floss, ...]:
+    """The other brand's flosses the conversion table pairs with ``floss``, nearest in colour first."""
+    if floss.brand is Brand.DMC:
+        found = [find(anchor, Brand.ANCHOR) for dmc, anchor in conversions() if dmc == floss.number]
+    else:
+        found = [find(dmc, Brand.DMC) for dmc, anchor in conversions() if anchor == floss.number]
+    return tuple(sorted((f for f in found if f is not None),
+                        key=lambda f: (difference(floss.rgb, f.rgb), number_key(f.number))))
+
+
+@cache
+def _by_number(brand: Brand) -> dict[str, Floss]:
+    return {f.number.upper(): f for f in catalogue(brand)}
+
+
 def find(number: str | None, brand: Brand = Brand.DMC) -> Floss | None:
     """The floss with this number (letters in any case), if the catalogue has it."""
     if not number:
         return None
-    wanted = number.strip().upper()
-    return next((f for f in catalogue(brand) if f.number.upper() == wanted), None)
+    return _by_number(brand).get(number.strip().upper())
 
 
 def matches(floss: Floss, text: str) -> bool:
@@ -175,27 +233,43 @@ class Favourites:
         return True
 
 
+def nearest(flosses: Iterable[Floss], rgb: str, count: int = NEAREST) -> list[tuple[Floss, float]]:
+    """The ``count`` flosses nearest to the colour ``rgb`` by CIEDE2000, with their differences, nearest first
+    (equal differences by number)."""
+    scored = [(f, difference(rgb, f.rgb)) for f in flosses]
+    return sorted(scored, key=lambda pair: (pair[1], number_key(pair[0].number)))[:count]
+
+
 def ordered(flosses: Iterable[Floss], order: Order = Order.NUMBER, favourites: Iterable[str] = (),
-            search: str = "") -> list[Floss]:
-    """The flosses a search finds, favourites first, each part sorted by number or by name."""
+            search: str = "", near: str | None = None) -> list[Floss]:
+    """The flosses a search finds: with a colour ``near``, the :data:`NEAREST` nearest to it first; then the
+    favourites; then the rest. The favourites and the rest are each sorted by number or by name."""
     keep = set(favourites)
     key = (lambda f: number_key(f.number)) if order is Order.NUMBER else name_key
     found = [f for f in flosses if matches(f, search)]
-    return sorted(found, key=lambda f: (f.key not in keep, key(f)))
+    first = [f for f, _ in nearest(found, near)] if near else []
+    rest = sorted((f for f in found if f not in first), key=lambda f: (f.key not in keep, key(f)))
+    return first + rest
 
 
 __all__ = [
+    "CONVERSIONS_FILE",
     "MAX_FAVOURITES",
+    "NEAREST",
     "Brand",
     "Favourites",
     "FavouritesFull",
     "Floss",
     "Order",
     "catalogue",
+    "conversions",
+    "equivalents",
     "find",
     "matches",
     "name_key",
+    "nearest",
     "number_key",
     "ordered",
     "parse_catalogue",
+    "parse_conversions",
 ]

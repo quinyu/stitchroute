@@ -1,0 +1,452 @@
+# Anchor stranded cotton colours by number, with names and screen colours.
+# From xstitchify.com's "Anchor Colour Chart" (5 pages, PDF made 3 December 2026), read on 2026-12-22:
+# numbers and names read with Tesseract OCR and every cell checked by eye against the page; colours are
+# the mean of a 29-pixel disc at each swatch's centre in the page pictures (300 dpi). The page's
+# "Seagreenmed" (187), "Tawnyu Med Dk" (1050) and "Plum dk" (94) are written Sea Green Med, Tawny Med Dk
+# and Plum Dk; 969 and 970 are both "Wineberry Med" and 1017 is "Antique" on the page.
+# Screen colours are approximate: a thread's colour on fabric differs.
+number,name,rgb
+1,Snow White,#fcfcfc
+2,White,#fdfdfb
+6,Salmon Vy Lt,#f5b5ac
+8,Salmon Lt,#f79a95
+9,Salmon Med Lt,#e87272
+10,Salmon Med,#d55758
+11,Salmon Med Dk,#d7414c
+13,Salmon Dk,#ba393d
+19,Burgundy Med,#ba2e3b
+20,Burgundy Med Dk,#902f36
+22,Burgundy Vy Dk,#773237
+23,Carnation Ul Lt,#f8c7cb
+24,Carnation Vy Lt,#f8b0bc
+25,Carnation Lt,#f596aa
+26,Carnation Med Lt,#f87a9f
+27,Carnation Med,#f55980
+28,Carnation Med Dk,#ee3c5e
+29,Carnation Dk,#d83047
+31,Blush Lt,#f4728e
+33,Blush Med,#f65773
+35,Blush Dk,#eb3c4b
+36,Blossom Pink Lt,#e9939e
+38,Blossom Pink Med,#e64c6e
+39,Blossom Pink Dk,#bc3d4e
+40,Carmine Rose Lt,#f55382
+41,Carmine Rose Med Lt,#e74868
+42,Carmine Rose Med,#ae3347
+43,Carmine Rose Med Dk,#922c3a
+44,Carmine Rose Dk,#7c2931
+45,Carmine Rose Vy Dk,#7a2c39
+46,Crimson Red,#d72630
+47,Carmine Red,#b32732
+48,China Rose Vy Lt,#f9d0de
+49,China Rose Lt,#f4b5c6
+50,China Rose Med,#f996c2
+52,China Rose Med Dk,#f86693
+54,China Rose Dk,#ef4671
+55,Beauty Rose Lt,#f475aa
+57,Beauty Rose Med,#dc4372
+59,China Rose,#a83447
+60,Magenta Lt,#e992b5
+62,Magenta Med,#d54e86
+63,Magenta Dk,#c63d67
+65,Antique Rose Vy Dk,#993247
+66,Raspberry Lt,#dc6e9f
+68,Raspberry Med Lt,#bf4671
+69,Raspberry Med,#983450
+70,Raspberry Dk,#682b3a
+72,Raspberry Vy Dk,#642e3c
+73,Antique Rose Vy Lt,#f8bbcd
+74,Antique Rose Lt,#ed97b0
+75,Antique Rose Med Lt,#ef7d9f
+76,Antique Rose Med,#c75475
+77,Antique Rose Med Dk,#b74163
+78,Antique Rose Dk,#ab3859
+85,Orchid Lt,#e693cb
+86,Orchid Med Lt,#da71b3
+87,Orchid Med,#cb4896
+88,Orchid Med Dk,#b63576
+89,Orchid Dk,#ad366e
+90,Plum Lt,#cc97c5
+92,Plum Med,#a8509c
+94,Plum Dk,#83396e
+95,Violet Vy Lt,#d3a4d0
+96,Violet Lt,#c17dba
+97,Violet Med Lt,#a860a9
+98,Violet Med,#8c5994
+99,Violet,#7d437e
+100,Violet Med Dk,#6c3f66
+101,Violet Dk,#623d69
+102,Violet Vy Dk,#432b4f
+103,Plum Vy Lt,#e4bce1
+108,Lavender Lt,#b296d0
+109,Lavender Med Lt,#856ea6
+110,Lavender Med,#70549e
+111,Lavender Med Dk,#5a4081
+112,Lavender Dk,#533771
+117,Thistle Lt,#849acb
+118,Thistle Med,#616bb0
+119,Thistle Dk,#3e447e
+120,Blueberry Lt,#9ab4d9
+121,Blueberry Med Lt,#637eb5
+122,Blueberry Med,#4a5781
+123,Blueberry Dk,#3e4162
+127,Indigo,#2f2a3e
+128,Cobalt Blue Lt,#b0cfec
+129,Cobalt Blue,#8aabd6
+130,Cobalt Blue Med Lt,#6c8ecd
+131,Cobalt Blue Med,#3e66a3
+132,Cobalt Blue Med Dk,#1e4a87
+133,Cobalt Blue Dk,#1b3870
+134,Cobalt Blue Vy Dk,#1e3466
+136,Wedgewood Lt,#5173a1
+137,Wedgewood Med,#305a8c
+139,Wedgewood Dk,#234173
+140,Copen Blue Lt,#5e90c3
+142,Copen Blue Med,#2b5e95
+143,Copen Blue Dk,#25497d
+144,Delft Blue Vy Lt,#85a8ce
+145,Delft Blue Lt,#557eb4
+146,Delft Blue,#31649b
+147,Delft Blue Med Lt,#20487c
+148,Delft Blue Med,#263762
+149,Delft Blue Med Dk,#242e51
+150,Delft Blue Dk,#262a45
+152,Delft Blue Vy Dk,#302c3a
+158,Sapphire Vy Lt,#c8dee9
+159,Sapphire Lt,#95b8d6
+160,Sapphire Med Lt,#86b3d2
+161,Sapphire Med,#5985b6
+162,Sapphire Med Dk,#265686
+164,Sapphire Dk,#243e5f
+167,Surf Blue Vy Lt,#7ab2c3
+168,Surf Blue Lt,#4e8ea9
+169,Surf Blue Med,#255d7e
+170,Surf Blue Dk,#234a6b
+175,Ocean Blue Lt,#6585b6
+176,Ocean Blue,#586fa1
+177,Ocean Blue Med,#3d4a7e
+178,Ocean Blue Dk,#363765
+185,Sea Green Lt,#77bfbe
+186,Sea Green Med Lt,#54aba3
+187,Sea Green Med,#2d8c88
+188,Sea Green Med Dk,#207973
+189,Sea Green Dk,#18635e
+203,Mint Green Lt,#7cb892
+204,Mint Green Med,#5fa781
+205,Mint Green Dk,#3d9362
+206,Spruce Lt,#9dc5aa
+208,Spruce Med Lt,#559570
+209,Spruce,#489465
+210,Spruce Med,#36704a
+211,Spruce Med Dk,#2f6043
+212,Spruce Dk,#2e5a43
+213,Juniper Vy Lt,#abbda7
+214,Juniper Lt,#82a587
+215,Juniper Med Lt,#5f8f69
+216,Juniper Med,#4d7c5c
+217,Juniper Med Dk,#346144
+218,Juniper Dk,#304d3b
+225,Emerald Lt,#55a55e
+226,Emerald Med Lt,#499b4f
+227,Emerald Med,#2c813e
+228,Emerald Med Dk,#2f663e
+229,Emerald Dk,#32613d
+230,Mint Green Vy Dk,#296b47
+231,Rose Grey Lt,#b3a19f
+232,Rose Grey Med,#9b8b8e
+233,Rose Grey,#857274
+234,Charcoal Grey Lt,#bbbbb9
+235,Charcoal Grey Med,#726670
+236,Charcoal Grey Dk,#453a40
+238,Spring Green Med,#59a14d
+239,Spring Green Dk,#48903c
+240,Grass Green Lt,#94bb84
+241,Grass Green,#75b372
+242,Grass Green Med Lt,#5ea362
+243,Grass Green Med,#498d50
+244,Grass Green Med Dk,#3c7845
+245,Grass Green Dk,#326636
+246,Grass Green Vy Dk,#355234
+253,Parrot Green Vy Lt,#cfdd85
+254,Parrot Green Lt,#a5bd5b
+255,Parrot Green Med Lt,#759a3d
+256,Parrot Green Med,#5f8b3e
+257,Parrot Green Med Dk,#4f8440
+258,Parrot Green Dk,#447639
+259,Loden Green Vy Lt,#d4dfa7
+260,Loden Green Lt,#a8ba80
+261,Loden Green Med Lt,#7d9f6d
+262,Loden Green Med,#4a6544
+263,Loden Green Dk,#444e36
+264,Avocado Vy Lt,#adbd7c
+265,Avocado Lt,#8fad6d
+266,Avocado Med Lt,#6a8e48
+267,Avocado Med,#58773c
+268,Avocado Med Dk,#415635
+269,Avocado Dk,#414431
+271,Soft Carnation,#fae7e0
+273,Stone Grey Dk,#574e49
+274,Blue Mist Lt,#b3bec4
+275,Citrus Ul Lt,#fdf9d4
+276,Pearl,#e6d2ba
+277,Desert Vy Dk,#675433
+278,Olive Green Lt,#d1ca62
+279,Olive Green Med Lt,#b9ac43
+280,Olive Green Med,#959444
+281,Olive Green Dk,#727138
+288,Canary Yellow Lt,#fbee62
+289,Canary Yellow Med Lt,#faec4d
+290,Canary Yellow Med,#fcdf2c
+291,Canary Yellow Dk,#fbda19
+292,Jonquil Vy Lt,#fced9a
+293,Jonquil Lt,#fae572
+295,Jonquil Med Lt,#f9df64
+297,Jonquil Med,#fbda33
+298,Jonquil Dk,#fbc628
+300,Citrus Lt,#fcec9e
+301,Citrus,#fbe47c
+302,Citrus Med Lt,#f9c452
+303,Citrus Med,#f6a339
+304,Citrus Dk,#ed7930
+305,Topaz Lt,#face51
+306,Topaz Med Lt,#e1a03c
+307,Topaz Med,#ce8737
+308,Topaz Med Dk,#ae6d33
+309,Topaz Dk,#9c5d31
+310,Topaz Vy Dk,#815030
+311,Tangerine Vy Lt,#f3bb70
+313,Tangerine Lt,#f7ac59
+314,Tangerine Med Lt,#f17e3b
+316,Tangerine Dk,#e55d2d
+323,Apricot Lt,#f67450
+324,Apricot Med,#ec5d3d
+326,Apricot Dk,#b84332
+328,Melon Lt,#f16959
+329,Melon Med,#f45a40
+330,Melon Dk,#f74f34
+332,Blaze Lt,#f63a2e
+333,Blaze Med Lt,#f53532
+334,Blaze Med,#ed2a2e
+335,Blaze Dk,#f4292f
+336,Terra Cotta Lt,#ee9279
+337,Terra Cotta Med Lt,#d1705d
+338,Terra Cotta,#c5594c
+339,Terra Cotta Med,#b2453e
+340,Terra Cotta Med Dk,#a23a37
+341,Terra Cotta Dk,#983e3d
+342,Lilac Lt,#cfb1e3
+343,Slate Blue,#839db4
+347,Bark Lt,#c68764
+349,Bark Med,#9d573e
+351,Bark Med Dk,#7e4033
+352,Bark Dk,#6e3c35
+355,Mocha Med,#804638
+357,Mocha Dk,#6d4136
+358,Coffee,#6f4837
+359,Coffee Med,#57392f
+360,Coffee Dk,#533831
+361,Nutmeg Lt,#deb77c
+362,Nutmeg Med Lt,#d49e62
+363,Nutmeg Med,#ce8a4d
+365,Nutmeg Dk,#a2643d
+366,Spice Vy Lt,#ddbd97
+367,Spice Lt,#d3ac81
+368,Spice Med Lt,#ca946e
+369,Spice Med,#a9694d
+370,Spice Med Dk,#854d36
+371,Spice Dk,#764536
+372,Desert Lt,#c9a97a
+373,Desert Med,#ac855a
+374,Desert Med Dk,#926745
+375,Desert Dk,#8a5e41
+376,Fawn Lt,#ceae9f
+378,Fawn Med,#9d7865
+379,Fawn Dk,#866053
+380,Fudge,#493630
+381,Fudge Med,#443230
+382,Fudge Dk,#483634
+386,Citrus Vy Lt,#fbf5b9
+387,Ecru,#eedec5
+388,Ecru Med,#c1b198
+390,Linen Lt,#dcceb4
+391,Linen,#beae95
+392,Linen Med,#988974
+393,Linen Dk,#6f5f52
+397,Grey Lt,#bab9b4
+398,Grey,#a69b9f
+399,Grey Med Lt,#8c8187
+400,Grey Med,#534c54
+401,Grey Dk,#544951
+403,Black,#2c2628
+410,Ice Blue Dk,#1065b5
+433,Ice Blue,#2f98dc
+681,Forest Dk,#58513e
+683,Turf Green,#35453b
+778,Bisque Lt,#e9bbab
+779,Blue Mist Med Dk,#476570
+830,Sierra Vy Lt,#cfbfa6
+831,Sierra Lt,#af9d85
+832,Sierra Med,#7f6e5a
+842,Fern Green Lt,#b3ba86
+843,Fern Green,#767e4f
+844,Fern Green Med,#6e6f43
+845,Fern Green Med Dk,#5a5a36
+846,Fern Green Dk,#49472e
+847,Blue Mist Vy Lt,#becac8
+848,Blue Mist,#9ba2aa
+849,Blue Mist Med Lt,#79868e
+850,Blue Mist Med,#60737a
+851,Blue Mist Dk,#354753
+852,Turf Vy Lt,#d2c599
+853,Turf Lt,#a59d6e
+854,Turf Med Lt,#93855e
+855,Turf Med,#8a744f
+856,Turf Dk,#736445
+858,Laurel Green Lt,#8d977c
+859,Laurel Green,#727f61
+860,Laurel Green Med Lt,#5b654c
+861,Laurel Green Med,#424e36
+862,Laurel Green Dk,#3b4232
+868,Bisque Med,#e59a87
+869,Amethyst Lt,#bca8b4
+870,Amethyst,#a28ca3
+871,Amethyst Med Lt,#745c72
+872,Amethyst Med,#654d63
+873,Amethyst Dk,#593e51
+874,Saffron Med,#cca65f
+875,Pine Lt,#7d9e8b
+876,Pine,#507c65
+877,Pine Med,#406752
+878,Pine Med Dk,#34513f
+879,Pine Dk,#314d3e
+880,Copper Lt,#ebbea1
+881,Copper,#ddae94
+882,Copper Med Lt,#d18875
+883,Copper Med,#bb705d
+884,Copper Dk,#a15245
+885,Sand Stone Lt,#eddcae
+886,Sand Stone,#dcbe8a
+887,Sand Stone Med Lt,#cda96b
+888,Sand Stone Med,#92774a
+889,Sand Stone Med Dk,#664c3b
+890,Brass Lt,#c48f4d
+891,Brass,#dcb25e
+892,Rose Wine Lt,#f0d4c9
+893,Rose Wine,#dda7a5
+894,Rose Wine Med Lt,#cb8289
+895,Rose Wine Med,#b9666e
+896,Rose Wine Dk,#88454e
+897,Rose Wine Vy Dk,#72353d
+898,Sierra,#80644c
+899,Tawny Lt,#a59482
+900,Pewter Lt,#a39a91
+901,Brass Med,#a6743f
+903,Tawny Med,#7a6854
+904,Mocha Brown Dk,#604e42
+905,Tawny Dk,#4b3d34
+906,Brass Dk,#684c36
+907,Saffron Dk,#9e833c
+914,Bisque Med Dk,#b87765
+920,Denim Lt,#6a899e
+921,Denim Med,#536879
+922,Denim Dk,#495565
+923,Emerald Vy Dk,#30533b
+924,Olive Green Vy Dk,#586136
+925,Tangerine Vy Dk,#e94b30
+926,Ecru Vy Lt,#f9f3db
+928,Larkspur Lt,#97c7dd
+933,Fawn Vy Lt,#d4baa3
+936,Fawn Vy Dk,#6c473e
+939,Stormy Blue Med,#65779b
+940,Stormy Blue Med Dk,#325388
+941,Stormy Blue Vy Dk,#334470
+942,Wheat Lt,#d8b87d
+943,Wheat Med,#b68e5d
+944,Wheat Dk,#7a5037
+945,Harvest Med,#aaa062
+956,Harvest Lt,#c1b480
+968,Wineberry Lt,#dea6a9
+969,Wineberry Med,#b87b83
+970,Wineberry Med,#9f576b
+972,Wineberry Dk,#8c4155
+975,Sea Blue Lt,#a2b3c3
+976,Sea Blue Med Lt,#899fb4
+977,Sea Blue Med,#5580a3
+978,Sea Blue Med Dk,#3c6286
+979,Sea Blue Dk,#355377
+1001,Antique Gold Med,#c27446
+1002,Antique Gold Lt,#e28d4a
+1003,Amberglow,#d86e44
+1004,Apricot Vy Dk,#aa4436
+1005,Cherry Red Med,#972d37
+1006,Cherry Red,#a93039
+1007,Chicory Dk,#9e6055
+1008,Chicory Med,#cf9884
+1009,Copper Vy Lt,#fae7c7
+1010,Cinnamon Vy Lt,#f9dbb9
+1011,Bisque Vy Lt,#fadacb
+1012,Chicory Lt,#f9cbb3
+1013,Brick Med,#be685b
+1014,Brick Vy Dk,#a1393a
+1015,Brick Ul Dk,#8d343a
+1016,Antique Mauve Lt,#c08a9a
+1017,Antique,#ae7584
+1018,Antique Mauve Dk,#8a555f
+1019,Antique Mauve Vy Dk,#824a55
+1020,Peony Vy Lt,#eebebe
+1021,Peony Lt,#e8a1a7
+1022,Peony Med Lt,#df8585
+1023,Peony,#c35c60
+1024,Peony Med,#bb4750
+1025,Peony Med Dk,#b43840
+1026,Wineberry Vy Lt,#f1d3cb
+1027,Rose Wine Med Dk,#a7585e
+1028,Raspberry Med Dk,#763344
+1029,Antique Rose Dk,#82344c
+1030,Thistle Med Dk,#635da5
+1031,Antique Blue Ul Lt,#c3d6e7
+1032,Antique Blue Vy Lt,#a5bbd0
+1033,Antique Blue Lt,#8b9fb8
+1034,Antique Blue Med,#57718a
+1035,Antique Blue Dk,#354253
+1036,Antique Blue Vy Dk,#314158
+1037,Sea Blue Vy Lt,#d9e3ec
+1038,Glacier Blue Med,#77a8c6
+1039,Glacier Blue Med Dk,#4f87aa
+1040,Pewter Med,#837e78
+1041,Stone Grey Vy Dk,#514843
+1042,Pine Vy Lt,#bacbb9
+1043,Grass Green Vy Lt,#c7dcb3
+1044,Grass Green Ul Dk,#3a4c32
+1045,Toast Lt,#b17c50
+1046,Toast,#9d633b
+1047,Cinnamon Lt,#dc905c
+1048,Cinnamon Med,#bb6846
+1049,Cinnamon,#a14d33
+1050,Tawny Med Dk,#5e4338
+1060,Teal Ul Lt,#7fadcf
+1062,Teal Vy Lt,#4485a3
+1064,Teal Lt,#4b83a6
+1066,Teal Med,#285c81
+1068,Teal,#2d4a5c
+1070,Jade Lt,#5392a3
+1072,Jade Med Lt,#3a7d8d
+1074,Jade Med,#297767
+1076,Jade,#286172
+1080,Taupe Lt,#b89a82
+1082,Taupe Med Lt,#918167
+1084,Taupe,#79654a
+1086,Taupe Dk,#63483d
+1088,Taupe Vy Dk,#373830
+1089,Electric Blue Med,#0b6fc7
+1090,Electric Blue Lt,#44a6f1
+1092,Sea Green Vy Lt,#84b8c3
+1094,Beauty Rose Vy Lt,#f8a8cd
+1096,Slate Blue Lt,#7d9ac6
+1098,Crimson Red Lt,#e92e37
+4146,Sportsman Flesh,#eeb19f
+5975,Brick Dk,#af4c47
+8581,Stone Grey,#71685f
+9046,Christmas Red,#cc2431
+9159,Glacier Blue,#a5c9e3
+9575,Brick Med Lt,#df8471

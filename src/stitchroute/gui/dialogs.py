@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 from stitchroute.core.errors import ModelError
 from stitchroute.core.model import DEFAULT_FABRIC_COUNT, MAX_GRID_SIZE, SYMBOL_SHAPES, Colour, Project, Repeat, RepeatAxis
 from stitchroute.editing import colour_id_for, crop_box, pattern_extent, repeat_position_text
-from stitchroute.flosses import Brand, Floss, catalogue, find
+from stitchroute.flosses import Brand, Floss, catalogue, equivalents, find
 
 from .floss_picker import FlossPicker
 from .symbols import colour_icon
@@ -83,16 +83,22 @@ class ColourDialog(QDialog):
         self._colour = colour
         self.setWindowTitle("Edit colour" if colour else "Add colour")
         layout = QVBoxLayout(self)
-        try:
-            flosses = catalogue(Brand.DMC)
-        except (OSError, ModelError) as exc:  # a broken install: the dialog still works without the list
-            flosses = ()
-            layout.addWidget(QLabel(f"The DMC colour list could not be read: {exc}"))
-        self.picker = FlossPicker(flosses) if flosses else None
+        catalogues = {}
+        for brand in Brand:
+            try:
+                catalogues[brand] = catalogue(brand)
+            except (OSError, ModelError) as exc:  # a broken install: the dialog still works without the list
+                layout.addWidget(QLabel(f"The {brand.value} colour list could not be read: {exc}"))
+        self.picker = FlossPicker(catalogues) if catalogues else None
         if self.picker is not None:
-            layout.addWidget(QLabel("Pick a DMC thread, or set the colour below:"))
+            hint = QLabel(
+                "Pick a thread; or type a colour in the search box, or set one with the Colour button, to see the "
+                "four nearest threads first."
+            )
+            hint.setWordWrap(True)
+            layout.addWidget(hint)
             layout.addWidget(self.picker, 1)
-            self.resize(560, 640)
+            self.resize(640, 680)
         form = QFormLayout()
         layout.addLayout(form)
         self.name = QLineEdit(colour.name if colour else "")
@@ -114,29 +120,47 @@ class ColourDialog(QDialog):
         form.addRow("DMC code", self.dmc)
         layout.addWidget(_buttons(self))
         self.symbol.currentIndexChanged.connect(self._show)
-        known = find(colour.dmc_code) if colour and flosses else None
+        known = find(colour.dmc_code) if colour and Brand.DMC in catalogues else None
         #: The name a picked floss gave the colour: picking another renames it only while it still has that name.
         self._floss_name = known.name if known else ""
         if self.picker is not None:
-            self.picker.select(known)
+            if known is not None:
+                self.picker.select(known)
+            elif colour is not None:  # a colour of no known thread: the threads nearest to it come first
+                self.picker.set_near(colour.rgb)
             self.picker.chosen.connect(self.use_floss)
             self.dmc.textEdited.connect(lambda text: self.picker.select(find(text)))
         self._show()
 
     def use_floss(self, floss: Floss) -> None:
-        """Take the floss's colour and number, and its name unless the colour was given a name of its own."""
+        """Take the floss's colour, its name unless the colour was given a name of its own, and its DMC code: an
+        Anchor floss's is its DMC equivalent nearest in colour, if the conversion table has one."""
         self.rgb = floss.rgb
-        self.dmc.setText(floss.number)
+        self.dmc.setText(floss.number if floss.brand is Brand.DMC else self._dmc_equivalent(floss))
         if self.name.text().strip() in ("", self._floss_name):
             self.name.setText(floss.name)
         self._floss_name = floss.name
         self._show()
 
+    @staticmethod
+    def _dmc_equivalent(floss: Floss) -> str:
+        try:
+            found = equivalents(floss)
+        except (OSError, ModelError):
+            return ""
+        return found[0].number if found else ""
+
     def _pick(self) -> None:
         chosen = QColorDialog.getColor(QColor(self.rgb), self, "Thread colour")
         if chosen.isValid():
-            self.rgb = chosen.name()
-            self._show()
+            self.set_rgb(chosen.name())
+
+    def set_rgb(self, rgb: str) -> None:
+        """A colour set by hand: it is the colour now, and the threads nearest to it come first in the list."""
+        self.rgb = rgb.lower()
+        if self.picker is not None:
+            self.picker.set_near(self.rgb)
+        self._show()
 
     def _show(self) -> None:
         self.rgb_button.setText(self.rgb)

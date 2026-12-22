@@ -68,8 +68,12 @@ its choices listed in amendment 7.
   either way; clicks on the canvas pick a step.
 - [x] Amendment 15: the DMC catalogue (501 flosses) in the colour dialogs,
   searchable, by number or name, with up to 32 favourites first.
-- [ ] Amendment 15, next: the Anchor catalogue and the DMC and Anchor
-  conversions.
+- [x] Amendment 15: the Anchor catalogue (444 flosses), the DMC and Anchor
+  conversions (446 pairs), and the four nearest threads to a typed or
+  dialled colour by CIEDE2000.
+- [ ] Amendment 15, to decide: keep an Anchor code in the project (and the
+  PDF key) beside the DMC code; check the four chart pairs whose colours are
+  far apart (DMC 3818-926, 3866-936, 3857-95, 3859-923).
 
 ## Fixtures
 

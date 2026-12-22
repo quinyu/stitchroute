@@ -81,12 +81,17 @@ bottom, as you turn the work. While replaying, a click
 on the canvas jumps to the nearest step instead of editing, and Left and
 Right step. Amendment 14 lists the choices.
 
-The Add colour and Edit colour dialogs list the 501 DMC flosses, with
-numbers, names and screen colours from Lord Libidan's DMC colour chart, to
-search by number or name and sort by either; picking one sets the colour,
-the DMC code and the name. Up to 32 flosses, the threads you keep at hand,
-can be starred as favourites: they come first in either order and are kept
-in your settings, not in the project (amendment 15).
+The Add colour and Edit colour dialogs list the 501 DMC flosses (numbers,
+names and screen colours from Lord Libidan's DMC colour chart) or the 444
+Anchor flosses (from xstitchify.com's Anchor colour chart), to search by
+number or name and sort by either, with each floss's equivalents in the
+other brand (Lord Libidan's conversion chart). Picking one sets the colour,
+the DMC code and the name. Type a colour in the search box (#bd1136,
+189 17 54, or hsv 345 91 74), or set one with the Colour button, and the
+four threads nearest to it by CIEDE2000 come first, with their difference.
+Up to 32 flosses, the threads you keep at hand, can be starred as
+favourites: they come next in either order and are kept in your settings,
+not in the project (amendment 15).
 
 ## Running
 
@@ -139,8 +144,9 @@ src/stitchroute/
   editing.py       headless edit session: undo steps, fill shapes, symmetry brush,
                    cropping, repeats
   replay.py        headless replay: positions, the needle, jumps, nearest step, step words
-  flosses.py       thread catalogues: order, search, favourites (at most 32)
-  data/dmc.csv     the DMC catalogue: number, name, rgb (made by tools/make_flosses.py)
+  flosses.py       thread catalogues and conversions: order, search, favourites (at most 32), nearest
+  colour_match.py  sRGB to CIELAB, CIEDE2000, colours typed as #rrggbb, RGB or HSV
+  data/            dmc.csv and anchor.csv (number, name, rgb), dmc-anchor.csv (dmc, anchor)
   gui/             PySide6 only
     app.py           entry point
     main_window.py   menus, tools, docks, files, background routing, export
@@ -151,7 +157,7 @@ src/stitchroute/
     repeat_dialog.py repeats, previewed on the canvas
     replay_panel.py  replay controls, views and the step table
     replay_model.py  the step table's rows
-    floss_picker.py  the flosses to pick a colour from, favourites first
+    floss_picker.py  DMC or Anchor flosses to pick from: nearest to a colour, then favourites
     settings.py      the user's settings: the favourite flosses
     symbols.py       chart symbols as Qt paths
   cli.py           python -m stitchroute.cli validate | route | export-pdf
@@ -166,7 +172,7 @@ tools/
   make_red_currant.py     regenerates tests/fixtures/red_currant.json
   make_folk_panel.py      regenerates tests/fixtures/folk_panel.json
   make_three_bands.py     regenerates tests/fixtures/three_bands.json
-  make_flosses.py         a brand's colour chart page (saved as HTML) -> src/stitchroute/data/<brand>.csv
+  make_flosses.py         the DMC colour chart page (saved as HTML) -> src/stitchroute/data/dmc.csv
 ```
 
 ## Conventions

@@ -1,19 +1,27 @@
-"""Thread catalogues and favourites (amendment 15)."""
+"""Thread catalogues, conversions, favourites and the nearest flosses to a colour (amendment 15)."""
 
 import pytest
 
+from stitchroute.colour_match import difference
 from stitchroute.core.errors import ModelError
 from stitchroute.flosses import (
     MAX_FAVOURITES,
+    NEAREST,
     Brand,
     Favourites,
     FavouritesFull,
     Floss,
     Order,
+    catalogue,
+    conversions,
+    equivalents,
+    find,
     matches,
+    nearest,
     number_key,
     ordered,
     parse_catalogue,
+    parse_conversions,
 )
 
 SAMPLE = """# source: a test
@@ -102,8 +110,6 @@ def test_at_most_32_favourites():
 
 
 def test_the_packaged_dmc_catalogue():
-    from stitchroute.flosses import catalogue, find
-
     items = catalogue(Brand.DMC)
     assert len(items) == 501 and len({f.number.upper() for f in items}) == 501
     assert numbers(items[:6]) == ["B5200", "Blanc", "Ecru", "White", "1", "2"] and items[-1].number == "3895"
@@ -112,3 +118,69 @@ def test_the_packaged_dmc_catalogue():
     assert find("868").name == "Hazel Nut Brown (disputed)"  # the page's pointer to further reading dropped
     assert find("3892").name == "Tangerine (US only)" and find("9999") is None and find(None) is None
     assert all(f.rgb.startswith("#") and len(f.rgb) == 7 for f in items)
+
+
+def test_the_packaged_anchor_catalogue():
+    items = catalogue(Brand.ANCHOR)
+    assert len(items) == 444 and all(f.brand is Brand.ANCHOR and f.number.isdigit() for f in items)
+    assert [int(f.number) for f in items] == sorted({int(f.number) for f in items})
+    assert numbers(items[:4]) == ["1", "2", "6", "8"] and numbers(items[-4:]) == ["8581", "9046", "9159", "9575"]
+    assert find("1", Brand.ANCHOR).name == "Snow White" and find("403", Brand.ANCHOR).name == "Black"
+    assert find("187", Brand.ANCHOR).name == "Sea Green Med"  # "Seagreenmed" on the chart
+    assert find("23", Brand.ANCHOR).name == "Carnation Ul Lt" and find("1050", Brand.ANCHOR).name == "Tawny Med Dk"
+    assert find("310", Brand.ANCHOR).name == "Topaz Vy Dk" and find("4", Brand.ANCHOR) is None
+    assert find("403", Brand.ANCHOR).key == "Anchor 403"
+
+
+def test_the_packaged_conversions():
+    pairs = conversions()
+    assert len(pairs) == 446 and len({dmc for dmc, _ in pairs}) == 446  # one Anchor number for each DMC number
+    assert ("310", "403") in pairs and ("321", "47") in pairs and ("552", "99") in pairs and ("995", "410") in pairs
+    assert not any(dmc in ("Blanc", "603") for dmc, _ in pairs)  # the chart gives no Anchor number for them
+    assert equivalents(find("310")) == (find("403", Brand.ANCHOR),)
+    assert equivalents(find("Blanc")) == () and equivalents(find("1")) == ()  # 1 is newer than the chart
+    two = equivalents(find("2", Brand.ANCHOR))
+    assert {f.number for f in two} == {"White", "3865"}
+    assert difference(two[0].rgb, find("2", Brand.ANCHOR).rgb) <= difference(two[1].rgb, find("2", Brand.ANCHOR).rgb)
+    assert {f.number for f in equivalents(find("59", Brand.ANCHOR))} == {"150", "326", "600"}
+
+
+def test_conversion_errors_name_the_line():
+    assert parse_conversions("# x\ndmc,anchor\n310,403\nb5200,1\n") == (("310", "403"), ("B5200", "1"))
+    with pytest.raises(ModelError, match=r"sample, line 1: the first row must be dmc,anchor"):
+        parse_conversions("anchor,dmc\n", "sample")
+    with pytest.raises(ModelError, match=r"sample, line 3: Anchor 4 is not in the catalogue"):
+        parse_conversions("dmc,anchor\n310,403\n321,4\n", "sample")
+    with pytest.raises(ModelError, match=r"line 2: DMC 9999 is not in the catalogue"):
+        parse_conversions("dmc,anchor\n9999,403\n", "sample")
+    with pytest.raises(ModelError, match=r"line 3: DMC 310 and Anchor 403 are paired twice"):
+        parse_conversions("dmc,anchor\n310,403\n310,403\n", "sample")
+    with pytest.raises(ModelError, match=r"line 2: expected a DMC number and an Anchor number"):
+        parse_conversions("dmc,anchor\n310\n", "sample")
+    with pytest.raises(ModelError, match="no dmc,anchor header"):
+        parse_conversions("", "sample")
+
+
+def test_the_nearest_flosses_by_ciede2000():
+    items = flosses()
+    found = nearest(items, "#000000")
+    black = next(f for f in items if f.number == "310")
+    assert len(found) == NEAREST == 4 and found[0] == (black, 0.0)
+    assert [d for _, d in found] == sorted(d for _, d in found)
+    assert nearest(items, "#ac0349", 1)[0][0].number == "150"
+    whites = nearest(items, "#ffffff", 2)
+    assert numbers(f for f, _ in whites) == ["B5200", "E5200"] and whites[0][1] == 0.0
+    real = nearest(catalogue(Brand.DMC), find("321").rgb)
+    assert real[0] == (find("321"), 0.0) and all(d > 0 for _, d in real[1:])
+    assert nearest(catalogue(Brand.ANCHOR), find("403", Brand.ANCHOR).rgb)[0][0].name == "Black"
+
+
+def test_nearest_come_first_then_favourites_then_the_rest():
+    items = flosses()
+    favourites = Favourites(["DMC ECRU", "DMC 310"])
+    listed = ordered(items, Order.NUMBER, favourites, near="#fdfdfd")
+    assert numbers(f for f, _ in nearest(items, "#fdfdfd")) == ["E5200", "B5200", "BLANC", "E1000"]
+    assert numbers(listed) == ["E5200", "B5200", "BLANC", "E1000", "ECRU", "310", "E130", "01", "150", "3865"]
+    by_ecru = numbers(ordered(items, Order.NUMBER, favourites, near="#f0eada"))
+    assert by_ecru[0] == "ECRU" and by_ecru.count("ECRU") == 1 and len(by_ecru) == 10  # a favourite, but not twice
+    assert numbers(ordered(items, Order.NAME, favourites, "light", near="#3f6ca8")) == ["E130", "E1000", "E5200"]
