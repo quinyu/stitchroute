@@ -106,6 +106,7 @@ tools/
   make_green_apple.py     regenerates tests/fixtures/green_apple.json
   make_red_currant.py     regenerates tests/fixtures/red_currant.json
   make_folk_panel.py      regenerates tests/fixtures/folk_panel.json
+  make_three_bands.py     regenerates tests/fixtures/three_bands.json
 ```
 
 ## Conventions
