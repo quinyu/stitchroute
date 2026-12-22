@@ -261,6 +261,14 @@ def test_the_settings_panel_edits_the_project_settings(window):
     assert w.project.route_settings.open_repeats is OpenRepeatRouting.OUT_AND_BACK
     w.undo_action.trigger()
     assert panel.open_repeats.currentData() is OpenRepeatRouting.UNIT_BY_UNIT
+    panel.open_repeats.setCurrentIndex(panel.open_repeats.findData(OpenRepeatRouting.STENCIL_BY_STENCIL))
+    assert w.project.route_settings.open_repeats is OpenRepeatRouting.STENCIL_BY_STENCIL
+    assert [panel.open_repeats.itemText(i) for i in range(panel.open_repeats.count())] == [
+        "unit by unit",
+        "out and back",
+        "stencil by stencil",
+    ]
+    w.undo_action.trigger()
     assert not panel.mode.model().item(1).isEnabled()  # cross_first is reserved
 
 

@@ -85,9 +85,14 @@ its choices listed in amendment 7.
 - [x] Amendment 18: open repeats worked unit by unit, each unit's end joined
   to the next one's start on no other back step, preferably one row off;
   out and back kept as a route setting.
-- [ ] Amendment 18, back steps: other back steps of a unit may still lie on
-  each other, and those of different colours or of the end pieces on a
-  chain's; they are counted, not avoided.
+- [x] Amendment 19: flipped open repeats worked stencil by stencil, half a
+  unit from mirror line to mirror line, each stencil the one before it
+  mirrored and worked backwards, turning on a cross on the mirror line where
+  that costs least, no turn on another back step; "stencil by stencil" as a
+  route setting.
+- [ ] Amendments 18 and 19, back steps: other back steps of a unit or a
+  stencil's period may still lie on each other, and those of different
+  colours or of the end pieces on a chain's; they are counted, not avoided.
 - [ ] Floret symmetry, announced by the user: eight eighths, the mirrors
   across the rows, the columns and both diagonals joined together. The router
   already detects all eight symmetries of a square (amendment 4); the editor's

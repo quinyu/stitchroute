@@ -19,7 +19,8 @@ thread number; files of versions 2 and 3 have no such key. ``open_repeats``
 (schema version 5, amendment 17) lists the open repeats, at most one in each
 direction; files of earlier versions have none and no such key. So does
 ``route_settings.open_repeats`` (schema version 5, amendment 18), how their
-copies are worked: ``unit_by_unit`` if omitted.
+copies are worked: ``unit_by_unit`` if omitted, ``out_and_back`` or
+``stencil_by_stencil`` (amendment 19).
 
 Routes are written as format ``stitchroute.route``, schema version 2, by
 :func:`dumps_route` and :func:`save_route`, in the same deterministic layout,

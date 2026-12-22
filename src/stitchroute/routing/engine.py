@@ -61,6 +61,7 @@ from .lane_order import lane_order
 from .ornaments import colour_cost, place_ornaments
 from .chains import chain_options
 from .periodic import BandLanes, PeriodicBand, lane_pieces, solve_band
+from .stencils import StencilChains, solve_stencils, stencil_pieces
 from .segments import colours_in_use
 from .symmetry import ColourPlan, PreferredPorts, analyse_symmetry, plan_colour, repeat_diagnostics
 from .travel import TravelGrid
@@ -246,19 +247,26 @@ def colour_lanes(
     project: Project, colour_id: str, grid: TravelGrid, bands: tuple[PeriodicBand, ...]
 ) -> list[tuple[Lanes, list[Diagnostic]]]:
     """Ways to lay one colour's full crosses along every open repeat's copies, each with a note for every band:
-    as the route settings say, unit chains (amendment 18) with each unit length the band allows, or lanes out and
-    back (amendment 17). None if no band lays any of the colour's crosses."""
-    by_unit = project.route_settings.open_repeats is OpenRepeatRouting.UNIT_BY_UNIT
+    as the route settings say, unit chains (amendment 18) with each unit length the band allows, and for a flipped
+    repeat stencil chains (amendment 19), or lanes out and back (amendment 17). None if no band lays any of the
+    colour's crosses."""
+    way = project.route_settings.open_repeats
+    by_unit = way is not OpenRepeatRouting.OUT_AND_BACK
     per_band: list[list[tuple[list[BlockPorts], frozenset[tuple[int, int]], Diagnostic]]] = []
     for band in bands:
-        found = chain_options(band, colour_id) if by_unit else [solve_band(band, colour_id)]
         ways = []
-        for lanes in found:
-            if lanes is None:
-                continue
-            pieces, cells = lane_pieces(band, lanes, project, grid)
+        stencils = solve_stencils(band, colour_id) if by_unit else None
+        if stencils is not None:
+            pieces, cells = stencil_pieces(band, stencils, project, grid)
             if pieces:
-                ways.append((pieces, cells, _lanes_note(band, lanes, cells, pieces)))
+                ways.append((pieces, cells, _stencils_note(band, stencils, cells, pieces)))
+        if not (ways and way is OpenRepeatRouting.STENCIL_BY_STENCIL):
+            for lanes in chain_options(band, colour_id) if by_unit else [solve_band(band, colour_id)]:
+                if lanes is None:
+                    continue
+                pieces, cells = lane_pieces(band, lanes, project, grid)
+                if pieces:
+                    ways.append((pieces, cells, _lanes_note(band, lanes, cells, pieces)))
         if ways:
             per_band.append(ways)
     choices: list[tuple[Lanes, list[Diagnostic]]] = []
@@ -287,6 +295,21 @@ def _lanes_note(band: PeriodicBand, lanes: BandLanes, cells: frozenset[tuple[int
         f" back steps doubled in a unit {lanes.doubled}; {laid}"
     )
     return Diagnostic(Severity.INFO, "open_repeat_chains", message)
+
+
+def _stencils_note(
+    band: PeriodicBand, solved: StencilChains, cells: frozenset[tuple[int, int]], pieces: list
+) -> Diagnostic:
+    turns = solved.turns
+    message = (
+        f"{solved.colour_id}: {len(solved.chains)} stencil chain(s) {band.axis.value} the open repeat's copies, each"
+        f" stencil from one mirror line to the next and the next one the same mirrored and worked backwards, cost"
+        f" {solved.period_cost} every {solved.period} cell(s) ({solved.crosses} full crosses, at best"
+        f" {2 * solved.crosses}); {solved.pivot_turns} of {turns} turn(s) on a cross on the mirror line,"
+        f" {turns - solved.turns_doubled} of {turns} on no other back step, back steps doubled {solved.doubled};"
+        f" {len(cells)} crosses laid in {len(pieces)} run(s)"
+    )
+    return Diagnostic(Severity.INFO, "open_repeat_stencils", message)
 
 
 def route_project(project: Project, *, bands: tuple[PeriodicBand, ...] = ()) -> Route:

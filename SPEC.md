@@ -1796,3 +1796,66 @@ Implementation choices made for amendment 18 (to confirm):
   units, on eight small bands with units of one and two periods and on the user's band; one row off where it can
   be; a join that gives way at a cost; chains clockwise round a frame; the setting kept in the project, read and
   checked; routes unit by unit and out and back for the chevron, a frame border and the user's band.
+
+### Amendment 19: flipped open repeats worked stencil by stencil
+
+Ruling (from the user): a flipped repeat such as the diamond band turns round, left and right, at the red cross in
+the middle of a diamond, so its repeat stencil needs only half a unit: 5 cells wide, from half cell to half cell.
+Route that stencil, and work each next one with the same route mirrored and worked backwards; the "pivot point"
+cross on the mirror line gives an obvious start and end point, where other joins would be too far.
+
+Implementation choices made for amendment 19 (to confirm):
+
+- Reading: a stencil is the part of a flipped repeat between two neighbouring mirror lines, half a unit. For each
+  colour and strip, a route goes through one stencil from one mirror line to the next, and the next stencil is
+  worked with the same route mirrored and backwards. Mirroring swaps a cross's diagonals and working backwards swaps
+  them back, so the under diagonal is still worked first, and every move costs what its mirror image does. The band
+  turns round at every mirror line, and the stencil's route comes back every half unit (`routing.stencils`).
+- Pivots: a cross on a mirror line is its own mirror image. The stencil's route may end on it and the turned one
+  start from it, so it is stitched once, entered from one side and left to the other: that cross is the turn. Up to
+  three crosses of the strip on each line are tried, those nearest the middle of the band first, and no pivot, the
+  turn then being a move from the stencil's last cross to its mirror image across the line. Crosses on a line that
+  are not pivots are stitched by the stencil as drawn and skipped by the one turned round, put where they cost
+  least. The cheapest chain per unit is kept, one with a turn on another back step only if there is no other; on a
+  tie, more pivots.
+- Search: for each pair of pivots and, along a bar, each way, a nearest-neighbour path improved by the local search
+  of unit chains, each move counting twice (once in each stencil) and each turn once. Of these chains, the six
+  cheapest have any turn that lies on another back step found again keeping off every back step of the band, the
+  corners of the crosses it goes through chosen anew (as a unit chain's join, amendment 18). Back steps are counted
+  along the whole endless band, not only over the next few units.
+- Setting: unit by unit, the default, also routes the colour with stencil chains for a flipped repeat and keeps the
+  cheapest, as with units of one and two periods. A third value of `open_repeats`, `stencil_by_stencil` ("stencil
+  by stencil" in the route panel), works a flipped repeat stencil by stencil wherever it can be, even where unit
+  chains cost less, and a clean repeat unit by unit. It is stored as the other two are, with no new schema.
+- An info diagnostic `open_repeat_stencils` gives each colour's chains, cost per unit, how many turns are on a cross
+  on the mirror line, how many lie on no other back step, the back steps doubled and the crosses laid.
+- The user's diamond band (9 rows; 6 columns drawn, from the middle of column 0 to the middle of column 5): red turns
+  on the cross in the middle of the diamond, row 4 of 9, as the user expected. At the other mirror line red has
+  three crosses, on rows 1, 4 and 7; turning on row 4 costs 88 every 10 cells against 80 on row 1, so it turns on
+  row 1. Black has no cross in the middle row on either line, red having those: it turns on row 5 at the diamond's
+  centre and with a move across the other line. Every 10 cells: red 80 against 84 for its cheapest unit chain, black
+  122 against 117 (116 before its turns were found again to keep off other back steps).
+- The height: a mirror line of a repeat across is a column, and any cross of the colour on it can be a pivot, on an
+  odd height or an even one. On a band mirrored top to bottom too, an odd height puts the centre of both mirrors on
+  the middle row; that cross is tried first. A turn without a pivot need not be far either: from a cross next to the
+  mirror column, it is a move of two cells.
+- Back cost and threads. The diamond band unit by unit (stencils and unit chains) against unit chains only, and
+  stencil by stencil:
+  - 2 copies: 322 and 2 threads against 292 and 4; stencil by stencil 322 and 2;
+  - 3 copies: 481 and 5 against 491 and 5; 524 and 2;
+  - 6 copies: 1046 and 6 against 1055 and 7; 1130 and 2;
+  - 12 copies: 2171 and 9 against 2192 and 10; 2342 and 2. Longest moves: 3 cells stencil by stencil, against 5.
+  The user's earlier band unit by unit now works black stencil by stencil, in one thread: 3 copies 716 and 2
+  threads, against 724 and 4; 6 copies 1403 and 3, against 1385 and 5; 12 copies 2819 and 3, against 2801 and 5.
+  Stencil by stencil: 765, 1521 and 3033, 3 threads each, longest moves 4 against 5. The chevron, 3 copies: 49,
+  against 50.
+- Not yet: other back steps of a period may lie on each other (45 of black's on the diamond band), and those of
+  different colours or of the end pieces on a chain's; they are counted, not avoided. A thread is as long as the
+  route makes it: there is no limit on a thread's length.
+- Tests: on six flipped bands (the diamond band; the chevron; mirror lines on grid lines, with no cross on them; an
+  even height; two colours, each with crosses on a mirror line; every cross on a mirror line), every cross of a unit
+  laid once, the turned stencil the stencil mirrored and reversed, and no turn on another back step, worked out
+  afresh from each chain's crosses, corners and moves over seventeen units, with the back steps doubled counted the
+  same way; red turning on the middle of the diamond; the diamond band routed stencil by stencil with 2, 3 and 6
+  copies, one thread of each colour; unit by unit taking stencils where they cost less; a clean repeat unit by unit
+  when stencils are asked for; the setting kept in the project and in the route panel.

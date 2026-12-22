@@ -71,6 +71,9 @@ class PeriodicBand:
     #: The band is a side of a frame: a strip with an odd number of lanes should go round it clockwise (along the
     #: top to the right, down the right side, along the bottom to the left, up the left side).
     frame: bool = False
+    #: A flipped repeat: where one of its mirror lines lies along the axis, in half cells (the others every
+    #: ``period`` half cells from it, so two in a period); ``None`` for a clean repeat.
+    mirror: int | None = None
 
     @property
     def step(self) -> Cell:
@@ -718,12 +721,40 @@ def _piece(
     over: Diagonal,
     limit: int,
 ) -> BlockPorts:
-    """One run of a lane as a block. Its first cross may be entered at either under corner and its last one left
-    at either over corner, as nothing in the lane decides them; the lane's own corners are preferred."""
+    """One run of a lane as a block (see :func:`run_block`)."""
     m = len(cycle.cells)
+    dx, dy = band.step
     cells = [band.shifted(cycle.cells[j], offsets[j] + i) for j, i in run]
     entries = [cycle.edges[(j - 1) % m].entry for j, _ in run]
     exits = [cycle.edges[j].exit for j, _ in run]
+    paths: list[tuple[Hole, ...] | None] = []
+    for j, i in run[:-1]:
+        kept = cycle.edges[j].path
+        turns = offsets[j] + i
+        paths.append(None if kept is None else tuple(Hole(h.x + turns * dx, h.y + turns * dy) for h in kept))
+    after_break = cycle.edges[(run[0][0] - 1) % m].brk
+    before_break = cycle.edges[run[-1][0]].brk
+    return run_block(cells, entries, exits, paths, colour_id, grid, over, limit, not after_break, not before_break)
+
+
+def run_block(
+    cells: Sequence[Cell],
+    entries: Sequence[Corner],
+    exits: Sequence[Corner],
+    paths: Sequence[tuple[Hole, ...] | None],
+    colour_id: str,
+    grid: TravelGrid,
+    over: Diagonal,
+    limit: int,
+    keep_entry: bool,
+    keep_exit: bool,
+) -> BlockPorts:
+    """A run of full crosses, each worked whole, as a block routed in advance: ``cells[q]`` entered at
+    ``entries[q]`` and left at ``exits[q]``, ``paths[q]`` the travel to the next one (``None``: the cheapest).
+
+    The first cross may be entered at either under corner and the last left at either over corner, as nothing in
+    the run decides them; the run's own corners are preferred where ``keep_entry`` and ``keep_exit`` say so (where
+    the run goes on from or to another run of the same kind)."""
 
     def worked(first: Corner, last: Corner) -> tuple[Segment | BacksideMove, ...]:
         items: list[Segment | BacksideMove] = []
@@ -734,12 +765,8 @@ def _piece(
             under = perfect.Stitch(cell, SegmentRole.UNDER, entry, perfect.other_corner(entry))
             over_stitch = perfect.Stitch(cell, SegmentRole.OVER, perfect.other_corner(exit_), exit_)
             if previous_exit is not None:
-                j, i = run[q - 1]
-                kept = cycle.edges[j].path
-                if kept is not None:
-                    dx, dy = band.step
-                    turns = offsets[j] + i
-                    path = tuple(Hole(h.x + turns * dx, h.y + turns * dy) for h in kept)
+                path = paths[q - 1]
+                if path is not None:
                     assert path[0] == previous_exit and path[-1] == under.start_hole
                 else:
                     path = grid.best_travel(previous_exit, under.start_hole, limit) or grid.best_travel(
@@ -756,7 +783,7 @@ def _piece(
     block = Block(f"lane-{cells[0][0]}-{cells[0][1]}", BlockKind.LANE, colour_id, tuple(cells))
     head, tail = cells[0], cells[-1]
     exit_holes = tuple(sorted(c.hole(*tail) for c in perfect.over_corners(over)))
-    preferred_exit = exits[-1].hole(*tail) if run and not cycle.edges[run[-1][0]].brk else exit_holes[0]
+    preferred_exit = exits[-1].hole(*tail) if keep_exit else exit_holes[0]
     ways: dict[tuple[Hole, Hole], tuple[Segment | BacksideMove, ...]] = {}
     found: list[Entry] = []
     for first in perfect.under_corners(over):
@@ -765,7 +792,7 @@ def _piece(
         for last in perfect.over_corners(over):
             ways[(hole, last.hole(*tail))] = worked(first, last)
     ordered = tuple(sorted(found, key=lambda e: e.key))
-    lane_entry = entries[0].hole(*head) if not cycle.edges[(run[0][0] - 1) % m].brk else ordered[0].hole
+    lane_entry = entries[0].hole(*head) if keep_entry else ordered[0].hole
     preferred = next(e for e in ordered if e.hole == lane_entry)
     return BlockPorts(block, over, ordered, {h: preferred for h in exit_holes}, preferred=preferred, worked=ways)
 
@@ -781,5 +808,6 @@ __all__ = [
     "lane_pieces",
     "margin",
     "reach",
+    "run_block",
     "solve_band",
 ]

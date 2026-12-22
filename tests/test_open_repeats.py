@@ -44,6 +44,7 @@ from stitchroute.stretch import AxisMap, stretched
 ACROSS, DOWN = RepeatAxis.ACROSS, RepeatAxis.DOWN
 CLEAN, FLIPPED = RepeatKind.CLEAN, RepeatKind.FLIPPED
 UNIT_BY_UNIT, OUT_AND_BACK = OpenRepeatRouting.UNIT_BY_UNIT, OpenRepeatRouting.OUT_AND_BACK
+STENCIL_BY_STENCIL = OpenRepeatRouting.STENCIL_BY_STENCIL
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 RED = Colour("red", "Red", "#cc0000", "circle")
 BLACK = Colour("black", "Black", "#1a1a1a", "square")
@@ -457,9 +458,14 @@ def test_the_chevron_routes_unit_by_unit_with_few_threads_and_short_moves(copies
     # Twelve copies: units of two periods and a second thread cost less than units of one period and one thread.
     assert summary(route)["threads"] == threads
     assert longest_move(route) <= 3
-    (note,) = [d.message for d in route.diagnostics if d.code == "open_repeat_chains"]
-    assert note.startswith("red: 1 unit chain(s) across the open repeat's copies, a unit every")
-    assert "1 of 1 join(s) on no other back step" in note
+    # A flipped repeat: whichever costs less of unit chains and stencil chains (amendment 19).
+    (note,) = [d for d in route.diagnostics if d.code in ("open_repeat_chains", "open_repeat_stencils")]
+    if note.code == "open_repeat_chains":
+        assert note.message.startswith("red: 1 unit chain(s) across the open repeat's copies, a unit every")
+        assert "1 of 1 join(s) on no other back step" in note.message
+    else:
+        assert note.message.startswith("red: 1 stencil chain(s) across the open repeat's copies")
+        assert "2 of 2 on no other back step" in note.message
 
 
 def test_lanes_route_the_chevron_cheaper_than_without():
@@ -489,17 +495,20 @@ def test_a_frame_border_takes_few_threads_and_short_moves(way, green):
     assert longest_move(route) <= 4
 
 
-@pytest.mark.parametrize("way, threads, longest, code", [
-    (UNIT_BY_UNIT, 5, 5, "open_repeat_chains"),
-    (OUT_AND_BACK, 6, 4, "open_repeat_lanes"),
+@pytest.mark.parametrize("way, threads, longest, codes", [
+    # Unit by unit: black stencil by stencil, in one thread; red in unit chains, which cost less.
+    (UNIT_BY_UNIT, 3, 5, {"red": "open_repeat_chains", "black": "open_repeat_stencils"}),
+    (OUT_AND_BACK, 6, 4, {"red": "open_repeat_lanes", "black": "open_repeat_lanes"}),
+    (STENCIL_BY_STENCIL, 3, 4, {"red": "open_repeat_stencils", "black": "open_repeat_stencils"}),
 ])
-def test_the_users_band_routes_with_few_threads(way, threads, longest, code):
+def test_the_users_band_routes_with_few_threads(way, threads, longest, codes):
     canvas = worked(serialization.load(FIXTURES / "red_black_band.json"), way)
     p, route = routed(canvas, {ACROSS: 6})
     assert p.width == 97
     assert sum(threads_of(route).values()) <= threads  # with neither: 19
     assert longest_move(route) <= longest  # in the end pieces
-    assert {d.message.split(":")[0] for d in route.diagnostics if d.code == code} == {"red", "black"}
+    notes = {d.message.split(":")[0]: d.code for d in route.diagnostics if d.code.startswith("open_repeat_")}
+    assert notes == codes
 
 
 def test_the_fixture_is_generated_from_its_text():

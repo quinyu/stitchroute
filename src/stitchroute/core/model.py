@@ -213,10 +213,13 @@ class RoutingMode(Enum):
 
 
 class OpenRepeatRouting(Enum):
-    """How an open repeat's copies are worked (amendments 17 and 18)."""
+    """How an open repeat's copies are worked (amendments 17, 18 and 19)."""
 
     UNIT_BY_UNIT = "unit_by_unit"  # the same route in every unit, each unit's end joined to the next one's start
     OUT_AND_BACK = "out_and_back"  # lanes along the copies, joined at the ends
+    #: A flipped repeat stencil by stencil, each the one before it mirrored and worked backwards, even where unit by
+    #: unit costs less; a clean repeat unit by unit.
+    STENCIL_BY_STENCIL = "stencil_by_stencil"
 
 
 @dataclass(frozen=True, slots=True)

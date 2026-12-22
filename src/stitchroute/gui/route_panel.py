@@ -123,10 +123,13 @@ class RoutePanel(QWidget):
         self.open_repeats = QComboBox()
         self.open_repeats.addItem("unit by unit", OpenRepeatRouting.UNIT_BY_UNIT)
         self.open_repeats.addItem("out and back", OpenRepeatRouting.OUT_AND_BACK)
+        self.open_repeats.addItem("stencil by stencil", OpenRepeatRouting.STENCIL_BY_STENCIL)
         self.open_repeats.setToolTip(
             "How an open repeat's copies are worked: the same route in every unit, each unit's end joined to the"
-            " next one's start, so the band can go on for as long as you like; or out along the band and back,"
-            " often cheaper, with the length decided first"
+            " next one's start, so the band can go on for as long as you like (a mirrored repeat half a unit at a"
+            " time where that costs least); or out along the band and back, often cheaper, with the length decided"
+            " first; or a mirrored repeat always half a unit at a time, from mirror line to mirror line, each half"
+            " the one before it mirrored and worked backwards"
         )
         form.addRow("Over-diagonal", self.over)
         form.addRow("Routing mode", self.mode)

@@ -340,7 +340,8 @@ def stretched(project: Project, *, copies: dict[RepeatAxis, int] | None = None, 
         if not cross:
             continue
         frame = across.band() is not None and down.band() is not None
-        found.append(PeriodicBand(axis, period, lo, hi, cross, window, lo + k * period, multiples, frame))
+        mirror = amap.stretch.end if amap.stretch.kind is RepeatKind.FLIPPED else None
+        found.append(PeriodicBand(axis, period, lo, hi, cross, window, lo + k * period, multiples, frame, mirror))
     return Stretched(result, across, down, tuple(found))
 
 
