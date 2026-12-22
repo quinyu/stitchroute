@@ -68,6 +68,16 @@ the router copies needle routes along it where the stitches still follow it;
 Edit > Kept repeats lists and forgets them, and the View menu's Kept repeats
 layer marks them (amendment 13).
 
+An open repeat (amendment 17, project schema 5) keeps a band's or frame's
+repeating part once, between its end or corner pieces, and says how many
+times it appears. The pattern is stretched out for routing
+(`stitchroute.stretch`), and each colour's crosses along the copies are laid
+in lanes worked out once for an endless band, out and back, so the route can
+go on for as many copies as wanted. On the command line, `route` and
+`export-pdf` stretch such a project, with `--copies-across` and
+`--copies-down` to change the number of copies. The editor does not yet show
+the copies or set open repeats.
+
 Milestone 7 replays the route one atomic needle step at a time (View >
 Replay, Ctrl+R): play and pause at 1 to 500 steps a second, the previous or
 next step, thread or colour change, a slider over every step, and the step
@@ -123,14 +133,16 @@ src/stitchroute/
     route.py         Thread (ordered items), BacksideMove, CostBreakdown, NeedleStep, Route, Diagnostic
     invariants.py    validate_route / check_route
     determinism.py   pick_best / ranked by (integer cost, canonical key); hole_key, port_key
-    serialization.py JSON save/load, format "stitchroute.project", schema 4 (reads 2 and 3);
+    serialization.py JSON save/load, format "stitchroute.project", schema 5 (reads 2 to 4);
                      route JSON, format "stitchroute.route", schema 3 (with a symmetry report), read back strictly
     samples.py       demo pattern
   routing/         routing engine
     segments.py      front segments of a colour
     perfect.py       Lemma 3 (regions) and Lemma 2 (chains), checked move by move
     travel.py        integer Dijkstra on the hole grid, cost breakdowns
-    blocks.py        blocks and their ports, nearest neighbour, 2-opt, threads
+    blocks.py        blocks and their ports, nearest neighbour, 2-opt, or-opt, threads
+    periodic.py      open repeats: lanes of an endless band (assignment, patching, local search), their runs
+    lane_order.py    a colour with lanes ordered lanes first
     ornaments.py     ornaments along the path: placement between and inside blocks
     symmetry.py      token grids, bands, generator detection, route copying
     compile.py       NeedleStep compilation, check_compiled
@@ -145,6 +157,7 @@ src/stitchroute/
     pdf.py           render_pdf
   editing.py       headless edit session: undo steps, fill shapes, symmetry brush,
                    cropping, repeats
+  stretch.py       open repeats stretched out: the stitched pattern, axis maps, bands for routing
   replay.py        headless replay: positions, the needle, jumps, nearest step, step words
   flosses.py       thread catalogues and conversions: order, search, favourites (at most 32), nearest
   colour_match.py  sRGB to CIELAB, CIEDE2000, colours typed as #rrggbb, RGB or HSV

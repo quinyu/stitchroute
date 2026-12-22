@@ -173,7 +173,7 @@ length, diagonal, cost, path and step_costs), `steps` (kind, colour, p1, p2, the
 
 ### 3.1 Project file
 
-A project file is a JSON object with the keys `format` (`"stitchroute.project"`), `schema_version` (`4`, amendment 16), `name`, `width`, `height`, `fabric_count`, `colours`, `cells`, `ornaments`, `route_settings`, `symmetry` and `repeats`, written in that order.
+A project file is a JSON object with the keys `format` (`"stitchroute.project"`), `schema_version` (`5`, amendment 17), `name`, `width`, `height`, `fabric_count`, `colours`, `cells`, `ornaments`, `route_settings`, `symmetry`, `repeats` and `open_repeats`, written in that order.
 
 - `colours`: `{id, name, rgb, symbol, dmc_code, anchor_code}` in palette order. `dmc_code` and `anchor_code` may
   be omitted when loading. Versions 2 and 3 are still read; they have no `anchor_code` (amendment 16).
@@ -183,6 +183,8 @@ A project file is a JSON object with the keys `format` (`"stitchroute.project"`)
 - `symmetry`: reserved; always `null`.
 - `repeats` (amendment 13): the repeats kept for routing, one object per line, `{axis, kind, start, end, band,
   extent}`; `[]` when there are none.
+- `open_repeats` (amendment 17): at most one open repeat in each direction, across first, one object per line,
+  `{axis, kind, start, end, copies}`; `[]` when there are none. Versions 2 to 4 are still read and have none.
 
 Loading is strict. Unknown keys, duplicate keys, `NaN`, wrong types, duplicate cells and anything the model refuses are errors, and every problem is reported with its JSON path. Schema version 2 files are still read, with no repeats (they have no `repeats` key); version 1 files are not.
 
@@ -1665,3 +1667,64 @@ Implementation choices made for amendment 16 (to confirm):
   number columns move 4 to 8 mm to the right and the key still ends inside the margins.
 - Tests: the model's checks, the schema 4 golden file and versions 2 and 3 read, the codes in the PDF key, the
   dialog's Anchor field and the panel column.
+
+### Amendment 17: open repeats, routed as endless bands
+
+Ruling (from the user): a pattern that repeats along a band, such as the chevron `..R / .R. / R.. / .R. / ..R`
+repeated flipped from the middle of column 1 to the middle of column 3, is drawn no larger than its part. The
+copies need no oversize canvas, which is a bother to read: they are shown in greyed fields, and the route is
+optimised across the repeating idea, so that it can be continued for as long as wanted, with no overlaps and no
+large jumps on the back. Such patterns are often frames or decorative bars, so they have end or corner pieces
+that join seamlessly with the repeat between them.
+
+Implementation choices made for amendment 17 (to confirm):
+
+- Model: `Stretch(axis, kind, start, end, copies)`, an "open repeat", kept as `Project.stretches`. `start` and
+  `end` bound the part in half cells as for a kept repeat (amendment 12): clean on grid lines, flipped also in the
+  middle of a cell. `copies` (1 to 999, default 3) is how many times the part appears as drawn; a flipped repeat
+  puts a mirrored copy between each two, so the part as drawn always comes last and the end piece after it joins
+  as drawn. The part takes every row (column) of the grid. At most one open repeat in each direction: a frame
+  has one each way. The stretched pattern must fit 2000 cells a side.
+- Stretching (`stitchroute.stretch`): the canvas holds the part once; what comes after it moves on by the copies'
+  length. Copies are made as the editor's repeats make theirs: each cell from the cell it repeats, ornaments by
+  their midpoints, and with a clean repeat a line along one end of the part drawn along the other end too, where
+  copies meet. Copied ornaments are named after what they copy (`o3.2`: copy 2 of `o3`). Across is stretched
+  first, then down; a cell's place in one direction never depends on the other, so corners stay as drawn, bars
+  stretch one way and whatever the part's rows and columns hold in the middle stretches both ways.
+- Routing: each open repeat with two copies or more is a periodic band: across, every row; down, the columns
+  outside the copies across, so each cell is in one band at most. Each colour's full crosses in a band are laid
+  in lanes worked out once for one period of an endless band (`routing.periodic`), from a sample of the pattern
+  with enough copies:
+  - Every full cross is worked whole (under diagonal, one step, over diagonal) before the thread moves on, so a
+    lane is an order of crosses with the corners they are entered and left at. The successors of one period's
+    crosses are chosen by an exact assignment (Hungarian method); cycles that close on themselves within a copy
+    are joined into the others (patching), then improved by local search (exchanges, three-node rotations, whole
+    lanes worked the other way).
+  - The cheapest lanes per cell of band are kept; then the best balanced: within each strip (a part of the band
+    whose crosses can be joined), one lane more one way than the other at most, as lanes are joined out and back;
+    round a frame, a strip with an odd number of lanes goes clockwise. A band is also solved over two periods, so
+    a single row can go out on every other cross and back on the rest.
+  - Each run of a lane inside the copies becomes a block routed in advance; its first cross may be entered at
+    either under corner and its last left at either over corner. The end and corner pieces and the crosses left
+    over at the ends of the copies are routed by the engine as usual, which joins them to the runs. A colour with
+    lanes is also ordered lanes first (the lanes' joining order exact for up to 12 lanes, a join allowed by way of
+    one end or corner piece), and its blocks may be moved in runs of up to 12; the cheapest order is kept.
+  - A colour with lanes does not use symmetry copies (amendment 9), and lanes are used even where routing without
+    them would cost a little less by the route settings. On the user's red and black band at 12 copies: 6 threads
+    for any length and longest moves of 4 cells, against 37 threads without lanes; the back costs 2790 against
+    2379, about 4% more with each new thread counted at `thread_break_cost`. The assignment's lower bound per
+    period is below the cost without lanes, so a better solver would close the gap.
+  - An info diagnostic `open_repeat_lanes` gives each colour's lanes, cost per period and crosses laid.
+- Command line: `route` and `export-pdf` stretch a project with open repeats, as often as saved or as
+  `--copies-across` and `--copies-down` say (the same for both commands, or the route does not fit). `validate`
+  lists the open repeats.
+- Cropping keeps an open repeat's part whole, blank cells in it included, and moves the open repeat with it.
+- Fixture: `red_black_band`, the user's band: 7 rows, one period of 16 columns and its first column again, a
+  flipped open repeat from the middle of column 6 to the middle of column 14, 3 copies (the picture's 48 columns
+  and one more).
+- Not yet: the editor showing the copies in greyed fields and a control for the number of copies; replay and the
+  PDF of a stretched pattern from the GUI; editing a copy to change the part.
+- Tests: the model's checks and schema 5 (versions 2 to 4 read), the stretched chevron, band, frame and their
+  ornaments, the axis maps, cropping, bands solved at their floor (diamonds 14 a period, bars, zigzags, a row out
+  and back), routes checked against every invariant and for doubles (the chevron at its floor with single steps,
+  a frame border, the user's band), the fixture and the command line.
