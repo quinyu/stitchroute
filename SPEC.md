@@ -1514,7 +1514,8 @@ Implementation choices made for amendment 13 (to confirm):
 
 ### Amendment 14: milestone 7, the replay panel
 
-There were no rulings beyond section 7.
+Ruling (from the user, after the milestone): how the back is shown is an option for the user, as some people turn
+the work over every few steps.
 
 Implementation choices made for amendment 14 (to confirm):
 
@@ -1528,11 +1529,11 @@ Implementation choices made for amendment 14 (to confirm):
 - The panel (View > Replay, Ctrl+R) docks below the canvas and is closed at start. Its buttons go to the start, back
   to the start of this colour or the one before, back to the start of this thread or the one before, one step back,
   play or pause, one step on, on to the next thread, on to the next colour change and to the end. A slider covers
-  every position, with the position shown as `p / N`. The speed runs from 1 to 500 steps a second (default 10); the
-  replay is drawn at most 50 times a second, so faster speeds take several steps a frame. The view is Front, Back,
-  or Front and back. A sentence says what the current step does, naming cells by column and row from 1, as the
-  chart numbers them, and holes as `(x, y)`, as the route JSON and the PDF do. Play at the end plays again from the
-  start.
+  every position, with the position shown as `p / N`. A second row holds the options: the speed, from 1 to 500
+  steps a second (default 10; the replay is drawn at most 50 times a second, so faster speeds take several steps a
+  frame), the view (Front, Back, or Front and back) and the back (below). A sentence says what the current step
+  does, naming cells by column and row from 1, as the chart numbers them, and holes as `(x, y)`, as the route JSON
+  and the PDF do. Play at the end plays again from the start.
 - "Jump to colour change" goes to the start of a thread in a new colour (flag `colour_change`) or of the first
   thread. Jumps by thread were added, as a thread break starts a thread but no colour. While the panel is open,
   choosing a thread in the route panel's list jumps to its start.
@@ -1552,11 +1553,17 @@ Implementation choices made for amendment 14 (to confirm):
   front stitches are faint. Both views put a ring at each thread start (blue where the colour changes) and a red
   cross at a thread break, and draw the current step in cyan: an arrow on a stitch or a unit of travel, a ring at a
   thread start, a square at its end. The washed chart is drawn once for a view, so a step redraws only the route.
-- The back view is not mirrored (to confirm): it is drawn as if seen through the fabric from the front, so every
-  hole stays where the chart has it; turning the fabric over would swap left and right. The split view shows the
-  front on the left and the back on the right, with zoom and scroll kept in step both ways; the back only shows.
+- The back (ruling): the panel's Back option shows it seen through from the front, every hole where the chart has
+  it, or turned over left to right, or turned over top to bottom, as the work is turned. The first is the default
+  (to confirm). The option turns the back view and the back of the split view; the front is never turned, nor the
+  canvas when the panel is closed. Clicks and the pointer's cell follow the turned grid, while the step's sentence,
+  the table and the status bar still name holes and cells as the chart numbers them. Turning keeps the hole in the
+  middle of the view where it is. The split view shows the front on the left and the back on the right, with zoom
+  and the hole in the middle kept in step both ways (with the back turned, its scroll runs the other way); the
+  back only shows.
 - Tests: `tests/test_replay.py` covers the replay headless (step counts, the needle, jumps, picking, the sentences,
-  the table texts, two fixtures). `tests/test_gui_replay.py` drives the panel: opening it, stepping, the slider and
-  the table, jumps, the route panel's threads, playing, pixels of the front and back views, the split view, clicks
-  that never edit, a stale route and its undo, and no route.
-- Not done: a mirrored back view; exporting the replay (as frames or a video).
+  the table texts, two fixtures, the turns). `tests/test_gui_replay.py` drives the panel: opening it, stepping, the
+  slider and the table, jumps, the route panel's threads, playing, pixels of the front and back views, the back
+  turned either way (pixels, clicks, the middle kept, the split view in step), clicks that never edit, a stale route
+  and its undo, and no route.
+- Not done: exporting the replay (as frames or a video).

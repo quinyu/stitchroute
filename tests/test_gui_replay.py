@@ -22,7 +22,8 @@ from stitchroute.gui.canvas import HIGHLIGHT, MOVE_COLOURS, NEEDLE, Tool  # noqa
 from stitchroute.gui.main_window import MainWindow  # noqa: E402
 from stitchroute.gui.replay_model import COLUMNS  # noqa: E402
 from stitchroute.gui.replay_panel import ReplayView  # noqa: E402
-from stitchroute.replay import Side  # noqa: E402
+from stitchroute.core.geometry import Hole  # noqa: E402
+from stitchroute.replay import BackTurn, Side  # noqa: E402
 
 LEFT, NONE = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
 
@@ -66,6 +67,15 @@ def click(canvas, x: float, y: float) -> None:
         event = QMouseEvent(kind, point, canvas.viewport().mapToGlobal(point), button, buttons,
                             Qt.KeyboardModifier.NoModifier)
         QApplication.sendEvent(canvas.viewport(), event)
+
+
+def middle(canvas) -> QPointF:
+    """The grid point in the middle of the canvas."""
+    return canvas.to_grid(QPointF(canvas.viewport().width() / 2, canvas.viewport().height() / 2))
+
+
+def close(a: QPointF, b: QPointF, cells: float = 0.05) -> bool:
+    return abs(a.x() - b.x()) <= cells and abs(a.y() - b.y()) <= cells
 
 
 def near(a: QColor, b: QColor, tolerance: int = 40) -> bool:
@@ -203,12 +213,62 @@ def test_split_view_shows_the_back_beside_the_front_in_step(window, qtbot):
     assert back.replay_position == 5
     window.canvas.set_zoom(25)
     assert back.cell_px == 25
-    window.canvas.horizontalScrollBar().setValue(window.canvas.horizontalScrollBar().maximum())
-    assert back.horizontalScrollBar().value() == window.canvas.horizontalScrollBar().value()
+    window.canvas.set_zoom(80)
+    window.canvas.horizontalScrollBar().setValue(window.canvas.horizontalScrollBar().maximum() // 2)
+    assert back.cell_px == 80 and close(middle(back), middle(window.canvas))
     back.set_zoom(33)
     assert window.canvas.cell_px == 33
     panel.set_view(ReplayView.FRONT)
     assert not back.isVisible()
+
+
+def test_the_back_turned_over_left_to_right(window, qtbot):
+    canvas, panel = window.canvas, window.replay_panel
+    replay = panel.replay
+    width = window.project.width
+    jump = next(i for i, s in enumerate(replay.steps) if s.cost > 1)
+    step = replay.steps[jump]
+    mid = ((step.p1.x + step.p2.x) / 2, (step.p1.y + step.p2.y) / 2)
+    panel.set_position(jump + 3)
+    panel.set_view(ReplayView.BACK)
+    canvas.set_zoom(80)
+    canvas.scroll_to(QPointF(3, 2))
+    before = middle(canvas)
+    panel.set_back_turn(BackTurn.SIDEWAYS)
+    assert canvas.mirrors == (True, False) and close(middle(canvas), before)  # the hole in the middle stays
+    assert canvas.to_view(0, 0).x() > canvas.to_view(width, 0).x()
+    assert near(pixel(canvas, *mid), QColor(MOVE_COLOURS["long_jump"]), 50)  # drawn where the turned grid has it
+    view = canvas.to_view(*mid)
+    assert close(canvas.to_grid(view), QPointF(*mid), 0.001)
+    click(canvas, *mid)  # a click on the turned back picks the travel there
+    assert panel.position == replay.nearest(*mid, Side.BACK) and replay.current(panel.position).cost > 1
+    assert canvas.describe(canvas.to_view(5.5, 0.5)).startswith("column 6, row 1; full cross Red")
+    assert canvas.cell_at(canvas.to_view(0.5, 0.5)) == (0, 0)
+    panel.set_view(ReplayView.FRONT)
+    assert canvas.mirrors == (False, False)  # the front is never turned
+    panel.set_view(ReplayView.BACK)
+    window.replay_dock.hide()
+    assert canvas.mirrors == (False, False) and close(middle(canvas), before)  # editing: the chart as drawn
+    canvas.tool = Tool.PAINT
+    canvas.colour_id = "blue"
+    click(canvas, 3.5, 2.5)
+    assert window.project.cell_at(3, 2).colour_id == "blue"
+
+
+def test_the_back_turned_over_top_to_bottom_beside_the_front(window, qtbot):
+    panel, back = window.replay_panel, window.back_canvas
+    panel.set_back_turn(BackTurn.UPSIDE_DOWN)
+    panel.set_view(ReplayView.SPLIT)
+    assert back.mirrors == (False, True) and window.canvas.mirrors == (False, False)
+    assert back.to_view(0, 0).y() > back.to_view(0, window.project.height).y()
+    window.resizeDocks([window.replay_dock], [560], Qt.Orientation.Vertical)  # leave the grid too tall to fit
+    window.canvas.set_zoom(80)
+    qtbot.waitUntil(lambda: back.verticalScrollBar().maximum() > 0)
+    window.canvas.show_location(Hole(5, 1))
+    assert close(middle(back), middle(window.canvas))  # both sides on the same hole, the back turned
+    back.verticalScrollBar().setValue(0)  # the bottom of the turned back: the front scrolls to its bottom too
+    assert close(middle(back), middle(window.canvas))
+    assert window.canvas.verticalScrollBar().value() == window.canvas.verticalScrollBar().maximum()
 
 
 def test_clicks_pick_a_step_and_never_edit_while_replaying(window, qtbot):

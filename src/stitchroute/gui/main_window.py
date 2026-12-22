@@ -380,12 +380,12 @@ class MainWindow(QMainWindow):
 
     def _replay_moved(self) -> None:
         on = self.replaying and self.replay_panel.replay is not None
-        view, position = self.replay_panel.view, self.replay_panel.position
+        view, position, turn = self.replay_panel.view, self.replay_panel.position, self.replay_panel.back_turn
         replay = self.replay_panel.replay if on else None
         front = Side.BACK if view is ReplayView.BACK else Side.FRONT
-        self.canvas.set_replay(replay, position, front)
+        self.canvas.set_replay(replay, position, front, turn)
         split = on and view is ReplayView.SPLIT
-        self.back_canvas.set_replay(replay if split else None, position, Side.BACK)
+        self.back_canvas.set_replay(replay if split else None, position, Side.BACK, turn)
         if split != self.back_canvas.isVisible():
             self.back_canvas.setVisible(split)
             if split:

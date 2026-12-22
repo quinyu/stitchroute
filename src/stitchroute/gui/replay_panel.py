@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from stitchroute.core.model import Project
-from stitchroute.replay import Replay
+from stitchroute.replay import BackTurn, Replay
 
 from .replay_model import StepTableModel
 
@@ -96,6 +96,14 @@ class ReplayPanel(QWidget):
         for view in ReplayView:
             self.view_box.addItem(view.label, view)
         self.view_box.currentIndexChanged.connect(lambda _: self.changed.emit())
+        self.turn_box = QComboBox()
+        for turn in BackTurn:
+            self.turn_box.addItem(turn.label, turn)
+        self.turn_box.setToolTip(
+            "How the back is shown: as if seen through the fabric from the front, every hole where the chart has"
+            " it, or turned over as you turn the work, left to right or top to bottom"
+        )
+        self.turn_box.currentIndexChanged.connect(lambda _: self.changed.emit())
 
         controls = QHBoxLayout()
         for widget in (self.first_button, self.previous_colour_button, self.previous_thread_button,
@@ -104,10 +112,14 @@ class ReplayPanel(QWidget):
             controls.addWidget(widget)
         controls.addWidget(self.slider, 1)
         controls.addWidget(self.counter)
-        controls.addWidget(QLabel("Speed"))
-        controls.addWidget(self.speed_box)
-        controls.addWidget(QLabel("View"))
-        controls.addWidget(self.view_box)
+        options = QHBoxLayout()
+        for text, box in (("Speed", self.speed_box), ("View", self.view_box), ("Back", self.turn_box)):
+            label = QLabel(text)
+            label.setBuddy(box)
+            options.addWidget(label)
+            options.addWidget(box)
+            options.addSpacing(12)
+        options.addStretch(1)
 
         self.status = QLabel()
         self.status.setWordWrap(True)
@@ -129,6 +141,7 @@ class ReplayPanel(QWidget):
 
         layout = QVBoxLayout(self)
         layout.addLayout(controls)
+        layout.addLayout(options)
         layout.addWidget(self.status)
         layout.addWidget(self.table, 1)
         self._enable()
@@ -141,6 +154,14 @@ class ReplayPanel(QWidget):
 
     def set_view(self, view: ReplayView) -> None:
         self.view_box.setCurrentIndex(self.view_box.findData(view))
+
+    @property
+    def back_turn(self) -> BackTurn:
+        """How the back view, and the back in the split view, are shown."""
+        return self.turn_box.currentData()
+
+    def set_back_turn(self, turn: BackTurn) -> None:
+        self.turn_box.setCurrentIndex(self.turn_box.findData(turn))
 
     @property
     def playing(self) -> bool:

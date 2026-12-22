@@ -47,7 +47,7 @@ from stitchroute.editing import (
     rectangle_cells,
 )
 from stitchroute.export.stats import move_class
-from stitchroute.replay import Replay, Side
+from stitchroute.replay import BackTurn, Replay, Side
 
 from .symbols import symbol_colour, symbol_path, tint
 
@@ -138,6 +138,8 @@ class PatternCanvas(QAbstractScrollArea):
         self.replay: Replay | None = None
         self.replay_position = 0
         self.replay_side = Side.FRONT
+        #: How the back of a replay is shown; the front, and the canvas when not replaying, are never turned.
+        self.back_turn = BackTurn.THROUGH
         self._replay_lines: tuple[Replay, dict[str, list[QLineF]]] | None = None
         self._backdrop: tuple[Replay, Project, tuple, QPixmap] | None = None  # the faded chart under a replay
         #: A canvas that only shows (the back in the split replay view): the tools never edit through it.
@@ -185,15 +187,30 @@ class PatternCanvas(QAbstractScrollArea):
             self.selected_thread = None
         self.viewport().update()
 
-    def set_replay(self, replay: Replay | None, position: int = 0, side: Side | None = None) -> None:
-        """Show ``replay`` at ``position`` (``None``: the pattern and its route as usual)."""
+    def set_replay(
+        self, replay: Replay | None, position: int = 0, side: Side | None = None, turn: BackTurn | None = None
+    ) -> None:
+        """Show ``replay`` at ``position`` (``None``: the pattern and its route as usual), from ``side``; the back
+        turned as ``turn`` says. A view turned over keeps the hole in its middle where it was."""
         if replay is None:
             self._backdrop = None  # let the pixmap go
+        before, middle = self.mirrors, self.to_grid(self._middle())
         self.replay = replay
         self.replay_position = 0 if replay is None else replay.clamp(position)
         if side is not None:
             self.replay_side = side
+        if turn is not None:
+            self.back_turn = turn
+        if self.mirrors != before:
+            self.scroll_to(middle)
         self.viewport().update()
+
+    @property
+    def mirrors(self) -> tuple[bool, bool]:
+        """Whether the columns, and whether the rows, are drawn the other way: only on a replay's back, turned."""
+        if self.replay is None or self.replay_side is not Side.BACK:
+            return (False, False)
+        return self.back_turn.mirrors
 
     def set_layer(self, name: str, visible: bool) -> None:
         self.layers[name] = visible
@@ -225,14 +242,35 @@ class PatternCanvas(QAbstractScrollArea):
             self.verticalScrollBar().value() - max(0, (view.height() - height) // 2),
         )
 
+    def _content(self, x: float, y: float) -> QPointF:
+        """A grid point in content pixels, the view turned over as :attr:`mirrors` says."""
+        p, (across, down) = self.project, self.mirrors
+        return QPointF(MARGIN_PX + (p.width - x if across else x) * self.cell_px,
+                       MARGIN_PX + (p.height - y if down else y) * self.cell_px)
+
+    def _middle(self) -> QPointF:
+        return QPointF(self.viewport().width() / 2, self.viewport().height() / 2)
+
     def to_grid(self, point: QPointF) -> QPointF:
         """A viewport point in grid units (holes are whole numbers)."""
         content = point + self._offset()
-        return QPointF((content.x() - MARGIN_PX) / self.cell_px, (content.y() - MARGIN_PX) / self.cell_px)
+        x, y = (content.x() - MARGIN_PX) / self.cell_px, (content.y() - MARGIN_PX) / self.cell_px
+        p, (across, down) = self.project, self.mirrors
+        return QPointF(p.width - x if across else x, p.height - y if down else y)
 
     def to_view(self, x: float, y: float) -> QPointF:
         """A grid point (in grid units) in viewport pixels."""
-        return QPointF(MARGIN_PX + x * self.cell_px, MARGIN_PX + y * self.cell_px) - self._offset()
+        return self._content(x, y) - self._offset()
+
+    def grid_rect(self, x0: float, y0: float, x1: float, y1: float) -> QRectF:
+        """The viewport rectangle of grid points ``(x0, y0)`` to ``(x1, y1)``, the right way round when turned."""
+        return QRectF(self.to_view(x0, y0), self.to_view(x1, y1)).normalized()
+
+    def scroll_to(self, point: QPointF, anchor: QPointF | None = None) -> None:
+        """Scroll grid point ``point`` to viewport point ``anchor`` (default: the middle), as far as the view goes."""
+        target = self._content(point.x(), point.y()) - (self._middle() if anchor is None else anchor)
+        self.horizontalScrollBar().setValue(round(target.x()))
+        self.verticalScrollBar().setValue(round(target.y()))
 
     def cell_at(self, point: QPointF) -> tuple[int, int] | None:
         g = self.to_grid(point)
@@ -268,20 +306,19 @@ class PatternCanvas(QAbstractScrollArea):
         fixed = self.to_grid(anchor)
         self.cell_px = cell_px
         self._update_scrollbars()
-        target = QPointF(MARGIN_PX + fixed.x() * cell_px, MARGIN_PX + fixed.y() * cell_px) - anchor
-        self.horizontalScrollBar().setValue(round(target.x()))
-        self.verticalScrollBar().setValue(round(target.y()))
+        self.scroll_to(fixed, anchor)
         self.viewport().update()
         self.zoomChanged.emit(cell_px)
 
     def follow(self, other: PatternCanvas) -> None:
-        """Take ``other``'s zoom and scroll: the two sides of the split replay view stay in step."""
+        """Take ``other``'s zoom and the hole in its middle: the two sides of the split replay view stay in step,
+        even with the back turned over."""
+        middle = other.to_grid(other._middle())
         if self.cell_px != other.cell_px:
             self.cell_px = other.cell_px
             self._update_scrollbars()
             self.zoomChanged.emit(self.cell_px)
-        self.horizontalScrollBar().setValue(other.horizontalScrollBar().value())
-        self.verticalScrollBar().setValue(other.verticalScrollBar().value())
+        self.scroll_to(middle)
         self.viewport().update()
 
     def zoom_in(self) -> None:
@@ -299,9 +336,7 @@ class PatternCanvas(QAbstractScrollArea):
         """Mark ``hole`` and scroll it to the middle of the view."""
         self.highlight = hole
         if hole is not None:
-            centre = QPointF(MARGIN_PX + hole.x * self.cell_px, MARGIN_PX + hole.y * self.cell_px)
-            self.horizontalScrollBar().setValue(round(centre.x() - self.viewport().width() / 2))
-            self.verticalScrollBar().setValue(round(centre.y() - self.viewport().height() / 2))
+            self.scroll_to(QPointF(hole.x, hole.y))
         self.viewport().update()
 
     # -- input --------------------------------------------------------------------
@@ -510,13 +545,13 @@ class PatternCanvas(QAbstractScrollArea):
 
     def _visible_cells(self) -> tuple[int, int, int, int]:
         p = self.project
-        top_left = self.to_grid(QPointF(0, 0))
-        bottom_right = self.to_grid(QPointF(self.viewport().width(), self.viewport().height()))
+        a = self.to_grid(QPointF(0, 0))
+        b = self.to_grid(QPointF(self.viewport().width(), self.viewport().height()))
         return (
-            max(0, math.floor(top_left.x())),
-            max(0, math.floor(top_left.y())),
-            min(p.width, math.ceil(bottom_right.x())),
-            min(p.height, math.ceil(bottom_right.y())),
+            max(0, math.floor(min(a.x(), b.x()))),
+            max(0, math.floor(min(a.y(), b.y()))),
+            min(p.width, math.ceil(max(a.x(), b.x()))),
+            min(p.height, math.ceil(max(a.y(), b.y()))),
         )
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
@@ -548,15 +583,12 @@ class PatternCanvas(QAbstractScrollArea):
         """The fabric, the grid, the crosses and the ornaments, as the layers show them."""
         p = self._drawn
         painter.fillRect(self.viewport().rect(), QColor("#ffffff"))
-        size = self.cell_px
-        corner = self.to_view(0, 0)
-        painter.fillRect(QRectF(corner.x(), corner.y(), p.width * size, p.height * size), FABRIC)
+        painter.fillRect(self.grid_rect(0, 0, p.width, p.height), FABRIC)
         x0, y0, x1, y1 = self._visible_cells()
         cells = self._cells_in(x0, y0, x1, y1)
         if self.layers["crosses"] and self.show_symbols:
             for cell in cells:
-                c = self.to_view(cell.x, cell.y)
-                painter.fillRect(QRectF(c.x(), c.y(), size, size), tint(p.colour(cell.colour_id)))
+                painter.fillRect(self.grid_rect(cell.x, cell.y, cell.x + 1, cell.y + 1), tint(p.colour(cell.colour_id)))
         self._draw_grid(painter, x0, y0, x1, y1)
         if self.layers["crosses"]:
             if self.show_symbols:
@@ -575,7 +607,7 @@ class PatternCanvas(QAbstractScrollArea):
         ratio = self.devicePixelRatioF()
         view = self.viewport().size()
         key = (self.cell_px, self.horizontalScrollBar().value(), self.verticalScrollBar().value(), view.width(),
-               view.height(), ratio, self.show_symbols, self.layers["crosses"], self.layers["ornaments"])
+               view.height(), ratio, self.mirrors, self.show_symbols, self.layers["crosses"], self.layers["ornaments"])
         cached = self._backdrop
         if cached is not None and cached[0] is self.replay and cached[1] is self._drawn and cached[2] == key:
             return cached[3]
@@ -585,10 +617,9 @@ class PatternCanvas(QAbstractScrollArea):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._draw_chart(painter)
         p = self._drawn
-        corner = self.to_view(0, 0)
         wash = QColor(FABRIC)
         wash.setAlpha(205)
-        painter.fillRect(QRectF(corner.x(), corner.y(), p.width * self.cell_px, p.height * self.cell_px), wash)
+        painter.fillRect(self.grid_rect(0, 0, p.width, p.height), wash)
         painter.end()
         self._backdrop = (self.replay, p, key, pixmap)
         return pixmap
@@ -635,8 +666,8 @@ class PatternCanvas(QAbstractScrollArea):
         settings = p.route_settings
         if size < 5:
             for cell in cells:
-                c = self.to_view(cell.x, cell.y)
-                painter.fillRect(QRectF(c.x(), c.y(), size, size), QColor(p.colour(cell.colour_id).rgb))
+                rect = self.grid_rect(cell.x, cell.y, cell.x + 1, cell.y + 1)
+                painter.fillRect(rect, QColor(p.colour(cell.colour_id).rgb))
             return
         width = max(1.5, size * 0.2)
         for cell in cells:
@@ -741,9 +772,10 @@ class PatternCanvas(QAbstractScrollArea):
         corner = self.to_view(0, 0)
         front = self.replay_side is Side.FRONT
         lines = self._lines()
+        across, down = self.mirrors
         painter.save()
         painter.translate(corner)
-        painter.scale(size, size)
+        painter.scale(-size if across else size, -size if down else size)
 
         def pen(colour: QColor, width: float, style=Qt.PenStyle.SolidLine) -> QPen:
             result = QPen(colour, width, style, Qt.PenCapStyle.RoundCap if style == Qt.PenStyle.SolidLine

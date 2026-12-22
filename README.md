@@ -74,7 +74,9 @@ table with the PDF's columns, where a click jumps to that step. The canvas
 shows the chart faded, with the stitches done solid on the front, the
 travel at the back in the move colours (orthogonal green, diagonal red,
 long jump orange), the current step in cyan and the needle; the view is
-the front, the back, or both side by side in step. While replaying, a click
+the front, the back, or both side by side in step, and the back is shown
+seen through from the front or turned over, left to right or top to
+bottom, as you turn the work. While replaying, a click
 on the canvas jumps to the nearest step instead of editing, and Left and
 Right step. Amendment 14 lists the choices.
 

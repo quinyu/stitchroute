@@ -8,7 +8,7 @@ from support import BLUE, RED, H
 from stitchroute.core import serialization
 from stitchroute.core.model import Ornament, OrnamentKind, Project, RouteSettings
 from stitchroute.core.route import NeedleStepKind
-from stitchroute.replay import Replay, Side, flags_text, hole_text, step_kind_text, travel_class
+from stitchroute.replay import BackTurn, Replay, Side, flags_text, hole_text, step_kind_text, travel_class
 from stitchroute.routing.engine import route_project
 
 NAMES = {"red": "Red", "blue": "Blue"}
@@ -127,3 +127,10 @@ def test_a_fixture_replays_every_step(name):
     assert len(r.colour_starts) == len({t.colour_id for t in r.route.threads})
     names = {c.id: c.name for c in project.colours}
     assert all(r.describe(p, names) for p in range(len(r) + 1))
+
+
+def test_the_back_seen_through_or_turned_over():
+    assert [t.mirrors for t in BackTurn] == [(False, False), (True, False), (False, True)]
+    assert [t.label for t in BackTurn] == [
+        "Seen through from the front", "Turned over left to right", "Turned over top to bottom",
+    ]

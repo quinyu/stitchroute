@@ -32,6 +32,27 @@ class Side(Enum):
     BACK = "back"
 
 
+class BackTurn(Enum):
+    """How the back is shown: as if seen through the fabric from the front, or turned over as the work is turned."""
+
+    THROUGH = "through"
+    SIDEWAYS = "sideways"
+    UPSIDE_DOWN = "upside_down"
+
+    @property
+    def label(self) -> str:
+        return {
+            "through": "Seen through from the front",
+            "sideways": "Turned over left to right",
+            "upside_down": "Turned over top to bottom",
+        }[self.value]
+
+    @property
+    def mirrors(self) -> tuple[bool, bool]:
+        """Whether the columns, and whether the rows, run the other way."""
+        return (self is BackTurn.SIDEWAYS, self is BackTurn.UPSIDE_DOWN)
+
+
 #: Travel classes, as the backside overlay and the PDF colour them.
 TRAVEL_CLASSES = ("orthogonal", "diagonal", "long_jump")
 
@@ -280,6 +301,7 @@ def _distance(x: float, y: float, a: Hole, b: Hole) -> float:
 __all__ = [
     "KIND_TEXT",
     "TRAVEL_CLASSES",
+    "BackTurn",
     "Lines",
     "Replay",
     "Side",

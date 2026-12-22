@@ -64,7 +64,8 @@ its choices listed in amendment 7.
   headless replay of the compiled steps (`replay.py`), one needle step at a
   time; the step table with the PDF's columns; play/pause, previous/next
   step, thread and colour change, slider, speed; front, back and split views
-  with the move colours of section 7; clicks on the canvas pick a step.
+  with the move colours of section 7, the back seen through or turned over
+  either way; clicks on the canvas pick a step.
 
 ## Fixtures
 
@@ -131,8 +132,7 @@ Deferred in `SPEC.md` or the briefs, with no milestone yet:
 - Kept repeats (amendment 13): copying ornaments and the travel between
   blocks along a kept repeat; repeat generators for blocks that reach outside
   the repeat.
-- Replay (amendment 14): a mirrored back view; exporting the replay as
-  frames or a video.
+- Replay (amendment 14): exporting the replay as frames or a video.
 
 ## Housekeeping
 
