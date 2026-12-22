@@ -584,7 +584,7 @@ For each band:
 Use PySide6. Keep routing headless and callable from the GUI.
 
 Amendment 10 records how milestone 6 builds the main window and the route panel; the replay panel is milestone 7.
-Amendment 11 adds cropping the grid to the pattern.
+Amendment 11 adds cropping the grid to the pattern, amendment 12 repeating part of it.
 
 ### Main window
 
@@ -1387,6 +1387,9 @@ Implementation choices made for amendment 10 (to confirm):
 Ruling (from the user): the editor crops the grid to the pattern's extent, with padding set for the top, bottom,
 left and right; the cells outside are discarded and the grid takes the new size. If a needle solution has been
 computed, the user is first warned that cropping deletes it and that it has to be computed again afterwards.
+Second ruling (from the user): padding wider than the empty margin may grow the grid, as there are good reasons to
+add room (an extra border later on); and the warning comes whenever a solution exists, current or not, because of
+the many odd situations undo could otherwise lead to.
 
 Implementation choices made for amendment 11 (to confirm):
 
@@ -1397,12 +1400,59 @@ Implementation choices made for amendment 11 (to confirm):
   the outer edge of the pattern stays on the grid's edge with no padding. Backstitches all along one grid line,
   and nothing else, give a box one cell wide beside that line. Cropping never drops a stitch, only empty cells. A
   pattern with no stitches has nothing to crop to: the editor says so.
-- Padding wider than the empty margin on a side grows the grid on that side, so the same command also adds room.
-  The result must stay within 2000 cells a side.
+- Padding wider than the empty margin on a side grows the grid on that side (second ruling). The result must stay
+  within 2000 cells a side.
 - Name, fabric count, palette, settings and ornament ids are kept; every stitch moves by the same offset.
-- The warning comes when a solution exists or is being computed, whether or not it is current; Cancel leaves
-  everything as it was. Cropping is one undo step. Undo brings the pattern back but not the solution, which stays
-  deleted; the route panel says the crop deleted it. A crop that would change nothing is no step and asks nothing.
+- The warning comes when a solution exists or is being computed, whether or not it is current (second ruling); Cancel
+  leaves everything as it was. Cropping is one undo step. Undo brings the pattern back but not the solution, which
+  stays deleted; the route panel says the crop deleted it. A crop that would change nothing is no step and asks
+  nothing.
 - Headless: `editing.pattern_extent`, `crop_box`, `cropped` and `EditSession.crop`. The session's project becomes
   a new object on a crop and on its undo and redo; the window follows the new size (fit to view, quarter turns
   enabled only on a square grid).
+
+### Amendment 12: repeats
+
+Ruling (from the user): the editor repeats part of the pattern. The user sets the repeat's start and end positions
+and its type: a clean repeat (every copy as drawn) or a flipped one (the copies mirrored again and again). Positions
+can be on grid lines or, for a flipped repeat only, in the middle of a cell: a clean repeat cannot move by half a
+cell. While the positions are being set, a preview shows the cells to the left and right (or above and below) of
+them in faded shades. A cell cut by a position in its middle is not faded, as it is part of the pattern the repeat
+is derived from.
+
+Implementation choices made for amendment 12 (to confirm):
+
+- Edit > Repeat… opens a dialog that stays open beside the window. It sets the direction (left and right, or up and
+  down), the kind, the start and end (in cells from the left or top edge, in steps of half a cell for a flipped
+  repeat and of a cell for a clean one, each named in words, such as "the middle of column 21"), the rows (columns)
+  the repeat covers, the sides that get copies, and whether only whole copies are made. It opens with the positions
+  around the stitches and every row covered. Switching to a clean repeat moves a position in a cell's middle onto a
+  grid line.
+- Dragging along the pattern sets the two positions, snapped to the nearest grid line (or cell middle). While the
+  dialog is open the tools do not paint; zooming and panning still work.
+- The part repeated is what lies between the two positions, ends included, in the rows covered: the full crosses
+  and half stitches of the cells whose middles lie there (a cell cut by a position is one) and the backstitches whose
+  midpoints do (a backstitch along a position is one).
+- Copies: a clean repeat moves the part by its length again and again. A flipped repeat mirrors it at the position
+  it touches, then moves that mirror image by twice the part's length, and so on, so copies alternate mirrored and
+  as drawn; a mirror turns `/` into `\`. Copies fill the covered rows to the grid's edges, the last ones cut off
+  there, or only whole copies. They replace what is beside the part in those rows, empty cells included; other rows
+  stay as they are.
+- Turning in a cell's middle: such a cell is its own mirror image. In the copies, the cells on turning lines belong
+  to the copy nearer the part. A half stitch on a turning line is not its own mirror image, so the copies' turning
+  cells show it as drawn and mirrored in turn; the dialog says so.
+- The preview draws the pattern as the repeat would leave it, with a wash of the fabric colour over the copies,
+  cyan lines at the two positions and, when not every row is covered, dashed lines along the covered rows; the route
+  overlay is hidden meanwhile. The dialog sums it up: each copy's length, the copies on each side and how many the
+  edge cuts off, and notes (no room for copies; no stitches in the part, so the copies would clear what is beside
+  it; a half stitch on a turning line). A setting that cannot work (the two positions equal) is shown instead, and
+  the button to repeat is disabled.
+- Repeating is one undo step. Like any edit it leaves a computed route behind, and undo brings it back. New
+  ornaments get the smallest free ids. If the pattern changes while the dialog is open (by undo), the preview
+  follows; opening another project closes the dialog.
+- The repeat is not stored with the project: routing works on the stitches as they are and finds repeats with its
+  own detection (section 6), a clean repeat as a translation and a flipped one as mirrors. Whether the repeat should
+  also be kept as a declaration for routing is open.
+- Headless: `editing.RepeatSpec`, `plan_repeat`, `repeat_changes`, `repeated` and `EditSession.repeat`; the dialog
+  is `gui/repeat_dialog.py`. Not done: a repeat in both directions at once (repeat twice), a gap between copies, a
+  number of copies.

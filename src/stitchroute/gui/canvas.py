@@ -8,6 +8,9 @@ blue ring). Each layer can be hidden.
 
 Mouse: the left button uses the current tool, the right button erases with it, the middle button (or the left
 button while Space is held) pans; the wheel scrolls, Ctrl+wheel zooms about the pointer.
+
+While a repeat is being set up (amendment 12), the canvas draws the pattern as the repeat would leave it, the copies
+faded, with the two positions marked; dragging along the pattern sets the positions instead of using a tool.
 """
 
 from __future__ import annotations
@@ -23,7 +26,15 @@ from stitchroute.core.errors import ModelError
 from stitchroute.core.geometry import Diagonal, Hole, HolePair
 from stitchroute.core.model import Project
 from stitchroute.core.route import BacksideMove, Route
-from stitchroute.editing import EditSession, SymmetryBrush, flood_cells, line_cells, rectangle_cells
+from stitchroute.editing import (
+    EditSession,
+    RepeatAxis,
+    RepeatPlan,
+    SymmetryBrush,
+    flood_cells,
+    line_cells,
+    rectangle_cells,
+)
 from stitchroute.export.stats import move_class
 
 from .symbols import symbol_colour, symbol_path, tint
@@ -82,6 +93,7 @@ class PatternCanvas(QAbstractScrollArea):
     hovered = Signal(str)  # what is under the pointer, for the status bar
     message = Signal(str)  # an edit that could not be made, and why
     zoomChanged = Signal(float)
+    repeatPicked = Signal(int, int)  # repeat positions dragged out on the canvas, in half cells
 
     def __init__(self, session: EditSession, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -100,6 +112,11 @@ class PatternCanvas(QAbstractScrollArea):
         self._preview: list[tuple[int, int]] = []
         self._pan: QPoint | None = None
         self._space = False
+        #: The repeat being set up and the pattern as it would leave it; drawn in place of the pattern.
+        self.repeat_preview: tuple[RepeatPlan, Project] | None = None
+        #: While set, a left-button drag sets repeat positions along this axis, snapped to this many half cells.
+        self.repeat_pick: tuple[RepeatAxis, int] | None = None
+        self._pick_anchor: int | None = None
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -110,6 +127,22 @@ class PatternCanvas(QAbstractScrollArea):
     @property
     def project(self) -> Project:
         return self.session.project
+
+    @property
+    def _drawn(self) -> Project:
+        """The project drawn: the pattern, or the pattern as a repeat being set up would leave it."""
+        return self.repeat_preview[1] if self.repeat_preview is not None else self.session.project
+
+    def set_repeat_preview(self, plan: RepeatPlan | None, project: Project | None = None) -> None:
+        self.repeat_preview = None if plan is None else (plan, project)
+        self.viewport().update()
+
+    def pick_position(self, point: QPointF) -> int:
+        """The repeat position nearest ``point`` along the picking axis, in half cells."""
+        axis, step = self.repeat_pick
+        g = self.to_grid(point)
+        value, length = (g.x(), self.project.width) if axis is RepeatAxis.ACROSS else (g.y(), self.project.height)
+        return min(max(round(value * 2 / step) * step, 0), 2 * length // step * step)
 
     def set_session(self, session: EditSession) -> None:
         self.session = session
@@ -257,6 +290,10 @@ class PatternCanvas(QAbstractScrollArea):
             self._pan = event.position().toPoint()
             self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
             return
+        if self.repeat_pick is not None:
+            if button == Qt.MouseButton.LeftButton:
+                self._pick_anchor = self.pick_position(event.position())
+            return
         if button not in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton) or self._stroke is not None:
             return
         erase = button == Qt.MouseButton.RightButton or self.tool is Tool.ERASE
@@ -279,6 +316,9 @@ class PatternCanvas(QAbstractScrollArea):
             self.verticalScrollBar().setValue(self.verticalScrollBar().value() - delta.y())
             return
         self.hovered.emit(self.describe(event.position()))
+        if self._pick_anchor is not None:
+            self._emit_pick(event.position())
+            return
         if self._stroke is None:
             return
         button, _ = self._stroke
@@ -295,6 +335,11 @@ class PatternCanvas(QAbstractScrollArea):
             else:
                 self.viewport().unsetCursor()
             return
+        if self._pick_anchor is not None:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self._emit_pick(event.position())
+                self._pick_anchor = None
+            return
         if self._stroke is None or event.button() != self._stroke[0]:
             return
         button, _ = self._stroke
@@ -308,6 +353,14 @@ class PatternCanvas(QAbstractScrollArea):
             self._preview = []
             self.session.end()
             self.viewport().update()
+
+    def _emit_pick(self, point: QPointF) -> None:
+        if self.repeat_pick is None:
+            self._pick_anchor = None
+            return
+        end = self.pick_position(point)
+        if end != self._pick_anchor:
+            self.repeatPicked.emit(min(self._pick_anchor, end), max(self._pick_anchor, end))
 
     def _cells(self, cells: list[tuple[int, int]]) -> list[tuple[int, int]]:
         p = self.project
@@ -410,7 +463,7 @@ class PatternCanvas(QAbstractScrollArea):
         )
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
-        p = self.project
+        p = self._drawn
         painter = QPainter(self.viewport())
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.fillRect(self.viewport().rect(), QColor("#ffffff"))
@@ -431,10 +484,13 @@ class PatternCanvas(QAbstractScrollArea):
                 self._draw_stitches(painter, cells)
         if self.layers["ornaments"]:
             self._draw_ornaments(painter, x0, y0, x1, y1)
-        if self.route is not None and self.layers["backside"]:
-            self._draw_backside(painter)
-        if self.route is not None and self.layers["route"]:
-            self._draw_front(painter)
+        if self.repeat_preview is not None:
+            self._draw_repeat(painter)
+        elif self.route is not None:
+            if self.layers["backside"]:
+                self._draw_backside(painter)
+            if self.layers["route"]:
+                self._draw_front(painter)
         self._draw_preview(painter)
         if self.highlight is not None:
             painter.setPen(QPen(HIGHLIGHT, max(2.0, size * 0.12)))
@@ -444,7 +500,7 @@ class PatternCanvas(QAbstractScrollArea):
 
     def _cells_in(self, x0: int, y0: int, x1: int, y1: int):
         """The full crosses in the visible cells: looked up one by one when little of the grid shows."""
-        p = self.project
+        p = self._drawn
         if 4 * (x1 - x0) * (y1 - y0) < p.width * p.height:
             return [c for y in range(y0, y1) for x in range(x0, x1) if (c := p.cell_at(x, y)) is not None]
         return [c for c in p.cells if x0 <= c.x < x1 and y0 <= c.y < y1]
@@ -479,7 +535,7 @@ class PatternCanvas(QAbstractScrollArea):
         return line
 
     def _draw_stitches(self, painter: QPainter, cells) -> None:
-        p = self.project
+        p = self._drawn
         size = self.cell_px
         settings = p.route_settings
         if size < 5:
@@ -496,7 +552,7 @@ class PatternCanvas(QAbstractScrollArea):
             painter.drawLine(self._diagonal_line(cell.x, cell.y, settings.over_diagonal, 0.12))
 
     def _draw_symbols(self, painter: QPainter, cells) -> None:
-        p = self.project
+        p = self._drawn
         size = self.cell_px
         if size < 6:
             return
@@ -511,7 +567,7 @@ class PatternCanvas(QAbstractScrollArea):
             painter.drawPath(symbol_path(p.colour(cell.colour_id).symbol, c.x(), c.y(), size * 0.66))
 
     def _draw_ornaments(self, painter: QPainter, x0: int, y0: int, x1: int, y1: int) -> None:
-        p = self.project
+        p = self._drawn
         width = max(1.5, self.cell_px * 0.16)
         for ornament in p.ornaments:
             a, b = ornament.p1, ornament.p2
@@ -526,6 +582,34 @@ class PatternCanvas(QAbstractScrollArea):
                 painter.drawLine(self._diagonal_line(x, y, diagonal, 0.1))
             else:
                 painter.drawLine(QLineF(self.to_view(a.x, a.y), self.to_view(b.x, b.y)))
+
+    def _draw_repeat(self, painter: QPainter) -> None:
+        """Fade the copies a repeat being set up would make, and mark its two positions and its rows (columns)."""
+        plan, _ = self.repeat_preview
+        across = plan.axis is RepeatAxis.ACROSS
+        b0, b1 = plan.band[0], plan.band[1] + 1
+        wash = QColor(FABRIC)
+        wash.setAlpha(175)
+
+        def rect(a0: float, a1: float, c0: float, c1: float) -> QRectF:
+            x0, x1, y0, y1 = (a0, a1, c0, c1) if across else (c0, c1, a0, a1)
+            top_left, bottom_right = self.to_view(x0, y0), self.to_view(x1, y1)
+            return QRectF(top_left, bottom_right)
+
+        for first, stop in plan.target_cells():
+            painter.fillRect(rect(first, stop, b0, b1), wash)
+        width = max(2.0, self.cell_px * 0.1)
+        painter.setPen(QPen(HIGHLIGHT, width))
+        reach = 0.4
+        for t in (plan.start, plan.end):
+            line = rect(t / 2, t / 2, b0 - reach, b1 + reach)
+            painter.drawLine(QLineF(line.topLeft(), line.bottomRight()))
+        other = self.project.height if across else self.project.width
+        if (b0, b1) != (0, other):
+            painter.setPen(QPen(HIGHLIGHT, max(1.0, width / 2), Qt.PenStyle.DashLine))
+            for c in (b0, b1):
+                line = rect(0, plan.length, c, c)
+                painter.drawLine(QLineF(line.topLeft(), line.bottomRight()))
 
     def _thread_alpha(self, index: int) -> int:
         return 255 if self.selected_thread is None or self.selected_thread == index else 45

@@ -61,7 +61,9 @@ the warnings. A route is shown only while the pattern is as it was routed.
 PDF and route JSON export are in the File menu. Amendment 10 lists the
 choices. Edit > Crop to pattern crops the grid to the stitches, with padding
 on each side, and deletes a computed solution after a warning (amendment
-11). Replay comes in milestone 7.
+11). Edit > Repeat copies part of the pattern to its sides, as drawn or
+mirrored again and again, with a faded preview while the positions are set
+(amendment 12). Replay comes in milestone 7.
 
 ## Running
 
@@ -111,14 +113,16 @@ src/stitchroute/
     chart_pdf.py     cover and chart pages
     route_pdf.py     route, report and step-table pages
     pdf.py           render_pdf
-  editing.py       headless edit session: undo steps, fill shapes, symmetry brush
+  editing.py       headless edit session: undo steps, fill shapes, symmetry brush,
+                   cropping, repeats
   gui/             PySide6 only
     app.py           entry point
     main_window.py   menus, tools, docks, files, background routing, export
     canvas.py        zoom, pan, layers, route and backside overlays, tool strokes
     palette_panel.py palette and thread key
     route_panel.py   settings, compute, summary, threads, warnings; the routing job
-    dialogs.py       new project, colour, properties, PDF options
+    dialogs.py       new project, colour, properties, crop, PDF options
+    repeat_dialog.py repeats, previewed on the canvas
     symbols.py       chart symbols as Qt paths
   cli.py           python -m stitchroute.cli validate | route | export-pdf
 tests/

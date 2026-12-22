@@ -30,6 +30,7 @@ from stitchroute.export.stats import RouteStats, route_stats
 
 from .canvas import LAYERS, PatternCanvas, Tool
 from .dialogs import ColourDialog, CropDialog, ExportPdfDialog, NewProjectDialog, PropertiesDialog
+from .repeat_dialog import RepeatDialog
 from .palette_panel import PalettePanel
 from .route_panel import RouteJob, RoutePanel, RouteSignals
 
@@ -65,6 +66,7 @@ class MainWindow(QMainWindow):
         self._grid_size: tuple[int, int] | None = None
         self._crop_padding = (0, 0, 0, 0)
         self._deleted_note: str | None = None  # why there is no route, when a crop deleted it
+        self.repeat_dialog: RepeatDialog | None = None
         self._signals = RouteSignals(self)
         self._signals.finished.connect(self._route_finished)
         self._signals.failed.connect(self._route_failed)
@@ -148,6 +150,8 @@ class MainWindow(QMainWindow):
         edit_menu.addAction(self.redo_action)
         edit_menu.addSeparator()
         edit_menu.addAction(self._action("&Crop to pattern…", self.crop_dialog))
+        self.repeat_action = self._action("R&epeat…", self.open_repeat_dialog)
+        edit_menu.addAction(self.repeat_action)
         edit_menu.addAction(self._action("Project &properties…", self.properties_dialog))
 
         view_menu = bar.addMenu("&View")
@@ -218,6 +222,8 @@ class MainWindow(QMainWindow):
 
     def set_project(self, project: Project, path: Path | None = None) -> None:
         """Start editing ``project`` (undo history, route and selection start afresh)."""
+        if self.repeat_dialog is not None:
+            self.repeat_dialog.reject()
         self._path = path
         self.session = EditSession(project)
         self.session.listeners.append(self._project_changed)
@@ -257,6 +263,8 @@ class MainWindow(QMainWindow):
         self.canvas.set_route(route)
         self.canvas.viewport().update()
         if not self.session.in_step:
+            if self.repeat_dialog is not None:
+                self.repeat_dialog.refresh()
             self.palette_panel.refresh(self.project, self._stats, self.project.fabric_count)
             self.route_panel.show_settings(self.project.route_settings)
             self.route_panel.show_route(self.project, route, self._stats, self._route_status())
@@ -399,6 +407,36 @@ class MainWindow(QMainWindow):
             return False
         p = self.project
         self.statusBar().showMessage(f"Cropped to {p.width} x {p.height} cells.", 6000)
+        return True
+
+    def open_repeat_dialog(self) -> RepeatDialog:
+        """Open the repeat dialog beside the window (or bring it forward); the canvas previews the repeat."""
+        if self.repeat_dialog is None:
+            self.repeat_dialog = RepeatDialog(self)
+            self.repeat_dialog.finished.connect(self._repeat_dialog_closed)
+            self.repeat_dialog.show()
+        self.repeat_dialog.raise_()
+        self.repeat_dialog.activateWindow()
+        return self.repeat_dialog
+
+    def _repeat_dialog_closed(self) -> None:
+        dialog, self.repeat_dialog = self.repeat_dialog, None
+        if dialog is not None:
+            dialog.deleteLater()
+        self.canvas.viewport().update()
+
+    def repeat(self, spec) -> bool:
+        """Make a repeat as one undo step; true if it was made."""
+        if self.session.in_step:
+            return False
+        try:
+            changed = self.session.repeat(spec)
+        except ModelError as exc:
+            QMessageBox.warning(self, "Repeat", str(exc))
+            return False
+        self.statusBar().showMessage(
+            f"Repeated: {changed} cells and stitch places changed." if changed else "The repeat changed nothing.", 6000
+        )
         return True
 
     def properties_dialog(self) -> None:

@@ -9,6 +9,10 @@ from stitchroute.core.geometry import Diagonal, HolePair
 from stitchroute.core.model import Colour, Ornament, OrnamentKind, Project, RouteSettings
 from stitchroute.editing import (
     EditSession,
+    RepeatAxis,
+    RepeatKind,
+    RepeatSides,
+    RepeatSpec,
     SymmetryBrush,
     colour_id_for,
     crop_box,
@@ -16,7 +20,9 @@ from stitchroute.editing import (
     flood_cells,
     line_cells,
     pattern_extent,
+    plan_repeat,
     rectangle_cells,
+    repeated,
 )
 
 
@@ -398,3 +404,125 @@ def test_a_crop_that_changes_nothing_is_no_step():
     s.begin("Paint")
     with pytest.raises(ModelError, match="finish it before cropping"):
         s.crop(0, 0, 0, 0)
+
+
+# -- repeats --------------------------------------------------------------------------
+
+
+def picture(p: Project) -> list[str]:
+    """One string a row: a full cross by its colour's first letter, a half stitch as / or \\, an empty cell as ."""
+    rows = []
+    for y in range(p.height):
+        row = ""
+        for x in range(p.width):
+            cell, halves = p.cell_at(x, y), p.diagonal_ornaments_in_cell(x, y)
+            if cell is not None:
+                row += cell.colour_id[0]
+            elif halves:
+                row += "/" if halves[0].diagonal_cell()[1] is Diagonal.SLASH else "\\"
+            else:
+                row += "."
+        rows.append(row)
+    return rows
+
+
+def motif() -> Project:
+    """14 x 3: a three-cell motif in columns 5-7 (from 1), with a half stitch "/" and a backstitch."""
+    p = Project(14, 3, colours=[RED, BLUE, GOLD])
+    p.set_cell(4, 0, "red")
+    p.set_cell(5, 0, "blue")
+    p.set_cell(6, 0, "blue")
+    p.set_cell(5, 1, "red")
+    p.add_ornament(Ornament("o1", OrnamentKind.DIAGONAL, "blue", H(4, 2), H(5, 1)))  # "/" in (4, 1)
+    p.add_ornament(Ornament("o2", OrnamentKind.ORTHOGONAL, "gold", H(4, 3), H(5, 3)))  # under (4, 2)
+    return p
+
+
+def repeat(p: Project, kind: RepeatKind, start: int, end: int, **kwargs) -> Project:
+    return repeated(p, plan_repeat(p, RepeatSpec(RepeatAxis.ACROSS, kind, start, end, **kwargs)))
+
+
+def test_a_clean_repeat_copies_the_part_as_drawn_to_the_grid_edges():
+    p = motif()
+    plan = plan_repeat(p, RepeatSpec(RepeatAxis.ACROSS, RepeatKind.CLEAN, 14, 8))  # reversed: still columns 5-7
+    assert (plan.start, plan.end, plan.source_cells(), plan.target_cells()) == (8, 14, (4, 7), [(0, 4), (7, 14)])
+    assert (plan.copies_before, plan.partial_before, plan.copies_after, plan.partial_after) == (2, 1, 3, 1)
+    r = repeated(p, plan)
+    assert picture(r) == ["brbbrbbrbbrbbr", "./r./r./r./r./", ".............."]
+    gold = sorted((o.p1.x, o.p2.x) for o in r.ornaments if o.colour_id == "gold")
+    assert gold == [(1, 2), (4, 5), (7, 8), (10, 11), (13, 14)]
+    assert {o.id for o in r.ornaments} == {f"o{n}" for n in range(1, 11)}  # new ids are the smallest free ones
+
+
+def test_a_flipped_repeat_mirrors_every_other_copy():
+    r = repeat(motif(), RepeatKind.FLIPPED, 8, 14)
+    assert picture(r)[:2] == ["bbbrrbbbbrrbbb", "..r\\/r..r\\/r.."]  # a mirror turns / into \
+
+
+def test_a_flipped_repeat_can_turn_in_the_middle_of_a_cell_which_stays_in_the_part():
+    p = motif()
+    plan = plan_repeat(p, RepeatSpec(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 8, 13))  # to the middle of column 7
+    assert plan.source_cells() == (4, 7) and plan.target_cells() == [(0, 4), (7, 14)]
+    assert picture(repeated(p, plan))[0] == "bbbrrbbbrrbbbr"  # column 7 is its own mirror image: rbb|br|rbb|br
+    assert plan.partial_after == 0  # 2.5 cells a copy fit 7 cells beside it exactly
+    turning = plan_repeat(p, RepeatSpec(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 9, 13))
+    assert any("Column 5 is on a turning line and holds half stitches" in note for note in turning.notes)
+
+
+def test_only_a_flipped_repeat_turns_in_the_middle_of_a_cell():
+    with pytest.raises(ModelError, match="a clean repeat starts and ends on grid lines"):
+        plan_repeat(motif(), RepeatSpec(RepeatAxis.ACROSS, RepeatKind.CLEAN, 8, 13))
+    with pytest.raises(ModelError, match="start and end must differ"):
+        plan_repeat(motif(), RepeatSpec(RepeatAxis.ACROSS, RepeatKind.CLEAN, 8, 8))
+    with pytest.raises(ModelError, match="from 0 to 28 half cells"):
+        plan_repeat(motif(), RepeatSpec(RepeatAxis.ACROSS, RepeatKind.CLEAN, 8, 30))
+    with pytest.raises(ModelError, match="rows must run from a first to a last"):
+        plan_repeat(motif(), RepeatSpec(RepeatAxis.ACROSS, RepeatKind.CLEAN, 8, 14, band=(2, 3)))
+
+
+def test_sides_whole_copies_and_band_limit_where_copies_go():
+    p = motif()
+    assert picture(repeat(p, RepeatKind.CLEAN, 8, 14, sides=RepeatSides.AFTER))[0] == "....rbbrbbrbbr"
+    assert picture(repeat(p, RepeatKind.CLEAN, 8, 14, sides=RepeatSides.BEFORE))[0] == "brbbrbb......."
+    whole = plan_repeat(p, RepeatSpec(RepeatAxis.ACROSS, RepeatKind.CLEAN, 8, 14, whole_copies=True))
+    assert (whole.copies_before, whole.partial_before, whole.copies_after, whole.partial_after) == (1, 0, 2, 0)
+    assert picture(repeated(p, whole))[0] == ".rbbrbbrbbrbb."
+    band = repeat(p, RepeatKind.CLEAN, 8, 14, band=(0, 0))
+    assert picture(band) == ["brbbrbbrbbrbbr", "..../r........", ".............."]
+    assert len([o for o in band.ornaments if o.colour_id == "gold"]) == 1  # the backstitch is outside rows 1-1
+
+
+def test_a_repeat_overwrites_what_is_beside_the_part_and_says_when_there_is_nothing_to_copy():
+    p = motif()
+    p.set_cell(12, 2, "gold")
+    assert picture(repeat(p, RepeatKind.CLEAN, 8, 14))[2] == ".............."
+    empty = plan_repeat(p, RepeatSpec(RepeatAxis.ACROSS, RepeatKind.CLEAN, 16, 20))
+    assert any("no stitches in the part repeated" in note for note in empty.notes)
+    edge = plan_repeat(p, RepeatSpec(RepeatAxis.ACROSS, RepeatKind.CLEAN, 0, 28))
+    assert not edge.has_copies and any("no room" in note for note in edge.notes)
+
+
+def test_a_repeat_down_the_grid_mirrors_top_to_bottom():
+    p = Project(3, 9, colours=[RED, BLUE])
+    p.set_cell(0, 3, "red")
+    p.set_cell(1, 4, "blue")
+    p.add_ornament(Ornament("o1", OrnamentKind.DIAGONAL, "red", H(2, 4), H(3, 5)))  # "\" in (2, 4)
+    p.add_ornament(Ornament("o2", OrnamentKind.ORTHOGONAL, "blue", H(0, 5), H(1, 5)))  # on the turning line
+    r = repeated(p, plan_repeat(p, RepeatSpec(RepeatAxis.DOWN, RepeatKind.FLIPPED, 6, 10)))  # rows 4-5
+    assert picture(r) == [".b\\", ".b/", "r..", "r..", ".b\\", ".b/", "r..", "r..", ".b\\"]
+    turning = sorted((o.p1.y, o.p2.y) for o in r.ornaments if o.kind is OrnamentKind.ORTHOGONAL)
+    assert turning == [(1, 1), (5, 5), (9, 9)]  # the backstitch on the turning line stays, one copy per turn
+
+
+def test_a_repeat_is_one_undo_step():
+    s = EditSession(motif())
+    start = snapshot(s.project)
+    changed = s.repeat(RepeatSpec(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 8, 14))
+    assert changed > 0 and s.undo_label == "Repeat" and s.dirty
+    after = snapshot(s.project)
+    s.undo()
+    assert snapshot(s.project) == start
+    s.redo()
+    assert snapshot(s.project) == after
+    assert s.repeat(RepeatSpec(RepeatAxis.ACROSS, RepeatKind.FLIPPED, 8, 14)) == 0  # already repeated
+    assert s.undo_label == "Repeat" and s.state == 1

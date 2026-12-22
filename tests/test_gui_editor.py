@@ -21,7 +21,7 @@ from stitchroute.core import serialization  # noqa: E402
 from stitchroute.core.errors import RoutingError  # noqa: E402
 from stitchroute.core.geometry import Diagonal, Hole, HolePair  # noqa: E402
 from stitchroute.core.model import SYMBOL_SHAPES, Colour, OrnamentKind, Project  # noqa: E402
-from stitchroute.editing import SymmetryBrush  # noqa: E402
+from stitchroute.editing import RepeatKind, SymmetryBrush  # noqa: E402
 from stitchroute.gui import route_panel  # noqa: E402
 from stitchroute.gui.canvas import Tool  # noqa: E402
 from stitchroute.gui.main_window import MainWindow  # noqa: E402
@@ -444,3 +444,100 @@ def test_the_crop_dialog_shows_the_extent_and_the_new_size(window, monkeypatch):
     monkeypatch.setattr(QMessageBox, "information", lambda *args: shown.append(args[2]))
     w.crop_dialog()
     assert shown == ["The pattern has no stitches to crop to."]
+
+
+# -- repeats --------------------------------------------------------------------------
+
+
+def motif(w) -> None:
+    """Red, blue, blue in columns 3-5 of row 2 (from 1), red under the first blue."""
+    for x, y, colour in ((2, 1, "red"), (3, 1, "blue"), (4, 1, "blue"), (3, 2, "red")):
+        w.session.paint([(x, y)], colour)
+
+
+def faded(colour: QColor) -> bool:
+    """A stitch colour seen through the repeat preview's wash: light, but still the colour."""
+    return colour.lightness() > 150 and colour != QColor("#faf7f0")
+
+
+def test_the_repeat_dialog_previews_the_copies_faded(window):
+    w = window
+    motif(w)
+    d = w.open_repeat_dialog()
+    assert w.repeat_action.text() == "R&epeat…"
+    assert (d.spec().start, d.spec().end) == (4, 10)  # around the stitches: columns 3-5
+    plan, preview = w.canvas.repeat_preview
+    assert plan.target_cells() == [(0, 2), (5, 8)]
+    assert {c.position: c.colour_id for c in preview.cells if c.y == 1} == {
+        (0, 1): "blue", (1, 1): "blue", (2, 1): "red", (3, 1): "blue", (4, 1): "blue",
+        (5, 1): "red", (6, 1): "blue", (7, 1): "blue",
+    }
+    assert len(crosses(w)) == 4  # only a preview
+    assert d.summary.text().startswith("Each copy is 3 cells long, as drawn.\nCopies: 1 to the left (1 cut off")
+    assert d.start_text.text() == "the line between columns 2 and 3" and d.end_text.text() == "the line between columns 5 and 6"
+    assert pixel(w, 3.5, 1.5) == QColor("#0000cc")  # the part repeated, at full strength
+    copy = pixel(w, 6.5, 1.5)
+    assert faded(copy) and copy.blue() > copy.red()  # a faded blue copy
+
+    d.kind_box.setCurrentIndex(d.kind_box.findData(RepeatKind.FLIPPED))
+    d.set_positions(4, 9)  # to the middle of column 5
+    assert d.end_text.text() == "the middle of column 5"
+    assert w.canvas.repeat_preview[0].target_cells() == [(0, 2), (5, 8)]
+    # beside the turning line, on the cross's top stitch (\\): cut by the line, so part of what is repeated, not faded
+    assert pixel(w, 4.3, 1.3) == QColor("#0000cc")
+    assert faded(pixel(w, 5.3, 1.3))  # the mirror of column 4: blue, faded
+    assert "every other one mirrored" in d.summary.text()
+
+    w.undo_action.trigger()  # the red cross in row 3 goes; the preview follows
+    assert (3, 2) not in {c.position for c in w.canvas.repeat_preview[1].cells}
+    d.reject()
+    assert w.repeat_dialog is None and w.canvas.repeat_preview is None and w.canvas.repeat_pick is None
+
+
+def test_dragging_on_the_canvas_sets_the_positions_and_paints_nothing(window):
+    w = window
+    motif(w)
+    d = w.open_repeat_dialog()
+    stroke(w, [at(w, 1.1, 3.5), at(w, 4.0, 3.5), at(w, 6.4, 3.5)])
+    assert (d.spec().start, d.spec().end) == (2, 12)  # clean: grid lines only
+    assert len(crosses(w)) == 4 and w.undo_action.text() == "&Undo Paint"  # nothing painted
+    d.kind_box.setCurrentIndex(d.kind_box.findData(RepeatKind.FLIPPED))
+    stroke(w, [at(w, 6.4, 3.5), at(w, 1.1, 3.5)])
+    assert (d.spec().start, d.spec().end) == (2, 13)  # flipped: the middle of a cell too
+    assert d.start_spin.value() == 1.0 and d.end_spin.value() == 6.5
+    d.kind_box.setCurrentIndex(d.kind_box.findData(RepeatKind.CLEAN))
+    assert d.spec().end % 2 == 0  # a clean repeat moves the end onto a grid line
+    d.set_positions(6, 6)
+    assert d.summary.text() == "The repeat's start and end must differ."
+    assert not d.apply_button.isEnabled() and w.canvas.repeat_preview is None
+    click_cell(w, 6, 4)  # one click without a drag sets nothing
+    assert d.spec().start == d.spec().end == 6
+    d.reject()
+    click_cell(w, 6, 4)
+    assert crosses(w)[(6, 4)] == "red"  # the tools work again
+
+
+def test_a_repeat_is_one_undo_step_and_leaves_the_route_behind(qtbot, window):
+    w = window
+    motif(w)
+    wait_for_route(qtbot, w)
+    d = w.open_repeat_dialog()
+    d.band_last.setValue(2)  # rows 1-2 only: the red cross in row 3 is not copied
+    d.apply_button.click()
+    assert w.repeat_dialog is None and w.canvas.repeat_preview is None
+    row2 = {x: c for (x, y), c in crosses(w).items() if y == 1}
+    assert row2 == {0: "blue", 1: "blue", 2: "red", 3: "blue", 4: "blue", 5: "red", 6: "blue", 7: "blue"}
+    assert crosses(w)[(3, 2)] == "red" and len(crosses(w)) == 9
+    assert w.undo_action.text() == "&Undo Repeat" and w.route is None
+    assert "Repeated: 5 cells" in w.statusBar().currentMessage()
+    w.undo_action.trigger()
+    assert len(crosses(w)) == 4 and w.route is not None  # undo brings the route back
+
+
+def test_a_new_project_closes_the_repeat_dialog(window):
+    w = window
+    motif(w)
+    w.open_repeat_dialog()
+    w.session.mark_saved()
+    w.set_project(Project(5, 5, colours=[RED]))
+    assert w.repeat_dialog is None and w.canvas.repeat_preview is None and w.canvas.repeat_pick is None

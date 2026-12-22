@@ -152,6 +152,302 @@ def cropped(project: Project, x0: int, y0: int, width: int, height: int) -> Proj
     return new
 
 
+# -- repeats ------------------------------------------------------------------------
+
+
+class RepeatAxis(Enum):
+    """Which way the copies go: ``ACROSS`` to the left and right (positions count columns), ``DOWN`` up and down."""
+
+    ACROSS = "across"
+    DOWN = "down"
+
+
+class RepeatKind(Enum):
+    """``CLEAN``: every copy as drawn. ``FLIPPED``: every copy mirrored where it meets its neighbour."""
+
+    CLEAN = "clean"
+    FLIPPED = "flipped"
+
+
+class RepeatSides(Enum):
+    """Where copies go: on both sides of the part repeated, only before it (left, above) or only after it."""
+
+    BOTH = "both"
+    BEFORE = "before"
+    AFTER = "after"
+
+
+@dataclass(frozen=True)
+class RepeatSpec:
+    """Repeat the part of the pattern between two positions along an axis (SPEC amendment 12).
+
+    ``start`` and ``end`` count half cells from the left (``ACROSS``) or top (``DOWN``) edge of the grid: an even
+    number is a grid line, an odd one the middle of a cell (2 is the line after the first column, 5 the middle of
+    the third). Only a flipped repeat can turn in the middle of a cell; that cell's column (row) is mirrored onto
+    itself and belongs to the part repeated. ``band`` is the first and last row (``ACROSS``) or column (``DOWN``)
+    the repeat covers, counted from 0, or ``None`` for all of them.
+    """
+
+    axis: RepeatAxis
+    kind: RepeatKind
+    start: int
+    end: int
+    band: tuple[int, int] | None = None
+    sides: RepeatSides = RepeatSides.BOTH
+    whole_copies: bool = False
+
+
+@dataclass(frozen=True)
+class RepeatPlan:
+    """Where a repeat puts its copies. Positions count half cells along the axis, as in :class:`RepeatSpec`.
+
+    The part repeated runs from ``start`` to ``end`` (``start < end``) across the rows (columns) ``band``. Copy ``n``
+    lies beside it, ``n`` copies on (negative: before it); positions it fills run from ``end + (n - 1) * span`` up to
+    ``end + n * span`` after the part, and from ``start + n * span`` up to ``start + (n + 1) * span`` before it, each
+    without the end nearer the part. ``before`` and ``after`` are the positions copies fill on each side, or
+    ``None``: ``[before[0], start)`` and ``(end, after[1]]``.
+    """
+
+    axis: RepeatAxis
+    kind: RepeatKind
+    start: int
+    end: int
+    band: tuple[int, int]
+    length: int  # the grid's cells along the axis
+    before: tuple[int, int] | None
+    after: tuple[int, int] | None
+    copies_before: int
+    partial_before: int
+    copies_after: int
+    partial_after: int
+    notes: tuple[str, ...]
+
+    @property
+    def span(self) -> int:
+        return self.end - self.start
+
+    @property
+    def has_copies(self) -> bool:
+        return self.before is not None or self.after is not None
+
+    def copy_at(self, t: int) -> int | None:
+        """The copy that fills position ``t``, or ``None`` where no copy goes (``t`` in the part repeated too)."""
+        if self.after is not None and self.end < t <= self.after[1]:
+            return -((self.end - t) // self.span)
+        if self.before is not None and self.before[0] <= t < self.start:
+            return (t - self.start) // self.span
+        return None
+
+    def source(self, n: int, t: int) -> int:
+        """Where position ``t`` of copy ``n`` comes from in the part repeated (or, the other way, where it goes)."""
+        if self.kind is RepeatKind.CLEAN or n % 2 == 0:
+            return t - n * self.span
+        return 2 * self.end + (n - 1) * self.span - t
+
+    def image(self, n: int, t: int) -> int:
+        """Where position ``t`` of the part repeated lands in copy ``n``."""
+        if self.kind is RepeatKind.CLEAN or n % 2 == 0:
+            return t + n * self.span
+        return 2 * self.end + (n - 1) * self.span - t
+
+    def mirrored(self, n: int) -> bool:
+        return self.kind is RepeatKind.FLIPPED and n % 2 == 1
+
+    def target_cells(self) -> list[tuple[int, int]]:
+        """The cells along the axis that copies fill, as ``[first, stop)`` ranges: the part's own cells excluded."""
+        ranges = []
+        if self.before is not None and self.before[0] // 2 < self.start // 2:
+            ranges.append((self.before[0] // 2, self.start // 2))
+        if self.after is not None and (self.end + 1) // 2 < (self.after[1] + 1) // 2:
+            ranges.append(((self.end + 1) // 2, (self.after[1] + 1) // 2))
+        return ranges
+
+    def source_cells(self) -> tuple[int, int]:
+        """The cells along the axis of the part repeated, ``[first, stop)``: a cell cut by a position is in it."""
+        return (self.start // 2, (self.end + 1) // 2)
+
+    def in_band(self, cross: int) -> bool:
+        """Whether a position across the axis (half cells: a cell's middle or an ornament's midpoint) is covered."""
+        return 2 * self.band[0] <= cross <= 2 * self.band[1] + 2
+
+
+def repeat_position_text(axis: RepeatAxis, t: int, length: int) -> str:
+    """Position ``t`` (half cells) in words, numbering columns and rows from 1 as the chart does."""
+    across = axis is RepeatAxis.ACROSS
+    unit = "column" if across else "row"
+    if t % 2:
+        return f"the middle of {unit} {t // 2 + 1}"
+    if t == 0:
+        return "the left edge" if across else "the top edge"
+    if t == 2 * length:
+        return "the right edge" if across else "the bottom edge"
+    return f"the line between {unit}s {t // 2} and {t // 2 + 1}"
+
+
+def plan_repeat(project: Project, spec: RepeatSpec) -> RepeatPlan:
+    """Check ``spec`` against ``project`` and work out where its copies go."""
+    if not isinstance(spec.axis, RepeatAxis) or not isinstance(spec.kind, RepeatKind):
+        raise ModelError("a repeat needs a RepeatAxis and a RepeatKind")
+    if not isinstance(spec.sides, RepeatSides):
+        raise ModelError(f"sides must be a RepeatSides, not {spec.sides!r}")
+    across = spec.axis is RepeatAxis.ACROSS
+    length, other = (project.width, project.height) if across else (project.height, project.width)
+    for name, value in (("start", spec.start), ("end", spec.end)):
+        if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 2 * length:
+            raise ModelError(f"the repeat's {name} must be a position from 0 to {2 * length} half cells, not {value!r}")
+    start, end = sorted((spec.start, spec.end))
+    if start == end:
+        raise ModelError("the repeat's start and end must differ")
+    if spec.kind is RepeatKind.CLEAN and (start % 2 or end % 2):
+        raise ModelError(
+            "a clean repeat starts and ends on grid lines; only a flipped repeat can turn in the middle of a cell"
+        )
+    band = spec.band if spec.band is not None else (0, other - 1)
+    cross = "rows" if across else "columns"
+    if (
+        not isinstance(band, tuple)
+        or len(band) != 2
+        or not all(isinstance(v, int) and not isinstance(v, bool) for v in band)
+        or not 0 <= band[0] <= band[1] < other
+    ):
+        raise ModelError(f"the repeat's {cross} must run from a first to a last of the grid's {other}, not {band!r}")
+    span, grid = end - start, 2 * length
+    after = before = None
+    if spec.sides is not RepeatSides.BEFORE:
+        high = end + (grid - end) // span * span if spec.whole_copies else grid
+        if high > end:
+            after = (end, high)
+    if spec.sides is not RepeatSides.AFTER:
+        low = start - start // span * span if spec.whole_copies else 0
+        if low < start:
+            before = (low, start)
+    plan = RepeatPlan(spec.axis, spec.kind, start, end, band, length, before, after, 0, 0, 0, 0, ())
+    counts = {-1: set(), 1: set()}
+    partial = {-1: set(), 1: set()}
+    for first, stop in plan.target_cells():
+        for i in range(first, stop):
+            n = plan.copy_at(2 * i + 1)
+            side = 1 if n > 0 else -1
+            counts[side].add(n)
+            if not (0 <= start + n * span and end + n * span <= grid):
+                partial[side].add(n)
+    notes = []
+    if not plan.has_copies or not (counts[1] or counts[-1]):
+        notes.append(
+            "There is no room for whole copies beside it." if spec.whole_copies else "There is no room beside it for copies."
+        )
+    x0, x1 = plan.source_cells()
+    b0, b1 = band
+    if across:
+        has = any(x0 <= c.x < x1 and b0 <= c.y <= b1 for c in project.cells)
+    else:
+        has = any(x0 <= c.y < x1 and b0 <= c.x <= b1 for c in project.cells)
+    if not has:
+        for o in project.ornaments:
+            t, c = _ornament_mid(o, across)
+            if start <= t <= end and plan.in_band(c):
+                has = True
+                break
+    if not has:
+        notes.append("There are no stitches in the part repeated: the copies would clear what is beside it.")
+    for t in (start, end):
+        if t % 2:
+            i, unit = t // 2, ("column" if across else "row")
+            cells_on = [(i, j) if across else (j, i) for j in range(b0, b1 + 1)]
+            if any(project.diagonal_ornaments_in_cell(x, y) for x, y in cells_on):
+                notes.append(
+                    f"{unit.capitalize()} {i + 1} is on a turning line and holds half stitches, which are not their"
+                    " own mirror image: the copies' cells on turning lines show them as drawn and mirrored in turn."
+                )
+    return RepeatPlan(
+        spec.axis, spec.kind, start, end, band, length, before, after,
+        len(counts[-1]), len(partial[-1]), len(counts[1]), len(partial[1]), tuple(notes),
+    )
+
+
+def _ornament_mid(ornament: Ornament, across: bool) -> tuple[int, int]:
+    """An ornament's midpoint in half cells: along the axis, then across it."""
+    a, b = ornament.p1, ornament.p2
+    return (a.x + b.x, a.y + b.y) if across else (a.y + b.y, a.x + b.x)
+
+
+@dataclass
+class RepeatChanges:
+    """What a repeat does: the new content of each cell it fills (a colour id or ``None``), the ornaments it removes
+    and the ones it adds (kind, colour id and holes; ids are given when they are placed)."""
+
+    cells: dict[CellKey, str | None]
+    removed: list[Ornament]
+    added: list[tuple[OrnamentKind, str, Hole, Hole]]
+
+
+def repeat_changes(project: Project, plan: RepeatPlan) -> RepeatChanges:
+    across = plan.axis is RepeatAxis.ACROSS
+    b0, b1 = plan.band
+    cells: dict[CellKey, str | None] = {}
+    for first, stop in plan.target_cells():
+        for i in range(first, stop):
+            t = 2 * i + 1
+            src = plan.source(plan.copy_at(t), t) // 2
+            for j in range(b0, b1 + 1):
+                found = project.cell_at(src, j) if across else project.cell_at(j, src)
+                cells[(i, j) if across else (j, i)] = None if found is None else found.colour_id
+    removed, sources = [], []
+    for o in project.ornaments:
+        t, c = _ornament_mid(o, across)
+        if not plan.in_band(c):
+            continue
+        if plan.start <= t <= plan.end:
+            sources.append(o)
+        elif plan.copy_at(t) is not None:
+            removed.append(o)
+    added = []
+    reach = 2 * plan.length // plan.span + 2
+    for n in range(-reach, reach + 1):
+        if n == 0:
+            continue
+        for o in sources:
+            t, _ = _ornament_mid(o, across)
+            if plan.copy_at(plan.image(n, t)) != n:
+                continue
+            if across:
+                p1, p2 = (Hole(plan.image(n, 2 * h.x) // 2, h.y) for h in (o.p1, o.p2))
+            else:
+                p1, p2 = (Hole(h.x, plan.image(n, 2 * h.y) // 2) for h in (o.p1, o.p2))
+            added.append((o.kind, o.colour_id, p1, p2))
+    added.sort(key=lambda item: HolePair(item[2], item[3]))
+    return RepeatChanges(cells, removed, added)
+
+
+def _free_ids(project: Project) -> Iterator[str]:
+    taken = {o.id for o in project.ornaments}
+    number = 0
+    while True:
+        number += 1
+        if f"o{number}" not in taken:
+            yield f"o{number}"
+
+
+def _apply_repeat(project: Project, changes: RepeatChanges) -> None:
+    for o in changes.removed:
+        project.remove_ornament(o.id)
+    for (x, y), colour_id in changes.cells.items():
+        if colour_id is None:
+            project.clear_cell(x, y)
+        elif project.cell_at(x, y) is None or project.cell_at(x, y).colour_id != colour_id:
+            project.set_cell(x, y, colour_id)
+    ids = _free_ids(project)
+    for kind, colour_id, p1, p2 in changes.added:
+        project.add_ornament(Ornament(next(ids), kind, colour_id, p1, p2))
+
+
+def repeated(project: Project, plan: RepeatPlan) -> Project:
+    """A copy of ``project`` with the repeat made: what the editor previews."""
+    copy = cropped(project, 0, 0, project.width, project.height)
+    _apply_repeat(copy, repeat_changes(copy, plan))
+    return copy
+
+
 # -- symmetry brush -----------------------------------------------------------------
 
 
@@ -633,6 +929,26 @@ class EditSession:
         self.end()
         return True
 
+    def repeat(self, spec: RepeatSpec) -> int:
+        """Make a repeat (see :func:`plan_repeat`) as one undo step; returns how many cells and ornament places changed."""
+        if self._open is not None:
+            raise ModelError(f"an edit step ({self._open.label}) is open; finish it before repeating")
+        plan = plan_repeat(self.project, spec)
+        changes = repeat_changes(self.project, plan)
+        self.begin("Repeat")
+        try:
+            change = self._open
+            places = [o.holes for o in changes.removed] + [HolePair(a, b) for _, _, a, b in changes.added]
+            for key in changes.cells:
+                self._touch_cell(change, key)
+            for holes in places:
+                self._touch_ornament(change, holes)
+            _apply_repeat(self.project, changes)
+            self._record(change, changes.cells, places)
+        finally:
+            done = self.end()
+        return 0 if done is None else len(done.cells) + len(done.ornaments)
+
     def set_fabric_count(self, count: int) -> None:
         with self.step("Fabric count"):
             change = self._change("Fabric count")
@@ -650,6 +966,16 @@ __all__ = [
     "cropped",
     "flood_cells",
     "line_cells",
+    "RepeatAxis",
+    "RepeatChanges",
+    "RepeatKind",
+    "RepeatPlan",
+    "RepeatSides",
+    "RepeatSpec",
     "pattern_extent",
+    "plan_repeat",
     "rectangle_cells",
+    "repeat_changes",
+    "repeat_position_text",
+    "repeated",
 ]
