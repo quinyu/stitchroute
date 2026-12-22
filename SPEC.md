@@ -1823,10 +1823,11 @@ Implementation choices made for amendment 19 (to confirm):
   cheapest have any turn that lies on another back step found again keeping off every back step of the band, the
   corners of the crosses it goes through chosen anew (as a unit chain's join, amendment 18). Back steps are counted
   along the whole endless band, not only over the next few units.
-- Setting: unit by unit, the default, also routes the colour with stencil chains for a flipped repeat and keeps the
-  cheapest, as with units of one and two periods. A third value of `open_repeats`, `stencil_by_stencil` ("stencil
-  by stencil" in the route panel), works a flipped repeat stencil by stencil wherever it can be, even where unit
-  chains cost less, and a clean repeat unit by unit. It is stored as the other two are, with no new schema.
+- Setting (confirmed by the user: "Keep unit by unit the default, but keep stencil as a selectable option"): unit
+  by unit, the default, also routes the colour with stencil chains for a flipped repeat and keeps the cheapest, as
+  with units of one and two periods. A third value of `open_repeats`, `stencil_by_stencil` ("stencil by stencil" in
+  the route panel), works a flipped repeat stencil by stencil wherever it can be, even where unit chains cost less,
+  and a clean repeat unit by unit. It is stored as the other two are, with no new schema.
 - An info diagnostic `open_repeat_stencils` gives each colour's chains, cost per unit, how many turns are on a cross
   on the mirror line, how many lie on no other back step, the back steps doubled and the crosses laid.
 - The user's diamond band (9 rows; 6 columns drawn, from the middle of column 0 to the middle of column 5): red turns
