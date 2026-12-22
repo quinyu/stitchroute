@@ -1,0 +1,622 @@
+"""The pattern canvas (SPEC 7): a zoomable, pannable grid that draws the pattern and its route and takes the tools.
+
+Layers, drawn bottom to top: fabric and grid (bold every 10 cells, counted from the top-left corner like the
+chart), full crosses (as stitches, the under-diagonal first, or as chart symbols on a tint), ornaments, the route
+overlay (front stitches as arrows, thread starts and ends) and the backside overlay (travel dashed: one orthogonal
+step green, a diagonal step red, a long jump orange; thread breaks marked with a red cross, colour changes with a
+blue ring). Each layer can be hidden.
+
+Mouse: the left button uses the current tool, the right button erases with it, the middle button (or the left
+button while Space is held) pans; the wheel scrolls, Ctrl+wheel zooms about the pointer.
+"""
+
+from __future__ import annotations
+
+import math
+from enum import Enum
+
+from PySide6.QtCore import QLineF, QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen, QPolygonF, QResizeEvent, QWheelEvent
+from PySide6.QtWidgets import QAbstractScrollArea, QWidget
+
+from stitchroute.core.errors import ModelError
+from stitchroute.core.geometry import Diagonal, Hole, HolePair
+from stitchroute.core.model import Project
+from stitchroute.core.route import BacksideMove, Route
+from stitchroute.editing import EditSession, SymmetryBrush, flood_cells, line_cells, rectangle_cells
+from stitchroute.export.stats import move_class
+
+from .symbols import symbol_colour, symbol_path, tint
+
+FABRIC = QColor("#faf7f0")
+GRID = QColor("#dddddd")
+GRID_BOLD = QColor("#8a8a8a")
+MOVE_COLOURS = {"orthogonal": QColor("#2e7d32"), "diagonal": QColor("#c62828"), "long_jump": QColor("#ef6c00")}
+START_COLOUR = QColor("#2e7d32")
+BREAK_COLOUR = QColor("#c62828")
+CHANGE_COLOUR = QColor("#1565c0")
+HIGHLIGHT = QColor("#00b8d4")
+
+MIN_CELL_PX = 2.0
+MAX_CELL_PX = 80.0
+ZOOM_STEP = 1.25
+MARGIN_PX = 12
+
+
+class Tool(Enum):
+    PAINT = "paint"
+    SLASH = "slash"
+    BACKSLASH = "backslash"
+    EDGE_HORIZONTAL = "edge_horizontal"
+    EDGE_VERTICAL = "edge_vertical"
+    ERASE = "erase"
+    RECTANGLE = "rectangle"
+    LINE = "line"
+    FLOOD = "flood"
+
+    @property
+    def label(self) -> str:
+        return {
+            "paint": "Full cross",
+            "slash": "Half stitch /",
+            "backslash": "Half stitch \\",
+            "edge_horizontal": "Backstitch —",
+            "edge_vertical": "Backstitch |",
+            "erase": "Erase",
+            "rectangle": "Rectangle fill",
+            "line": "Line fill",
+            "flood": "Flood fill",
+        }[self.value]
+
+    @property
+    def is_ornament(self) -> bool:
+        return self in (Tool.SLASH, Tool.BACKSLASH, Tool.EDGE_HORIZONTAL, Tool.EDGE_VERTICAL)
+
+
+LAYERS = ("crosses", "ornaments", "route", "backside")
+
+
+class PatternCanvas(QAbstractScrollArea):
+    """Draws an :class:`EditSession`'s project and its route; edits go through the session."""
+
+    hovered = Signal(str)  # what is under the pointer, for the status bar
+    message = Signal(str)  # an edit that could not be made, and why
+    zoomChanged = Signal(float)
+
+    def __init__(self, session: EditSession, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.session = session
+        self.cell_px = 20.0
+        self.tool = Tool.PAINT
+        self.colour_id: str | None = None
+        self.brush = SymmetryBrush.OFF
+        self.layers = {name: True for name in LAYERS}
+        self.show_symbols = False
+        self.route: Route | None = None
+        self.selected_thread: int | None = None
+        self.highlight: Hole | None = None
+        self._stroke: tuple[Qt.MouseButton, QPointF] | None = None  # button and press point (content pixels)
+        self._last_cell: tuple[int, int] | None = None
+        self._preview: list[tuple[int, int]] = []
+        self._pan: QPoint | None = None
+        self._space = False
+        self.setMouseTracking(True)
+        self.viewport().setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._update_scrollbars()
+
+    # -- project and view ---------------------------------------------------------
+
+    @property
+    def project(self) -> Project:
+        return self.session.project
+
+    def set_session(self, session: EditSession) -> None:
+        self.session = session
+        self.route = None
+        self.selected_thread = None
+        self.highlight = None
+        if not self.brush.available(self.project.width, self.project.height):
+            self.brush = SymmetryBrush.OFF
+        self._update_scrollbars()
+        self.viewport().update()
+
+    def set_route(self, route: Route | None) -> None:
+        self.route = route
+        if route is None or (self.selected_thread is not None and self.selected_thread >= len(route.threads)):
+            self.selected_thread = None
+        self.viewport().update()
+
+    def set_layer(self, name: str, visible: bool) -> None:
+        self.layers[name] = visible
+        self.viewport().update()
+
+    def content_size(self) -> tuple[int, int]:
+        p = self.project
+        return (math.ceil(p.width * self.cell_px) + 2 * MARGIN_PX, math.ceil(p.height * self.cell_px) + 2 * MARGIN_PX)
+
+    def _update_scrollbars(self) -> None:
+        width, height = self.content_size()
+        view = self.viewport().size()
+        for bar, total, page in ((self.horizontalScrollBar(), width, view.width()),
+                                 (self.verticalScrollBar(), height, view.height())):
+            bar.setRange(0, max(0, total - page))
+            bar.setPageStep(max(1, page))
+            bar.setSingleStep(max(1, round(self.cell_px)))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._update_scrollbars()
+
+    def _offset(self) -> QPointF:
+        """Content pixels at the viewport's top-left corner; a grid smaller than the view is centred in it."""
+        width, height = self.content_size()
+        view = self.viewport().size()
+        return QPointF(
+            self.horizontalScrollBar().value() - max(0, (view.width() - width) // 2),
+            self.verticalScrollBar().value() - max(0, (view.height() - height) // 2),
+        )
+
+    def to_grid(self, point: QPointF) -> QPointF:
+        """A viewport point in grid units (holes are whole numbers)."""
+        content = point + self._offset()
+        return QPointF((content.x() - MARGIN_PX) / self.cell_px, (content.y() - MARGIN_PX) / self.cell_px)
+
+    def to_view(self, x: float, y: float) -> QPointF:
+        """A grid point (in grid units) in viewport pixels."""
+        return QPointF(MARGIN_PX + x * self.cell_px, MARGIN_PX + y * self.cell_px) - self._offset()
+
+    def cell_at(self, point: QPointF) -> tuple[int, int] | None:
+        g = self.to_grid(point)
+        x, y = math.floor(g.x()), math.floor(g.y())
+        return (x, y) if self.project.contains_cell(x, y) else None
+
+    def edge_at(self, point: QPointF, horizontal: bool) -> HolePair | None:
+        """The nearest horizontal (or vertical) cell edge to ``point``, if it is on the grid."""
+        g = self.to_grid(point)
+        if horizontal:
+            x, y = math.floor(g.x()), round(g.y())
+            pair = HolePair(Hole(x, y), Hole(x + 1, y))
+        else:
+            x, y = round(g.x()), math.floor(g.y())
+            pair = HolePair(Hole(x, y), Hole(x, y + 1))
+        p = self.project
+        return pair if p.contains_hole(pair.a) and p.contains_hole(pair.b) else None
+
+    def near_edge(self, point: QPointF) -> HolePair | None:
+        """The cell edge within a fifth of a cell of ``point``, if any (the nearer one at a corner)."""
+        g = self.to_grid(point)
+        fx, fy = g.x() - math.floor(g.x()), g.y() - math.floor(g.y())
+        dx, dy = min(fx, 1 - fx), min(fy, 1 - fy)
+        if min(dx, dy) > 0.2:
+            return None
+        return self.edge_at(point, horizontal=dy <= dx)
+
+    def set_zoom(self, cell_px: float, anchor: QPointF | None = None) -> None:
+        """Zoom to ``cell_px`` pixels a cell, keeping the grid point under ``anchor`` (default: the centre) still."""
+        cell_px = min(MAX_CELL_PX, max(MIN_CELL_PX, cell_px))
+        if anchor is None:
+            anchor = QPointF(self.viewport().width() / 2, self.viewport().height() / 2)
+        fixed = self.to_grid(anchor)
+        self.cell_px = cell_px
+        self._update_scrollbars()
+        target = QPointF(MARGIN_PX + fixed.x() * cell_px, MARGIN_PX + fixed.y() * cell_px) - anchor
+        self.horizontalScrollBar().setValue(round(target.x()))
+        self.verticalScrollBar().setValue(round(target.y()))
+        self.viewport().update()
+        self.zoomChanged.emit(cell_px)
+
+    def zoom_in(self) -> None:
+        self.set_zoom(self.cell_px * ZOOM_STEP)
+
+    def zoom_out(self) -> None:
+        self.set_zoom(self.cell_px / ZOOM_STEP)
+
+    def zoom_to_fit(self) -> None:
+        p, view = self.project, self.viewport().size()
+        fit = min((view.width() - 2 * MARGIN_PX - 2) / p.width, (view.height() - 2 * MARGIN_PX - 2) / p.height)
+        self.set_zoom(max(MIN_CELL_PX, fit))
+
+    def show_location(self, hole: Hole | None) -> None:
+        """Mark ``hole`` and scroll it to the middle of the view."""
+        self.highlight = hole
+        if hole is not None:
+            centre = QPointF(MARGIN_PX + hole.x * self.cell_px, MARGIN_PX + hole.y * self.cell_px)
+            self.horizontalScrollBar().setValue(round(centre.x() - self.viewport().width() / 2))
+            self.verticalScrollBar().setValue(round(centre.y() - self.viewport().height() / 2))
+        self.viewport().update()
+
+    # -- input --------------------------------------------------------------------
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        if event.key() == Qt.Key.Key_Space and not event.isAutoRepeat():
+            self._space = True
+            self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
+            return
+        super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        if event.key() == Qt.Key.Key_Space and not event.isAutoRepeat():
+            self._space = False
+            self.viewport().unsetCursor()
+            return
+        super().keyReleaseEvent(event)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            steps = event.angleDelta().y() / 120
+            if steps:
+                self.set_zoom(self.cell_px * ZOOM_STEP**steps, event.position())
+            event.accept()
+            return
+        super().wheelEvent(event)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        button = event.button()
+        if button == Qt.MouseButton.MiddleButton or (button == Qt.MouseButton.LeftButton and self._space):
+            self._pan = event.position().toPoint()
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+            return
+        if button not in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton) or self._stroke is not None:
+            return
+        erase = button == Qt.MouseButton.RightButton or self.tool is Tool.ERASE
+        if not erase and self.colour_id is None:
+            self.message.emit("Add a colour to the palette first.")
+            return
+        self._stroke = (button, event.position())
+        self._last_cell = None
+        self.session.begin(self.tool.label if not erase else "Erase")
+        if self.tool in (Tool.RECTANGLE, Tool.LINE):
+            self._update_preview(event.position())
+        else:
+            self._apply_at(event.position(), erase)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if self._pan is not None:
+            delta = event.position().toPoint() - self._pan
+            self._pan = event.position().toPoint()
+            self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - delta.x())
+            self.verticalScrollBar().setValue(self.verticalScrollBar().value() - delta.y())
+            return
+        self.hovered.emit(self.describe(event.position()))
+        if self._stroke is None:
+            return
+        button, _ = self._stroke
+        if self.tool in (Tool.RECTANGLE, Tool.LINE):
+            self._update_preview(event.position())
+        elif self.tool is not Tool.FLOOD:
+            self._apply_at(event.position(), button == Qt.MouseButton.RightButton or self.tool is Tool.ERASE)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if self._pan is not None and event.button() in (Qt.MouseButton.MiddleButton, Qt.MouseButton.LeftButton):
+            self._pan = None
+            if self._space:
+                self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
+            else:
+                self.viewport().unsetCursor()
+            return
+        if self._stroke is None or event.button() != self._stroke[0]:
+            return
+        button, _ = self._stroke
+        erase = button == Qt.MouseButton.RightButton or self.tool is Tool.ERASE
+        try:
+            if self.tool in (Tool.RECTANGLE, Tool.LINE):
+                self._update_preview(event.position())
+                self._fill(self._preview, erase)
+        finally:
+            self._stroke = None
+            self._preview = []
+            self.session.end()
+            self.viewport().update()
+
+    def _cells(self, cells: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        p = self.project
+        return self.brush.cells(cells, p.width, p.height)
+
+    def _fill(self, cells: list[tuple[int, int]], erase: bool) -> None:
+        cells = self._cells(cells)
+        try:
+            if erase:
+                self.session.erase(cells)
+            else:
+                self.session.paint(cells, self.colour_id)
+        except ModelError as exc:
+            self.message.emit(str(exc))
+
+    def _apply_at(self, point: QPointF, erase: bool) -> None:
+        """One press or drag position of a stroke with the current tool."""
+        p = self.project
+        tool = self.tool
+        try:
+            if tool.is_ornament:
+                if tool in (Tool.SLASH, Tool.BACKSLASH):
+                    cell = self.cell_at(point)
+                    if cell is None:
+                        return
+                    diagonal = Diagonal.SLASH if tool is Tool.SLASH else Diagonal.BACKSLASH
+                    pair = diagonal.hole_pair(*cell)
+                else:
+                    pair = self.edge_at(point, horizontal=tool is Tool.EDGE_HORIZONTAL)
+                    if pair is None:
+                        return
+                pairs = self.brush.hole_pairs([pair], p.width, p.height)
+                if erase:
+                    self.session.remove_ornaments(pairs)
+                else:
+                    self.session.place_ornaments(pairs, self.colour_id)
+                return
+            cell = self.cell_at(point)
+            if tool is Tool.ERASE or (erase and tool is Tool.PAINT):
+                edge = self.near_edge(point)
+                if edge is not None and p.ornament_at(edge) is not None:
+                    self.session.remove_ornaments(self.brush.hole_pairs([edge], p.width, p.height))
+                    return
+            if cell is None:
+                return
+            if tool is Tool.FLOOD:
+                region = flood_cells(p, cell)
+                self._fill(region, erase)
+                return
+            cells = line_cells(self._last_cell, cell) if self._last_cell is not None else [cell]
+            self._last_cell = cell
+            self._fill(cells, erase or tool is Tool.ERASE)
+        except ModelError as exc:
+            self.message.emit(str(exc))
+
+    def _update_preview(self, point: QPointF) -> None:
+        assert self._stroke is not None
+        start = self.cell_at(self._stroke[1]) or self._clamped_cell(self._stroke[1])
+        end = self.cell_at(point) or self._clamped_cell(point)
+        shape = rectangle_cells if self.tool is Tool.RECTANGLE else line_cells
+        self._preview = shape(start, end)
+        self.viewport().update()
+
+    def _clamped_cell(self, point: QPointF) -> tuple[int, int]:
+        g = self.to_grid(point)
+        p = self.project
+        return (min(p.width - 1, max(0, math.floor(g.x()))), min(p.height - 1, max(0, math.floor(g.y()))))
+
+    def describe(self, point: QPointF) -> str:
+        """The status-bar text for the pointer at ``point``: the cell (counted from 1, as on the chart) and what is in it."""
+        cell = self.cell_at(point)
+        if cell is None:
+            return ""
+        x, y = cell
+        p = self.project
+        parts = [f"column {x + 1}, row {y + 1}"]
+        cross = p.cell_at(x, y)
+        if cross is not None:
+            parts.append(f"full cross {p.colour(cross.colour_id).name}")
+        for ornament in p.diagonal_ornaments_in_cell(x, y):
+            parts.append(f"half stitch {ornament.orientation.glyph} {p.colour(ornament.colour_id).name} ({ornament.id})")
+        edge = self.near_edge(point)
+        if edge is not None:
+            ornament = p.ornament_at(edge)
+            if ornament is not None:
+                parts.append(f"backstitch {edge} {p.colour(ornament.colour_id).name} ({ornament.id})")
+        return "; ".join(parts)
+
+    # -- drawing ------------------------------------------------------------------
+
+    def _visible_cells(self) -> tuple[int, int, int, int]:
+        p = self.project
+        top_left = self.to_grid(QPointF(0, 0))
+        bottom_right = self.to_grid(QPointF(self.viewport().width(), self.viewport().height()))
+        return (
+            max(0, math.floor(top_left.x())),
+            max(0, math.floor(top_left.y())),
+            min(p.width, math.ceil(bottom_right.x())),
+            min(p.height, math.ceil(bottom_right.y())),
+        )
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        p = self.project
+        painter = QPainter(self.viewport())
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.viewport().rect(), QColor("#ffffff"))
+        size = self.cell_px
+        corner = self.to_view(0, 0)
+        painter.fillRect(QRectF(corner.x(), corner.y(), p.width * size, p.height * size), FABRIC)
+        x0, y0, x1, y1 = self._visible_cells()
+        cells = self._cells_in(x0, y0, x1, y1)
+        if self.layers["crosses"] and self.show_symbols:
+            for cell in cells:
+                c = self.to_view(cell.x, cell.y)
+                painter.fillRect(QRectF(c.x(), c.y(), size, size), tint(p.colour(cell.colour_id)))
+        self._draw_grid(painter, x0, y0, x1, y1)
+        if self.layers["crosses"]:
+            if self.show_symbols:
+                self._draw_symbols(painter, cells)
+            else:
+                self._draw_stitches(painter, cells)
+        if self.layers["ornaments"]:
+            self._draw_ornaments(painter, x0, y0, x1, y1)
+        if self.route is not None and self.layers["backside"]:
+            self._draw_backside(painter)
+        if self.route is not None and self.layers["route"]:
+            self._draw_front(painter)
+        self._draw_preview(painter)
+        if self.highlight is not None:
+            painter.setPen(QPen(HIGHLIGHT, max(2.0, size * 0.12)))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(self.to_view(self.highlight.x, self.highlight.y), max(6.0, size * 0.6), max(6.0, size * 0.6))
+        painter.end()
+
+    def _cells_in(self, x0: int, y0: int, x1: int, y1: int):
+        """The full crosses in the visible cells: looked up one by one when little of the grid shows."""
+        p = self.project
+        if 4 * (x1 - x0) * (y1 - y0) < p.width * p.height:
+            return [c for y in range(y0, y1) for x in range(x0, x1) if (c := p.cell_at(x, y)) is not None]
+        return [c for c in p.cells if x0 <= c.x < x1 and y0 <= c.y < y1]
+
+    def _draw_grid(self, painter: QPainter, x0: int, y0: int, x1: int, y1: int) -> None:
+        p = self.project
+        top, bottom = self.to_view(0, 0).y(), self.to_view(0, p.height).y()
+        left, right = self.to_view(0, 0).x(), self.to_view(p.width, 0).x()
+        thin = self.cell_px >= 5
+        for x in range(x0, x1 + 1):
+            if x % 10 == 0 or x == p.width or thin:
+                bold = x % 10 == 0 or x == p.width
+                painter.setPen(QPen(GRID_BOLD if bold else GRID, 1.4 if bold else 1))
+                vx = self.to_view(x, 0).x()
+                painter.drawLine(QLineF(vx, top, vx, bottom))
+        for y in range(y0, y1 + 1):
+            if y % 10 == 0 or y == p.height or thin:
+                bold = y % 10 == 0 or y == p.height
+                painter.setPen(QPen(GRID_BOLD if bold else GRID, 1.4 if bold else 1))
+                vy = self.to_view(0, y).y()
+                painter.drawLine(QLineF(left, vy, right, vy))
+
+    def _diagonal_line(self, x: int, y: int, diagonal: Diagonal, inset: float) -> QLineF:
+        pair = diagonal.hole_pair(x, y)
+        a, b = self.to_view(pair.a.x, pair.a.y), self.to_view(pair.b.x, pair.b.y)
+        line = QLineF(a, b)
+        shrink = inset * self.cell_px * math.sqrt(2)
+        if line.length() > 2 * shrink:
+            unit = line.unitVector()
+            d = QPointF(unit.dx() * shrink, unit.dy() * shrink)
+            line = QLineF(a + d, b - d)
+        return line
+
+    def _draw_stitches(self, painter: QPainter, cells) -> None:
+        p = self.project
+        size = self.cell_px
+        settings = p.route_settings
+        if size < 5:
+            for cell in cells:
+                c = self.to_view(cell.x, cell.y)
+                painter.fillRect(QRectF(c.x(), c.y(), size, size), QColor(p.colour(cell.colour_id).rgb))
+            return
+        width = max(1.5, size * 0.2)
+        for cell in cells:
+            colour = QColor(p.colour(cell.colour_id).rgb)
+            painter.setPen(QPen(colour.darker(135), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(self._diagonal_line(cell.x, cell.y, settings.under_diagonal, 0.12))
+            painter.setPen(QPen(colour, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(self._diagonal_line(cell.x, cell.y, settings.over_diagonal, 0.12))
+
+    def _draw_symbols(self, painter: QPainter, cells) -> None:
+        p = self.project
+        size = self.cell_px
+        if size < 6:
+            return
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        pens = {}
+        for colour in p.colours:
+            pens[colour.id] = QPen(symbol_colour(colour), max(1.0, size / 14), Qt.PenStyle.SolidLine,
+                                   Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        for cell in cells:
+            c = self.to_view(cell.x + 0.5, cell.y + 0.5)
+            painter.setPen(pens[cell.colour_id])
+            painter.drawPath(symbol_path(p.colour(cell.colour_id).symbol, c.x(), c.y(), size * 0.66))
+
+    def _draw_ornaments(self, painter: QPainter, x0: int, y0: int, x1: int, y1: int) -> None:
+        p = self.project
+        width = max(1.5, self.cell_px * 0.16)
+        for ornament in p.ornaments:
+            a, b = ornament.p1, ornament.p2
+            if max(a.x, b.x) < x0 or min(a.x, b.x) > x1 or max(a.y, b.y) < y0 or min(a.y, b.y) > y1:
+                continue
+            colour = QColor(p.colour(ornament.colour_id).rgb)
+            if self.show_symbols:
+                colour = colour.darker(140)
+            painter.setPen(QPen(colour, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            if ornament.orientation is not None:
+                (x, y), diagonal = ornament.diagonal_cell()
+                painter.drawLine(self._diagonal_line(x, y, diagonal, 0.1))
+            else:
+                painter.drawLine(QLineF(self.to_view(a.x, a.y), self.to_view(b.x, b.y)))
+
+    def _thread_alpha(self, index: int) -> int:
+        return 255 if self.selected_thread is None or self.selected_thread == index else 45
+
+    def _draw_front(self, painter: QPainter) -> None:
+        assert self.route is not None
+        p = self.project
+        size = self.cell_px
+        width = max(1.0, size * 0.07)
+        arrows = size >= 14
+        for index, thread in enumerate(self.route.threads):
+            colour = QColor(p.colour(thread.colour_id).rgb).darker(190) if p.has_colour(thread.colour_id) else QColor("#000")
+            colour.setAlpha(self._thread_alpha(index))
+            pen = QPen(colour, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen)
+            painter.setBrush(colour)
+            for segment in thread.segments:
+                a, b = self.to_view(segment.p1.x, segment.p1.y), self.to_view(segment.p2.x, segment.p2.y)
+                line = QLineF(a, b)
+                painter.drawLine(line)
+                if arrows:
+                    self._arrow_head(painter, line, size * 0.22)
+            start, end = thread.start_hole, thread.end_hole
+            if start is not None and end is not None and size >= 8:
+                marker = max(3.0, size * 0.16)
+                ring = QColor(START_COLOUR)
+                ring.setAlpha(self._thread_alpha(index))
+                painter.setPen(QPen(ring, max(1.2, size * 0.06)))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(self.to_view(start.x, start.y), marker, marker)
+                painter.setPen(QPen(colour, max(1.2, size * 0.06)))
+                e = self.to_view(end.x, end.y)
+                painter.drawRect(QRectF(e.x() - marker, e.y() - marker, 2 * marker, 2 * marker))
+
+    @staticmethod
+    def _arrow_head(painter: QPainter, line: QLineF, length: float) -> None:
+        if line.length() < 1e-6:
+            return
+        unit = line.unitVector()
+        ux, uy = unit.dx(), unit.dy()
+        tip = line.p2() - QPointF(ux, uy) * (line.length() * 0.15)
+        base = tip - QPointF(ux, uy) * length
+        normal = QPointF(-uy, ux) * (length * 0.45)
+        painter.drawPolygon(QPolygonF([tip, base + normal, base - normal]))
+
+    def _draw_backside(self, painter: QPainter) -> None:
+        assert self.route is not None
+        size = self.cell_px
+        width = max(1.0, size * 0.07)
+        previous_colour = None
+        for index, thread in enumerate(self.route.threads):
+            alpha = self._thread_alpha(index)
+            for item in thread.items:
+                if not isinstance(item, BacksideMove):
+                    continue
+                colour = QColor(MOVE_COLOURS[move_class(item)])
+                colour.setAlpha(alpha)
+                pen = QPen(colour, width, Qt.PenStyle.DashLine, Qt.PenCapStyle.FlatCap)
+                painter.setPen(pen)
+                points = [self.to_view(h.x, h.y) for h in item.path]
+                for a, b in zip(points, points[1:]):
+                    painter.drawLine(QLineF(a, b))
+            start = thread.start_hole
+            if start is not None and index > 0 and size >= 8:
+                c = self.to_view(start.x, start.y)
+                r = max(3.0, size * 0.22)
+                if thread.colour_id == previous_colour:
+                    mark = QColor(BREAK_COLOUR)
+                    mark.setAlpha(alpha)
+                    painter.setPen(QPen(mark, max(1.5, size * 0.08)))
+                    painter.drawLine(QLineF(c.x() - r, c.y() - r, c.x() + r, c.y() + r))
+                    painter.drawLine(QLineF(c.x() - r, c.y() + r, c.x() + r, c.y() - r))
+                else:
+                    mark = QColor(CHANGE_COLOUR)
+                    mark.setAlpha(alpha)
+                    painter.setPen(QPen(mark, max(1.5, size * 0.08)))
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    painter.drawEllipse(c, r, r)
+            previous_colour = thread.colour_id
+
+    def _draw_preview(self, painter: QPainter) -> None:
+        if not self._preview or self._stroke is None:
+            return
+        p = self.project
+        erase = self._stroke[0] == Qt.MouseButton.RightButton or self.tool is Tool.ERASE
+        colour = QColor("#000000") if erase or self.colour_id is None else QColor(p.colour(self.colour_id).rgb)
+        colour.setAlpha(90)
+        size = self.cell_px
+        for x, y in self._cells(self._preview):
+            c = self.to_view(x, y)
+            painter.fillRect(QRectF(c.x(), c.y(), size, size), colour)
+
+
+__all__ = ["LAYERS", "PatternCanvas", "Tool"]

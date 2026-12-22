@@ -49,6 +49,18 @@ report pages with stitch counts, thread lengths, move classes and the
 symmetry report, and an optional step table. Route files are read back
 strictly (route schema 3). The output is byte for byte reproducible.
 
+Milestone 6 is the editor (`stitchroute`, or `python -m stitchroute`): a
+zoomable, pannable canvas with bold lines every 10 cells, drawn as stitches
+or as chart symbols; tools for full crosses, half stitches, backstitches,
+erasing, rectangle, line and flood fills, and a symmetry brush (mirrors and
+turns about the grid centre) that works with every tool; layers for crosses,
+ornaments, the route and the backside; undo and redo; the palette with the
+thread key; and the route panel: the settings, "Compute needle solution"
+(in the background), the threads grouped by colour, the cost breakdown and
+the warnings. A route is shown only while the pattern is as it was routed.
+PDF and route JSON export are in the File menu. Amendment 10 lists the
+choices. Replay comes in milestone 7.
+
 ## Running
 
 ```bash
@@ -61,8 +73,9 @@ stitchroute            # or: python -m stitchroute [project.json]
 ```
 
 The core has no dependencies. PySide6 is only needed for the GUI and
-ReportLab only for `export-pdf`; the GUI and PDF tests are skipped without
-them (the PDF tests also need pypdf). Hypothesis runs
+ReportLab only for PDF export; the GUI and PDF tests are skipped without
+them (the PDF tests also need pypdf, the editor tests pytest-qt). The GUI
+tests run on Qt's offscreen platform. Hypothesis runs
 derandomised (`tests/conftest.py`), so the suite has no random examples.
 
 ## Layout
@@ -96,7 +109,15 @@ src/stitchroute/
     chart_pdf.py     cover and chart pages
     route_pdf.py     route, report and step-table pages
     pdf.py           render_pdf
-  gui/             PySide6 only: app.py, main_window.py, chart_view.py
+  editing.py       headless edit session: undo steps, fill shapes, symmetry brush
+  gui/             PySide6 only
+    app.py           entry point
+    main_window.py   menus, tools, docks, files, background routing, export
+    canvas.py        zoom, pan, layers, route and backside overlays, tool strokes
+    palette_panel.py palette and thread key
+    route_panel.py   settings, compute, summary, threads, warnings; the routing job
+    dialogs.py       new project, colour, properties, PDF options
+    symbols.py       chart symbols as Qt paths
   cli.py           python -m stitchroute.cli validate | route | export-pdf
 tests/
   fixtures/        text-grid fixtures and the project JSON generated from them

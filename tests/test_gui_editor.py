@@ -1,0 +1,372 @@
+"""The GUI editor (SPEC 7 and 11): tools on the canvas, undo, the route panel, layers, files and PDF export.
+
+Driven with pytest-qt on the offscreen platform; skipped when PySide6 or pytest-qt is not installed.
+"""
+
+import os
+import threading
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6.QtWidgets")
+pytest.importorskip("pytestqt")
+
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QColor, QMouseEvent, QWheelEvent  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from support import BLUE, RED  # noqa: E402
+
+from stitchroute.core import serialization  # noqa: E402
+from stitchroute.core.errors import RoutingError  # noqa: E402
+from stitchroute.core.geometry import Diagonal, Hole, HolePair  # noqa: E402
+from stitchroute.core.model import SYMBOL_SHAPES, Colour, OrnamentKind, Project  # noqa: E402
+from stitchroute.editing import SymmetryBrush  # noqa: E402
+from stitchroute.gui import route_panel  # noqa: E402
+from stitchroute.gui.canvas import Tool  # noqa: E402
+from stitchroute.gui.main_window import MainWindow  # noqa: E402
+from stitchroute.gui.symbols import colour_icon, symbol_path  # noqa: E402
+
+LEFT, RIGHT, NONE = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton, Qt.MouseButton.NoButton
+
+
+@pytest.fixture
+def window(qtbot):
+    """A window on an empty 8 x 6 project in red and blue; closed without asking about unsaved changes."""
+    w = MainWindow(Project(8, 6, name="Sampler", colours=[RED, BLUE]))
+    w.resize(1200, 800)
+    w.show()
+    qtbot.waitExposed(w)
+    w.canvas.set_zoom(30)
+    yield w
+    w.session.mark_saved()
+    w.close()
+    w.deleteLater()
+
+
+def at(w, x: float, y: float) -> QPointF:
+    """The viewport point of grid point ``(x, y)`` (a cell's centre is ``x + 0.5``)."""
+    return w.canvas.to_view(x, y)
+
+
+def send(w, kind, point: QPointF, button, buttons) -> None:
+    event = QMouseEvent(kind, point, w.canvas.viewport().mapToGlobal(point), button, buttons, Qt.KeyboardModifier.NoModifier)
+    QApplication.sendEvent(w.canvas.viewport(), event)
+
+
+def stroke(w, points: list[QPointF], button=LEFT) -> None:
+    """Press at the first point, drag through the rest, release at the last."""
+    send(w, QEvent.Type.MouseButtonPress, points[0], button, button)
+    for p in points[1:]:
+        send(w, QEvent.Type.MouseMove, p, NONE, button)
+    send(w, QEvent.Type.MouseButtonRelease, points[-1], button, NONE)
+
+
+def click_cell(w, x: int, y: int, button=LEFT) -> None:
+    stroke(w, [at(w, x + 0.5, y + 0.5)], button)
+
+
+def crosses(w) -> dict:
+    return {c.position: c.colour_id for c in w.project.cells}
+
+
+def wait_for_route(qtbot, w) -> None:
+    w.compute_route()
+    qtbot.waitUntil(lambda: w.route is not None, timeout=60000)
+
+
+# -- the smoke test of SPEC 11 --------------------------------------------------------
+
+
+def test_create_paint_compute_and_export(qtbot, window, tmp_path):
+    w = window
+    assert w.canvas.colour_id == "red"  # the first palette colour
+    stroke(w, [at(w, 1.5, 1.5), at(w, 2.5, 1.5), at(w, 3.5, 1.5)])
+    assert crosses(w) == {(1, 1): "red", (2, 1): "red", (3, 1): "red"}
+    assert w.windowTitle().startswith("*Sampler")
+    assert w.undo_action.text() == "&Undo Full cross"
+    w.undo_action.trigger()
+    assert crosses(w) == {}
+    w.redo_action.trigger()
+    assert len(crosses(w)) == 3
+    assert not w.export_pdf_action.isEnabled()
+
+    wait_for_route(qtbot, w)
+    route = w.route
+    assert len(route.threads) == 1 and w.export_pdf_action.isEnabled()
+    assert w.route_panel.status.text() == "The route is current."
+    assert "1 thread(s), 0 colour change(s)" in w.route_panel.summary.text()
+    group = w.route_panel.threads.topLevelItem(0)
+    assert group.text(0) == "Red (1)" and group.child(0).text(0) == "1: first"
+    assert w.palette_panel.table.item(0, 4).text() == "1"  # the thread key
+
+    pdf = tmp_path / "sampler.pdf"
+    assert w.export_pdf(pdf, step_table=True)
+    from pypdf import PdfReader
+
+    from stitchroute.export.layout import plan_document
+
+    pages = len(plan_document(w.project, route, step_table=True).pages)
+    assert pdf.read_bytes().startswith(b"%PDF") and len(PdfReader(pdf).pages) == pages
+    assert any(p.kind == "steps" for p in plan_document(w.project, route, step_table=True).pages)
+
+
+# -- tools ----------------------------------------------------------------------------
+
+
+def test_ornament_tools(window):
+    w = window
+    w.set_tool(Tool.SLASH)
+    click_cell(w, 2, 2)
+    (half,) = w.project.diagonal_ornaments_in_cell(2, 2)
+    assert half.orientation is Diagonal.SLASH and half.colour_id == "red"
+    w.set_tool(Tool.BACKSLASH)
+    click_cell(w, 2, 2)  # replaces the other diagonal
+    assert [o.orientation for o in w.project.diagonal_ornaments_in_cell(2, 2)] == [Diagonal.BACKSLASH]
+    w.set_tool(Tool.EDGE_HORIZONTAL)
+    stroke(w, [at(w, 0.5, 4.1), at(w, 1.5, 3.9), at(w, 2.5, 4.2)])  # along hole row 4
+    edges = sorted((o.p1.x, o.p1.y, o.p2.x, o.p2.y) for o in w.project.ornaments if o.kind is OrnamentKind.ORTHOGONAL)
+    assert edges == [(0, 4, 1, 4), (1, 4, 2, 4), (2, 4, 3, 4)]
+    w.set_tool(Tool.EDGE_VERTICAL)
+    stroke(w, [at(w, 5.2, 1.5)])  # near the left side of cell (5, 1)
+    assert w.project.ornament_at(HolePair(Hole(5, 1), Hole(5, 2))).kind is OrnamentKind.ORTHOGONAL
+    stroke(w, [at(w, 1.5, 4.0)], RIGHT)  # the right button removes with the current tool
+    w.set_tool(Tool.EDGE_HORIZONTAL)
+    stroke(w, [at(w, 1.5, 4.0)], RIGHT)
+    assert w.project.ornament_at(HolePair(Hole(1, 4), Hole(2, 4))) is None
+
+
+def test_fill_tools_and_erase(window):
+    w = window
+    w.set_tool(Tool.RECTANGLE)
+    stroke(w, [at(w, 1.5, 1.5), at(w, 2.5, 2.5), at(w, 3.5, 2.5)])
+    assert set(crosses(w)) == {(x, y) for x in range(1, 4) for y in range(1, 3)}
+    w.set_tool(Tool.LINE)
+    w.palette_panel.select("blue")
+    w.canvas.colour_id = "blue"
+    stroke(w, [at(w, 0.5, 5.5), at(w, 4.5, 3.5)])
+    assert [p for p, c in crosses(w).items() if c == "blue"] == [(4, 3), (2, 4), (3, 4), (0, 5), (1, 5)]
+    w.set_tool(Tool.FLOOD)
+    click_cell(w, 2, 1)  # the red rectangle becomes blue
+    assert all(c == "blue" for c in crosses(w).values())
+    w.set_tool(Tool.ERASE)
+    stroke(w, [at(w, 1.5, 1.5), at(w, 3.5, 1.5)])
+    assert not {(1, 1), (2, 1), (3, 1)} & set(crosses(w))
+    w.set_tool(Tool.PAINT)
+    click_cell(w, 0, 5, RIGHT)  # the right button erases
+    assert (0, 5) not in crosses(w)
+    assert w.session.undo_label == "Erase"
+
+
+def test_the_symmetry_brush_paints_every_image(window):
+    w = window
+    w.set_brush(SymmetryBrush.BOTH_MIRRORS)
+    click_cell(w, 1, 0)
+    assert set(crosses(w)) == {(1, 0), (6, 0), (1, 5), (6, 5)}
+    w.undo_action.trigger()
+    assert crosses(w) == {}
+    w.set_brush(SymmetryBrush.HALF_TURN)
+    w.set_tool(Tool.BACKSLASH)
+    click_cell(w, 0, 0)
+    assert {o.diagonal_cell() for o in w.project.ornaments} == {((0, 0), Diagonal.BACKSLASH), ((7, 5), Diagonal.BACKSLASH)}
+    quarter = w.brush_box.findData(SymmetryBrush.QUARTER_TURNS)
+    assert not w.brush_box.model().item(quarter).isEnabled()  # 8 x 6 is not square
+    w.set_project(Project(6, 6, colours=[RED]))
+    assert w.brush_box.model().item(quarter).isEnabled()
+
+
+def test_painting_without_a_colour_says_why(window, qtbot):
+    w = window
+    w.set_project(Project(4, 4))
+    assert w.canvas.colour_id is None
+    click_cell(w, 1, 1)
+    assert crosses(w) == {} and "Add a colour" in w.statusBar().currentMessage()
+
+
+def test_hovering_describes_the_cell(window):
+    w = window
+    click_cell(w, 2, 3)
+    send(w, QEvent.Type.MouseMove, at(w, 2.5, 3.5), NONE, NONE)
+    assert w.hover_label.text() == "column 3, row 4; full cross Red"
+
+
+# -- the route ------------------------------------------------------------------------
+
+
+def test_an_edit_makes_the_route_stale_and_undo_brings_it_back(qtbot, window):
+    w = window
+    click_cell(w, 1, 1)
+    wait_for_route(qtbot, w)
+    route = w.route
+    click_cell(w, 5, 4)
+    assert w.route is None and w.canvas.route is None and not w.export_pdf_action.isEnabled()
+    assert "changed since the last route" in w.route_panel.status.text()
+    w.undo_action.trigger()
+    assert w.route is route and w.canvas.route is route
+
+
+def test_a_route_finished_after_an_edit_is_dropped(qtbot, window, monkeypatch):
+    w = window
+    click_cell(w, 1, 1)
+    release = threading.Event()
+    real = route_panel.route_project
+
+    def slow(project):
+        release.wait(10)
+        return real(project)
+
+    monkeypatch.setattr(route_panel, "route_project", slow)
+    w.compute_route()
+    assert not w.route_panel.compute.isEnabled()
+    click_cell(w, 3, 3)
+    release.set()
+    w.wait_for_route()
+    qtbot.waitUntil(lambda: w.route_panel.compute.isEnabled(), timeout=10000)
+    assert w.route is None and "changed while the route was computed" in w.statusBar().currentMessage()
+
+
+def test_a_routing_error_is_reported(qtbot, window, monkeypatch):
+    w = window
+    click_cell(w, 1, 1)
+
+    def fail(project):
+        raise RoutingError("test_failure", "the test says no")
+
+    monkeypatch.setattr(route_panel, "route_project", fail)
+    shown = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: shown.append(args[2]))
+    w.compute_route()
+    w.wait_for_route()
+    qtbot.waitUntil(lambda: bool(shown), timeout=10000)
+    assert w.route is None and "the test says no" in w.route_panel.status.text()
+
+
+def test_the_settings_panel_edits_the_project_settings(window):
+    w = window
+    panel = w.route_panel
+    panel.spins["thread_break_cost"].setValue(15)
+    panel.over.setCurrentIndex(panel.over.findData(Diagonal.SLASH))
+    panel.max_travel.setValue(6)
+    settings = w.project.route_settings
+    assert (settings.thread_break_cost, settings.over_diagonal, settings.max_travel_length) == (15, Diagonal.SLASH, 6)
+    w.undo_action.trigger()
+    w.undo_action.trigger()
+    assert w.project.route_settings.over_diagonal is Diagonal.BACKSLASH
+    assert panel.over.currentData() is Diagonal.BACKSLASH and panel.spins["thread_break_cost"].value() == 15
+    assert not panel.mode.model().item(1).isEnabled()  # cross_first is reserved
+
+
+def test_selecting_a_thread_or_a_warning_shows_it(qtbot, window):
+    w = window
+    for x, y in ((0, 0), (7, 0), (0, 5)):  # far enough apart for thread breaks
+        click_cell(w, x, y)
+    wait_for_route(qtbot, w)
+    assert len(w.route.threads) == 3
+    tree = w.route_panel.threads
+    second = tree.topLevelItem(0).child(1)
+    tree.setCurrentItem(second)
+    assert w.canvas.selected_thread == 1
+    assert w.canvas.highlight == w.route.threads[1].start_hole
+    groups = [w.route_panel.warnings.topLevelItem(i) for i in range(w.route_panel.warnings.topLevelItemCount())]
+    (breaks,) = [g for g in groups if g.text(0) == "Thread breaks (2)"]
+    w.route_panel.warnings.itemClicked.emit(breaks.child(0), 0)
+    assert w.canvas.highlight == w.route.threads[1].start_hole
+
+
+# -- palette ------------------------------------------------------------------------
+
+
+def test_palette_buttons(window, monkeypatch):
+    w = window
+    panel = w.palette_panel
+    assert [panel.table.item(r, 0).text() for r in range(panel.table.rowCount())] == ["Red", "Blue"]
+    w.session.add_colour(Colour("green", "Green", "#00aa00", "star"))
+    assert panel.table.rowCount() == 3
+    panel.select("green")
+    panel.up_button.click()
+    assert [c.id for c in w.project.colours] == ["red", "green", "blue"]
+    click_cell(w, 1, 1)
+    assert crosses(w) == {(1, 1): "green"}
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    panel.remove_button.click()
+    assert not w.project.has_colour("green") and crosses(w) == {}
+    assert w.canvas.colour_id == "red"
+    w.undo_action.trigger()
+    assert crosses(w) == {(1, 1): "green"}
+
+
+# -- view ---------------------------------------------------------------------------
+
+
+def pixel(w, x: float, y: float) -> QColor:
+    return w.canvas.viewport().grab().toImage().pixelColor(at(w, x, y).toPoint())
+
+
+def test_layers_and_symbols(window):
+    w = window
+    click_cell(w, 2, 2)
+    assert pixel(w, 2.5, 2.5) == QColor(RED.rgb)
+    w.layer_actions["crosses"].trigger()
+    assert pixel(w, 2.5, 2.5) != QColor(RED.rgb)
+    w.layer_actions["crosses"].trigger()
+    w.symbols_action.trigger()
+    corner = pixel(w, 2.1, 2.9)  # the tint behind the symbol, away from it
+    assert corner.red() > corner.green() and corner.red() > 200
+
+
+def test_zoom(window):
+    w = window
+    w.set_project(Project(100, 100, colours=[RED]))  # larger than the view: a smaller grid stays centred
+    c = w.canvas
+    c.set_zoom(20)
+    before = c.to_grid(QPointF(200, 150))
+    wheel = QWheelEvent(
+        QPointF(200, 150), c.viewport().mapToGlobal(QPointF(200, 150)), QPoint(0, 0), QPoint(0, 120),
+        NONE, Qt.KeyboardModifier.ControlModifier, Qt.ScrollPhase.NoScrollPhase, False,
+    )
+    QApplication.sendEvent(c.viewport(), wheel)
+    assert c.cell_px == pytest.approx(25)
+    after = c.to_grid(QPointF(200, 150))
+    assert abs(after.x() - before.x()) < 0.1 and abs(after.y() - before.y()) < 0.1
+    c.set_zoom(1000)
+    assert c.cell_px == 80
+    c.zoom_to_fit()
+    assert c.cell_px * 100 <= min(c.viewport().width(), c.viewport().height())
+    assert "px a cell" in w.zoom_label.text()
+
+
+def test_every_chart_symbol_has_a_screen_shape(qtbot):
+    for shape in SYMBOL_SHAPES:
+        assert not symbol_path(shape, 10, 10, 16).isEmpty(), shape
+    assert not colour_icon(RED).isNull()
+    with pytest.raises(ValueError, match="unknown chart symbol"):
+        symbol_path("moon", 0, 0, 10)
+
+
+# -- files ----------------------------------------------------------------------------
+
+
+def test_save_open_and_unsaved_changes(window, tmp_path, monkeypatch):
+    w = window
+    click_cell(w, 1, 1)
+    path = tmp_path / "sampler.stitchroute.json"
+    assert w.save_to(path)
+    assert not w.windowTitle().startswith("*") and path.name in w.windowTitle()
+    assert serialization.load(path) == w.project
+    click_cell(w, 2, 2)
+    answers = [QMessageBox.StandardButton.Cancel]
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: answers.pop(0))
+    assert not w.confirm_discard()
+    answers.append(QMessageBox.StandardButton.Discard)
+    assert w.confirm_discard()
+    assert w.open_path(path)
+    assert crosses(w) == {(1, 1): "red"} and not w.session.can_undo
+
+
+def test_opening_a_broken_file_is_refused(window, tmp_path, monkeypatch):
+    shown = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args: shown.append(args[2]))
+    path = tmp_path / "broken.json"
+    path.write_text("{}")
+    assert not window.open_path(path)
+    assert shown and window.project.name == "Sampler"

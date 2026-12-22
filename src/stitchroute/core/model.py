@@ -621,6 +621,27 @@ class Project:
             raise ModelError(f"colour {colour_id!r} is still used by {used} stitch(es)")
         del self._colours[colour_id]
 
+    def replace_palette(self, colours: Iterable[Colour]) -> None:
+        """Replace the whole palette at once, in the given order (for reordering and undo).
+
+        Every colour a cross or an ornament uses must stay in the palette; ids and symbols must be unique.
+        """
+        new = tuple(colours)
+        if not all(isinstance(c, Colour) for c in new):
+            raise ModelError("a palette holds Colour objects only")
+        if len(new) > len(SYMBOL_SHAPES):
+            raise ModelError(f"the palette is limited to {len(SYMBOL_SHAPES)} colours, one per chart symbol")
+        ids, symbols = [c.id for c in new], [c.symbol for c in new]
+        for what, values in (("colour id", ids), ("symbol", symbols)):
+            repeated = sorted({v for v in values if values.count(v) > 1})
+            if repeated:
+                raise ModelError(f"{what} {repeated[0]!r} appears more than once in the palette")
+        used = sorted({c.colour_id for c in self._cells.values()} | {o.colour_id for o in self._ornaments.values()})
+        missing = [colour_id for colour_id in used if colour_id not in ids]
+        if missing:
+            raise ModelError(f"colour {missing[0]!r} is still used by {self.colour_usage(missing[0])} stitch(es)")
+        self._colours = {c.id: c for c in new}
+
     def colour_usage(self, colour_id: str) -> int:
         """Number of cells and ornaments that use ``colour_id``."""
         return sum(c.colour_id == colour_id for c in self._cells.values()) + sum(

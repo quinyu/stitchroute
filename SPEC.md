@@ -583,6 +583,8 @@ For each band:
 
 Use PySide6. Keep routing headless and callable from the GUI.
 
+Amendment 10 records how milestone 6 builds the main window and the route panel; the replay panel is milestone 7.
+
 ### Main window
 
 - Large zoomable/pannable canvas.
@@ -1309,3 +1311,72 @@ Implementation choices made for amendment 9 that the rulings did not cover (to c
   jump between threads is 49 cells instead of 143; every corner star is still stitched in one stretch of threads; seam
   warnings 6 to 7 (none between ring chains). `red_currant` keeps its threads in another order; the other fixtures'
   routes are unchanged. Routing `three_bands` takes about 2.7 s instead of 1.4 s.
+
+### Amendment 10: milestone 6, the GUI editor
+
+Milestone 6 builds the main window and the route panel of section 7 on a headless edit session
+(`stitchroute/editing.py`); the replay panel is milestone 7. There were no rulings beyond section 7. The model
+gains `Project.replace_palette`, which replaces the whole palette at once (for reordering and undo) under the same
+rules as the other palette methods.
+
+Implementation choices made for amendment 10 (to confirm):
+
+- Undo: every change goes through an edit session. One press-drag-release of a tool is one undo step, and so is
+  each palette edit, settings change, rename and fabric-count change. A step records, for each cell, edge or
+  diagonal it touched, what was there before and after, so undo costs what the step changed, not the pattern's
+  size. The window title shows `*` while the project differs from the saved file; undoing back to the saved state
+  clears it.
+- Stitches replace what is in their way: a full cross replaces the diagonal ornaments in its cell; a diagonal
+  ornament replaces the cell's full cross and the other diagonal's ornament; a stitch in another colour recolours
+  the one in place, and an ornament keeps its id. New ornaments get the smallest free id `o1`, `o2`, ....
+- Tools: full cross; half stitch `/` and `\` (a diagonal ornament in the cell under the pointer); backstitch
+  horizontal and vertical (an orthogonal ornament on the nearest cell edge); erase (the cell's full cross and
+  diagonal ornaments, or the edge ornament within a fifth of a cell of the pointer); rectangle fill (the box between
+  the press and release cells); line fill (the cells of the straight line between them, integer Bresenham, drawn
+  from the end that comes first in reading order so both drag directions give the same cells); flood fill (the
+  4-connected cells with the same full-cross colour, or empty like the start; cells holding a diagonal ornament
+  bound the region, and starting on one does nothing). A paint or erase drag fills the line between successive
+  pointer cells, so a fast drag leaves no gaps. The right button erases with the current tool. Fills preview the
+  cells while dragging.
+- The symmetry brush is a mode that applies to every tool, not a tool of its own. A stroke also lands on its
+  images about the centre of the grid: off, mirror left-right, mirror top-bottom, both mirrors (four images), half
+  turn, or quarter turns (four images, square grids only). A mirror turns `/` into `\`; turns keep it. Centres other
+  than the grid's are not offered.
+- Canvas: 2 to 80 pixels a cell; Ctrl+wheel zooms about the pointer, the middle button or Space with the left
+  button pans; a grid smaller than the view is centred in it. Bold lines every 10 cells, counted from the top-left
+  corner as on the chart. Full crosses are drawn as stitches (the under-diagonal darker, the over-diagonal on top)
+  or, with View > Chart symbols, as the symbols of 3.2 on a tint of their colour; below 5 pixels a cell is a filled
+  square. Layers: full crosses, ornaments, route overlay (front stitches as arrows, arrowheads from 14 pixels a
+  cell; thread start as a green ring, thread end as a square) and backside overlay (travel dashed in the PDF's move
+  colours: one orthogonal step green, a diagonal step red, a long jump orange; a thread break as a red cross, a
+  colour change as a blue ring); markers are hidden below 8 pixels a cell. Selecting a thread fades the others.
+  The status bar names the cell under the pointer as the chart numbers it (column and row from 1) and what is in it.
+- Side panel: the palette, in stitching order, with each colour's symbol, DMC code, full crosses and ornaments
+  and, while a route is current, the thread key (threads and metres of thread). The selected colour is the one the
+  tools use. Add, edit, remove and move up or down. Removing a colour still in use asks, then removes its stitches
+  in the same undo step. Colour ids are made from the name (`Dark red` gives `dark-red`, then `dark-red-2`). A new
+  project starts with one colour, Black (`#1a1a1a`, circle, DMC 310), so there is something to paint with.
+- Route panel settings: the over-diagonal and the routing mode of section 7 (`cross_first` shown but disabled), and
+  every integer cost of `RouteSettings`: the three of section 7 plus the empty-cell penalty, the colour-change
+  cost and the longest travel (0 for no limit). They are the project's settings, saved with it, and each change is
+  an undo step (typing `12` makes two).
+- Computing: the route is computed in a background thread on a copy of the project, and checked like the CLI's
+  (`validate_route` and `check_compiled`). A route is shown only while the project is as it was when the route was
+  computed; any edit hides it, and undoing back brings it back. A route that finishes after an edit is dropped with
+  a message. A routing error is shown and nothing changes.
+- Route output: a summary (threads, colour changes, front stitches, travel steps, needle steps, thread length in
+  metres, backside moves by class, backside cost with its step, diagonal, long-jump and empty-cell parts, and the
+  colour-change cost); the threads grouped by colour (number, how it starts, its stitch numbers, cost, metres); the
+  warnings grouped as the router's warnings (perfect-routing fallbacks, outlines worked before their crosses,
+  symmetry seams), thread breaks, diagonal backside moves and long jumps. Clicking a thread or a located warning
+  marks the place on the canvas. The router has no warning of its own for an ornament it could not reach by one
+  orthogonal step: such a move is listed under diagonal moves or long jumps.
+- Files and export: New, Open, the demo pattern, Save, Save As, with a question before unsaved changes are lost.
+  Export PDF (the options of section 8: the step-table checkbox, enlarged route pages, tinted symbols) and Export
+  route JSON are enabled only while a route is current; the GUI loads ReportLab only to export.
+- Not in this milestone: replay (milestone 7), resizing the grid, merging consecutive settings changes into one
+  undo step, and colour permutations in the symmetry brush.
+- Tests: `tests/test_editing.py` covers the edit session headless. `tests/test_gui_editor.py` drives the window
+  with pytest-qt (added to the `test` extra) on the offscreen platform: the smoke test of section 11 (create a
+  project, paint, compute the route, export a PDF), every tool, the symmetry brush, a stale route and its return on
+  undo, a route dropped after an edit, a routing error, the settings, the palette, the layers, zoom, files.

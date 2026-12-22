@@ -1,4 +1,4 @@
-"""Smoke tests for the GUI placeholder. Skipped when PySide6 is not installed."""
+"""Smoke tests for the GUI entry point and window. Skipped when PySide6 is not installed."""
 
 import os
 import sys
@@ -29,15 +29,18 @@ def test_main_window_shows_the_demo_chart(qapp, tmp_path):
     from stitchroute.gui.main_window import MainWindow
 
     window = MainWindow()
-    chart = window.chart
-    assert chart.project == demo_project()
+    window.resize(900, 700)
+    window.show()
+    qapp.processEvents()
+    canvas = window.canvas
+    canvas.set_zoom(30)
+    assert canvas.project == demo_project()
     assert "Demo diamond" in window.windowTitle()
 
-    image = chart.grab().toImage()
-    assert (image.width(), image.height()) == (chart.sizeHint().width(), chart.sizeHint().height())
+    image = canvas.viewport().grab().toImage()
     # The centre of rose cell (3, 3) shows the over-diagonal, drawn last in the true colour.
-    centre = int(chart.MARGIN_PX + 3.5 * chart.CELL_PX)
-    assert image.pixelColor(centre, centre) == QColor("#c2185b")
+    centre = canvas.to_view(3.5, 3.5).toPoint()
+    assert image.pixelColor(centre) == QColor("#c2185b")
 
     path = tmp_path / "p.stitchroute.json"
     serialization.save(demo_project(), path)

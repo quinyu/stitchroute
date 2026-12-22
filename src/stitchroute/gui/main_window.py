@@ -1,72 +1,429 @@
-"""Main window (placeholder): view a project, open and save project files."""
+"""The main window (SPEC 7): the canvas, the colour panel, the route panel, menus and the tool bar."""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
-from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QFileDialog, QMainWindow, QMessageBox, QScrollArea, QWidget
+from PySide6.QtCore import QThreadPool, Qt
+from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QDockWidget,
+    QFileDialog,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QScrollArea,
+    QWidget,
+)
 
 from stitchroute import __version__
 from stitchroute.core import serialization
-from stitchroute.core.errors import ProjectFormatError
+from stitchroute.core.errors import ModelError, ProjectFormatError
 from stitchroute.core.model import Project
+from stitchroute.core.route import Route
 from stitchroute.core.samples import demo_project
+from stitchroute.editing import EditSession, SymmetryBrush
+from stitchroute.export.stats import RouteStats, route_stats
 
-from .chart_view import ChartView
+from .canvas import LAYERS, PatternCanvas, Tool
+from .dialogs import ColourDialog, ExportPdfDialog, NewProjectDialog, PropertiesDialog
+from .palette_panel import PalettePanel
+from .route_panel import RouteJob, RoutePanel, RouteSignals
 
 FILE_FILTER = "stitchroute project (*.stitchroute.json *.json)"
+PDF_FILTER = "PDF (*.pdf)"
+ROUTE_FILTER = "stitchroute route (*.route.json *.json)"
+
+TOOL_KEYS = {
+    Tool.PAINT: "P",
+    Tool.SLASH: "/",
+    Tool.BACKSLASH: "\\",
+    Tool.EDGE_HORIZONTAL: "H",
+    Tool.EDGE_VERTICAL: "V",
+    Tool.ERASE: "E",
+    Tool.RECTANGLE: "R",
+    Tool.LINE: "L",
+    Tool.FLOOD: "F",
+}
+LAYER_NAMES = {"crosses": "Full crosses", "ornaments": "Ornaments", "route": "Route overlay", "backside": "Backside overlay"}
 
 
 class MainWindow(QMainWindow):
     def __init__(self, project: Project | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._path: Path | None = None
-        self.chart = ChartView(project if project is not None else demo_project())
+        self.session = EditSession(project if project is not None else demo_project())
+        self.session.listeners.append(self._project_changed)
+        self._route: Route | None = None
+        self._route_state: int | None = None
+        self._stats: RouteStats | None = None
+        self._job = 0
+        self._job_state: int | None = None
+        self._signals = RouteSignals(self)
+        self._signals.finished.connect(self._route_finished)
+        self._signals.failed.connect(self._route_failed)
+        self.pool = QThreadPool(self)
+        self.pool.setMaxThreadCount(1)
+
+        self.canvas = PatternCanvas(self.session)
+        self.setCentralWidget(self.canvas)
+        self.palette_panel = PalettePanel()
+        self.route_panel = RoutePanel()
+        left = self._dock("Colours", self.palette_panel, Qt.DockWidgetArea.LeftDockWidgetArea)
+        right = self._dock("Route", self.route_panel, Qt.DockWidgetArea.RightDockWidgetArea)
+        self.resizeDocks([left, right], [360, 400], Qt.Orientation.Horizontal)
+
+        self.palette_panel.colourSelected.connect(self._colour_selected)
+        self.palette_panel.addRequested.connect(self.add_colour_dialog)
+        self.palette_panel.editRequested.connect(self.edit_colour_dialog)
+        self.palette_panel.removeRequested.connect(self.remove_colour)
+        self.palette_panel.moveRequested.connect(self._move_colour)
+        self.route_panel.settingsEdited.connect(self._settings_edited)
+        self.route_panel.computeRequested.connect(self.compute_route)
+        self.route_panel.threadSelected.connect(self._thread_selected)
+        self.route_panel.locationSelected.connect(self.canvas.show_location)
+        self.canvas.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
+        self.canvas.hovered.connect(self._hovered)
+        self.canvas.zoomChanged.connect(self._zoomed)
+
+        self.hover_label = QLabel()
+        self.zoom_label = QLabel()
+        self.statusBar().addPermanentWidget(self.hover_label, 1)
+        self.statusBar().addPermanentWidget(self.zoom_label)
+        self._build_actions()
+        self.resize(1280, 820)
+        self._project_replaced()
+
+    def _dock(self, title: str, widget: QWidget, area: Qt.DockWidgetArea) -> QDockWidget:
         scroll = QScrollArea()
-        scroll.setWidget(self.chart)
-        scroll.setWidgetResizable(False)
-        self.setCentralWidget(scroll)
-        self._build_menus()
-        self._refresh()
-        self.resize(640, 560)
+        scroll.setWidget(widget)
+        scroll.setWidgetResizable(True)
+        dock = QDockWidget(title, self)
+        dock.setObjectName(title)
+        dock.setWidget(scroll)
+        self.addDockWidget(area, dock)
+        return dock
 
-    def _build_menus(self) -> None:
-        file_menu = self.menuBar().addMenu("&File")
-        for text, shortcut, slot in (
-            ("&Demo pattern", None, self.show_demo),
-            ("&Open…", QKeySequence.StandardKey.Open, self.open_dialog),
-            ("Save &As…", QKeySequence.StandardKey.SaveAs, self.save_as_dialog),
-            ("&Quit", QKeySequence.StandardKey.Quit, self.close),
+    # -- actions ------------------------------------------------------------------
+
+    def _action(self, text: str, slot, shortcut=None, *, checkable: bool = False) -> QAction:
+        action = QAction(text, self)
+        if shortcut is not None:
+            action.setShortcut(shortcut)
+        action.setCheckable(checkable)
+        action.triggered.connect(slot)
+        return action
+
+    def _build_actions(self) -> None:
+        bar = self.menuBar()
+        file_menu = bar.addMenu("&File")
+        self.save_action = self._action("&Save", self.save, QKeySequence.StandardKey.Save)
+        self.export_pdf_action = self._action("Export &PDF…", self.export_pdf_dialog, "Ctrl+E")
+        self.export_route_action = self._action("Export &route JSON…", self.export_route_dialog)
+        for action in (
+            self._action("&New…", self.new_dialog, QKeySequence.StandardKey.New),
+            self._action("&Open…", self.open_dialog, QKeySequence.StandardKey.Open),
+            self._action("&Demo pattern", self.show_demo),
+            None,
+            self.save_action,
+            self._action("Save &As…", self.save_as_dialog, QKeySequence.StandardKey.SaveAs),
+            None,
+            self.export_pdf_action,
+            self.export_route_action,
+            None,
+            self._action("&Quit", self.close, QKeySequence.StandardKey.Quit),
         ):
-            action = QAction(text, self)
-            if shortcut is not None:
-                action.setShortcut(shortcut)
-            action.triggered.connect(slot)
-            file_menu.addAction(action)
-        help_menu = self.menuBar().addMenu("&Help")
-        about = QAction("&About", self)
-        about.triggered.connect(self.show_about)
-        help_menu.addAction(about)
+            file_menu.addSeparator() if action is None else file_menu.addAction(action)
 
-    def _refresh(self) -> None:
-        project = self.chart.project
-        where = f" — {self._path.name}" if self._path else ""
-        self.setWindowTitle(f"stitchroute — {project.name}{where}")
-        self.statusBar().showMessage(
-            f"{project.width}×{project.height}, {len(project.colours)} colours,"
-            f" {len(project.cells)} crosses, {len(project.ornaments)} ornaments,"
-            f" over-diagonal {project.route_settings.over_diagonal.glyph}."
-            "  Placeholder GUI: viewing only."
-        )
+        edit_menu = bar.addMenu("&Edit")
+        self.undo_action = self._action("&Undo", self.undo, QKeySequence.StandardKey.Undo)
+        self.redo_action = self._action("&Redo", self.redo, QKeySequence.StandardKey.Redo)
+        edit_menu.addAction(self.undo_action)
+        edit_menu.addAction(self.redo_action)
+        edit_menu.addSeparator()
+        edit_menu.addAction(self._action("Project &properties…", self.properties_dialog))
+
+        view_menu = bar.addMenu("&View")
+        view_menu.addAction(self._action("Zoom &in", self.canvas.zoom_in, QKeySequence.StandardKey.ZoomIn))
+        view_menu.addAction(self._action("Zoom &out", self.canvas.zoom_out, QKeySequence.StandardKey.ZoomOut))
+        view_menu.addAction(self._action("Zoom to &fit", self.canvas.zoom_to_fit, "Ctrl+0"))
+        view_menu.addSeparator()
+        self.symbols_action = self._action("Chart &symbols", self._symbols_toggled, "Ctrl+M", checkable=True)
+        view_menu.addAction(self.symbols_action)
+        view_menu.addSeparator()
+        self.layer_actions: dict[str, QAction] = {}
+        for number, name in enumerate(LAYERS, start=1):
+            action = self._action(LAYER_NAMES[name], lambda checked, n=name: self.canvas.set_layer(n, checked),
+                                  f"Ctrl+{number}", checkable=True)
+            action.setChecked(True)
+            self.layer_actions[name] = action
+            view_menu.addAction(action)
+
+        tools = self.addToolBar("Tools")
+        tools.setObjectName("Tools")
+        group = QActionGroup(self)
+        self.tool_actions: dict[Tool, QAction] = {}
+        tools_menu = bar.addMenu("&Tools")
+        for tool in Tool:
+            action = self._action(tool.label, lambda checked, t=tool: self.set_tool(t), TOOL_KEYS[tool], checkable=True)
+            action.setToolTip(f"{tool.label} ({TOOL_KEYS[tool]}); the right button erases with it")
+            group.addAction(action)
+            tools.addAction(action)
+            tools_menu.addAction(action)
+            self.tool_actions[tool] = action
+        self.tool_actions[Tool.PAINT].setChecked(True)
+        tools.addSeparator()
+        tools.addWidget(QLabel(" Symmetry brush "))
+        self.brush_box = QComboBox()
+        for brush in SymmetryBrush:
+            self.brush_box.addItem(brush.label, brush)
+        self.brush_box.currentIndexChanged.connect(self._brush_chosen)
+        tools.addWidget(self.brush_box)
+        help_menu = bar.addMenu("&Help")
+        help_menu.addAction(self._action("&About", self.show_about))
+
+    def set_tool(self, tool: Tool) -> None:
+        self.canvas.tool = tool
+        self.tool_actions[tool].setChecked(True)
+
+    def set_brush(self, brush: SymmetryBrush) -> None:
+        self.brush_box.setCurrentIndex(self.brush_box.findData(brush))
+
+    def _brush_chosen(self) -> None:
+        self.canvas.brush = self.brush_box.currentData()
+
+    def _symbols_toggled(self, checked: bool) -> None:
+        self.canvas.show_symbols = checked
+        self.canvas.viewport().update()
+
+    # -- project state ------------------------------------------------------------
+
+    @property
+    def project(self) -> Project:
+        return self.session.project
+
+    @property
+    def route(self) -> Route | None:
+        """The current route: one computed for the pattern and settings as they are now, or ``None``."""
+        if self._route is not None and self._route_state == self.session.state:
+            return self._route
+        return None
 
     def set_project(self, project: Project, path: Path | None = None) -> None:
+        """Start editing ``project`` (undo history, route and selection start afresh)."""
         self._path = path
-        self.chart.set_project(project)
-        self._refresh()
+        self.session = EditSession(project)
+        self.session.listeners.append(self._project_changed)
+        self._route = self._stats = None
+        self._route_state = self._job_state = None
+        self._job += 1  # a route still being computed is for the old project
+        self.canvas.set_session(self.session)
+        self._project_replaced()
+
+    def _project_replaced(self) -> None:
+        p = self.project
+        square = p.width == p.height
+        quarter = self.brush_box.findData(SymmetryBrush.QUARTER_TURNS)
+        self.brush_box.model().item(quarter).setEnabled(square)
+        if not square and self.brush_box.currentData() is SymmetryBrush.QUARTER_TURNS:
+            self.set_brush(SymmetryBrush.OFF)
+        self.route_panel.set_busy(False)
+        self._project_changed()
+        self.canvas.zoom_to_fit()
+
+    def _project_changed(self) -> None:
+        """After every edit, undo and redo: refresh the panels, and show the route only if it is still current."""
+        route = self.route
+        if route is None:
+            self._stats = None
+        elif self._stats is None:
+            self._stats = route_stats(self.project, route)
+        self.canvas.set_route(route)
+        self.canvas.viewport().update()
+        if not self.session.in_step:
+            self.palette_panel.refresh(self.project, self._stats, self.project.fabric_count)
+            self.route_panel.show_settings(self.project.route_settings)
+            self.route_panel.show_route(self.project, route, self._stats, self._route_status())
+        self._refresh_actions()
+
+    def _route_status(self) -> str:
+        if self._job_state is not None:
+            return "Computing the needle solution…"
+        if self.route is not None:
+            return "The route is current."
+        if self._route is not None:
+            return "The pattern or the settings changed since the last route: compute it again (undo brings it back)."
+        return "No route yet: press Compute needle solution."
+
+    def _refresh_actions(self) -> None:
+        s = self.session
+        self.undo_action.setEnabled(s.can_undo)
+        self.redo_action.setEnabled(s.can_redo)
+        self.undo_action.setText(f"&Undo {s.undo_label}" if s.undo_label else "&Undo")
+        self.redo_action.setText(f"&Redo {s.redo_label}" if s.redo_label else "&Redo")
+        current = self.route is not None
+        self.export_pdf_action.setEnabled(current)
+        self.export_route_action.setEnabled(current)
+        tip = "" if current else "Compute the needle solution first."
+        self.export_pdf_action.setToolTip(tip)
+        p = self.project
+        where = f" — {self._path.name}" if self._path else ""
+        self.setWindowTitle(f"{'*' if s.dirty else ''}{p.name}{where} — stitchroute")
+
+    def _colour_selected(self, colour_id: str | None) -> None:
+        self.canvas.colour_id = colour_id
+
+    def _thread_selected(self, index: int | None) -> None:
+        self.canvas.selected_thread = index
+        self.canvas.viewport().update()
+
+    def _hovered(self, text: str) -> None:
+        self.hover_label.setText(text)
+
+    def _zoomed(self, cell_px: float) -> None:
+        self.zoom_label.setText(f"{cell_px:.0f} px a cell")
+
+    def _edit(self, action, *args, **kwargs) -> bool:
+        """Run an edit; show why if the model refuses it."""
+        try:
+            action(*args, **kwargs)
+        except ModelError as exc:
+            QMessageBox.warning(self, "Not changed", str(exc))
+            return False
+        return True
+
+    def undo(self) -> None:
+        self.session.undo()
+
+    def redo(self) -> None:
+        self.session.redo()
+
+    # -- palette and settings -------------------------------------------------------
+
+    def add_colour_dialog(self) -> None:
+        dialog = ColourDialog(self.project, None, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            try:
+                colour = dialog.colour()
+            except ModelError as exc:
+                QMessageBox.warning(self, "Not added", str(exc))
+                return
+            if self._edit(self.session.add_colour, colour):
+                self.palette_panel.select(colour.id)
+                self._colour_selected(colour.id)
+
+    def edit_colour_dialog(self, colour_id: str) -> None:
+        dialog = ColourDialog(self.project, self.project.colour(colour_id), self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            try:
+                colour = dialog.colour()
+            except ModelError as exc:
+                QMessageBox.warning(self, "Not changed", str(exc))
+                return
+            self._edit(self.session.update_colour, colour)
+
+    def remove_colour(self, colour_id: str) -> None:
+        used = self.project.colour_usage(colour_id)
+        with_stitches = False
+        if used:
+            answer = QMessageBox.question(
+                self,
+                "Remove colour",
+                f"{self.project.colour(colour_id).name} is used by {used} stitch(es). Remove them as well?",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            with_stitches = True
+        self._edit(self.session.remove_colour, colour_id, with_stitches=with_stitches)
+
+    def _move_colour(self, colour_id: str, offset: int) -> None:
+        self._edit(self.session.move_colour, colour_id, offset)
+
+    def _settings_edited(self, settings) -> None:
+        self._edit(self.session.set_route_settings, settings)
+
+    def properties_dialog(self) -> None:
+        dialog = PropertiesDialog(self.project, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            with self.session.step("Project properties"):
+                name = dialog.name.text().strip() or "Untitled"
+                if name != self.project.name:
+                    self.session.set_name(name)
+                if dialog.fabric.value() != self.project.fabric_count:
+                    self.session.set_fabric_count(dialog.fabric.value())
+
+    # -- routing ------------------------------------------------------------------
+
+    def compute_route(self) -> None:
+        """Route the project as it is now, in the background; the result shows when it is done."""
+        if self._job_state is not None or self.session.in_step:
+            return
+        self._job += 1
+        self._job_state = self.session.state
+        self.route_panel.set_busy(True)
+        self.pool.start(RouteJob(self._job, self.project, self._signals))
+
+    def wait_for_route(self, msecs: int = 60000) -> bool:
+        """Wait for the background route (for tests and scripts)."""
+        return self.pool.waitForDone(msecs)
+
+    def _route_finished(self, number: int, route: Route) -> None:
+        if number != self._job:
+            return
+        state, self._job_state = self._job_state, None
+        self.route_panel.set_busy(False)
+        if state != self.session.state:
+            self.statusBar().showMessage("The pattern changed while the route was computed; compute it again.", 8000)
+        else:
+            self._route, self._route_state, self._stats = route, state, None
+        self._project_changed()
+
+    def _route_failed(self, number: int, message: str) -> None:
+        if number != self._job:
+            return
+        self._job_state = None
+        self.route_panel.set_busy(False)
+        self._project_changed()
+        self.route_panel.status.setText(message)
+        QMessageBox.warning(self, "No route", message)
+
+    # -- files --------------------------------------------------------------------
+
+    def confirm_discard(self) -> bool:
+        """True if there are no unsaved changes, or the user saves or drops them."""
+        if not self.session.dirty:
+            return True
+        answer = QMessageBox.question(
+            self,
+            "Unsaved changes",
+            f"Save the changes to {self.project.name}?",
+            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+        )
+        if answer == QMessageBox.StandardButton.Save:
+            return self.save()
+        return answer == QMessageBox.StandardButton.Discard
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        if self.confirm_discard():
+            self._job += 1
+            self.pool.waitForDone()
+            event.accept()
+        else:
+            event.ignore()
+
+    def new_dialog(self) -> None:
+        if not self.confirm_discard():
+            return
+        dialog = NewProjectDialog(self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.set_project(dialog.project())
 
     def show_demo(self) -> None:
-        self.set_project(demo_project())
+        if self.confirm_discard():
+            self.set_project(demo_project())
 
     def open_path(self, path: Path) -> bool:
         try:
@@ -74,30 +431,93 @@ class MainWindow(QMainWindow):
         except (OSError, ProjectFormatError) as exc:
             QMessageBox.critical(self, "Cannot open project", str(exc))
             return False
-        self.set_project(project, path)
+        self.set_project(project, Path(path))
         return True
 
     def open_dialog(self) -> None:
+        if not self.confirm_discard():
+            return
         name, _ = QFileDialog.getOpenFileName(self, "Open project", "", FILE_FILTER)
         if name:
             self.open_path(Path(name))
 
-    def save_as_dialog(self) -> None:
-        name, _ = QFileDialog.getSaveFileName(self, "Save project", "", FILE_FILTER)
+    def save_to(self, path: Path) -> bool:
+        try:
+            serialization.save(self.project, path)
+        except OSError as exc:
+            QMessageBox.critical(self, "Cannot save project", str(exc))
+            return False
+        self._path = Path(path)
+        self.session.mark_saved()
+        self._refresh_actions()
+        self.statusBar().showMessage(f"Saved {self._path}", 4000)
+        return True
+
+    def save(self) -> bool:
+        if self._path is None:
+            return self.save_as_dialog()
+        return self.save_to(self._path)
+
+    def save_as_dialog(self) -> bool:
+        name, _ = QFileDialog.getSaveFileName(self, "Save project", str(self._path or ""), FILE_FILTER)
+        return bool(name) and self.save_to(Path(name))
+
+    def export_pdf(self, path: Path, *, step_table: bool = False, enlarged: bool = False, tint: bool = True) -> bool:
+        """Write the chart and the current route as PDF (SPEC 8)."""
+        route = self.route
+        if route is None:
+            QMessageBox.information(self, "Export PDF", "Compute the needle solution first.")
+            return False
+        try:
+            from stitchroute.export.layout import plan_document
+            from stitchroute.export.pdf import render_pdf
+        except ImportError as exc:
+            QMessageBox.critical(self, "Export PDF", f"PDF export needs ReportLab ({exc}): pip install 'stitchroute[pdf]'")
+            return False
+        plan = plan_document(self.project, route, step_table=step_table, enlarged=enlarged)
+        data = render_pdf(self.project, route, tint=tint, plan=plan)
+        try:
+            temporary = Path(f"{path}.tmp")
+            temporary.write_bytes(data)
+            os.replace(temporary, path)
+        except OSError as exc:
+            QMessageBox.critical(self, "Export PDF", f"Cannot write {path}: {exc}")
+            return False
+        self.statusBar().showMessage(f"Wrote {path}: {len(plan.pages)} pages", 6000)
+        return True
+
+    def export_pdf_dialog(self) -> None:
+        if self.route is None:
+            return
+        options = ExportPdfDialog(self)
+        if options.exec() != QDialog.DialogCode.Accepted:
+            return
+        suggested = (self._path.with_suffix("").with_suffix(".pdf") if self._path else Path(f"{self.project.name}.pdf"))
+        name, _ = QFileDialog.getSaveFileName(self, "Export PDF", str(suggested), PDF_FILTER)
+        if name:
+            self.export_pdf(
+                Path(name),
+                step_table=options.step_table.isChecked(),
+                enlarged=options.enlarged.isChecked(),
+                tint=options.tint.isChecked(),
+            )
+
+    def export_route_dialog(self) -> None:
+        route = self.route
+        if route is None:
+            return
+        name, _ = QFileDialog.getSaveFileName(self, "Export route", "", ROUTE_FILTER)
         if not name:
             return
         try:
-            serialization.save(self.chart.project, name)
+            serialization.save_route(route, name)
         except OSError as exc:
-            QMessageBox.critical(self, "Cannot save project", str(exc))
-            return
-        self._path = Path(name)
-        self._refresh()
+            QMessageBox.critical(self, "Export route", f"Cannot write {name}: {exc}")
 
     def show_about(self) -> None:
         QMessageBox.about(
             self,
             "About stitchroute",
             f"stitchroute {__version__}\nDeterministic needle routes for cross-stitch patterns.\n"
-            "Editing, routing, replay and PDF export come in later milestones.",
+            "Replay comes in the next milestone.",
         )

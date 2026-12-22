@@ -1,0 +1,556 @@
+"""Pattern editing without a GUI: undoable changes, fill shapes and the symmetry brush (SPEC 7, amendment 10).
+
+An :class:`EditSession` owns a :class:`~stitchroute.core.model.Project` and makes every change to it. Changes are
+grouped into steps (one press-drag-release of a tool, one palette edit, one settings change) that undo and redo as
+a whole. A step records, for each cell, edge or diagonal it touched, what was there before and after, and the
+palette and settings before and after, so undoing a large pattern costs only what the step changed.
+
+Placing a stitch replaces what is in its way: a full cross replaces the diagonal ornaments in its cell, a diagonal
+ornament replaces the cell's full cross and the other diagonal's ornament, and a stitch in another colour
+recolours the one in place, keeping an ornament's id. New ornaments get the smallest free id ``o1``, ``o2``, ....
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from enum import Enum
+
+from stitchroute.core.errors import ModelError
+from stitchroute.core.geometry import Hole, HolePair, StepKind
+from stitchroute.core.model import Cell, Colour, Ornament, OrnamentKind, Project, RouteSettings
+
+CellKey = tuple[int, int]
+
+# -- shapes -------------------------------------------------------------------------
+
+
+def rectangle_cells(a: CellKey, b: CellKey) -> list[CellKey]:
+    """Every cell of the rectangle with corners ``a`` and ``b``, row by row."""
+    (x0, x1), (y0, y1) = sorted((a[0], b[0])), sorted((a[1], b[1]))
+    return [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+
+
+def line_cells(a: CellKey, b: CellKey) -> list[CellKey]:
+    """The cells of the straight line from ``a`` to ``b``, both included, in order (Bresenham, integers only).
+
+    A row, a column or a 45-degree line is exact; any other slope steps one cell at a time along its longer axis.
+    The line is drawn from the end that comes first in reading order (row, then column), so both directions of a
+    drag give the same cells.
+    """
+    if (b[1], b[0]) < (a[1], a[0]):
+        return line_cells(b, a)[::-1]
+    (x, y), (x1, y1) = a, b
+    dx, dy = abs(x1 - x), -abs(y1 - y)
+    sx, sy = (1 if x1 > x else -1), (1 if y1 > y else -1)
+    error = dx + dy
+    cells = [(x, y)]
+    while (x, y) != (x1, y1):
+        twice = 2 * error
+        if twice >= dy:
+            error += dy
+            x += sx
+        if twice <= dx:
+            error += dx
+            y += sy
+        cells.append((x, y))
+    return cells
+
+
+def _content(project: Project, x: int, y: int) -> str | None:
+    """A cell's full-cross colour, ``""`` for a cell with a diagonal ornament, ``None`` for an empty cell."""
+    cell = project.cell_at(x, y)
+    if cell is not None:
+        return cell.colour_id
+    return "" if project.diagonal_ornaments_in_cell(x, y) else None
+
+
+def flood_cells(project: Project, start: CellKey) -> list[CellKey]:
+    """The 4-connected cells around ``start`` with the same full-cross colour, or empty like it, row by row.
+
+    Cells holding a diagonal ornament bound the region; starting on one gives no cells.
+    """
+    if not project.contains_cell(*start):
+        return []
+    target = _content(project, *start)
+    if target == "":
+        return []
+    seen = {start}
+    todo = [start]
+    while todo:
+        x, y = todo.pop()
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if n not in seen and project.contains_cell(*n) and _content(project, *n) == target:
+                seen.add(n)
+                todo.append(n)
+    return sorted(seen, key=lambda c: (c[1], c[0]))
+
+
+# -- symmetry brush -----------------------------------------------------------------
+
+
+class SymmetryBrush(Enum):
+    """Where else a stroke lands: its images under mirrors or turns about the centre of the grid."""
+
+    OFF = "off"
+    MIRROR_LEFT_RIGHT = "mirror_left_right"
+    MIRROR_TOP_BOTTOM = "mirror_top_bottom"
+    BOTH_MIRRORS = "both_mirrors"
+    HALF_TURN = "half_turn"
+    QUARTER_TURNS = "quarter_turns"
+
+    @property
+    def label(self) -> str:
+        return {
+            "off": "Off",
+            "mirror_left_right": "Mirror left-right",
+            "mirror_top_bottom": "Mirror top-bottom",
+            "both_mirrors": "Both mirrors",
+            "half_turn": "Half turn",
+            "quarter_turns": "Quarter turns",
+        }[self.value]
+
+    def available(self, width: int, height: int) -> bool:
+        """Quarter turns map the grid onto itself only when it is square."""
+        return self is not SymmetryBrush.QUARTER_TURNS or width == height
+
+    def _maps(self, width: int, height: int) -> list[Callable[[int, int], tuple[int, int]]]:
+        """The maps on doubled coordinates (a hole ``(x, y)`` is ``(2x, 2y)``, a cell's centre ``(2x+1, 2y+1)``)."""
+        if not self.available(width, height):
+            raise ModelError(f"quarter turns need a square grid, not {width}x{height}")
+        w, h = 2 * width, 2 * height
+
+        def identity(x: int, y: int) -> tuple[int, int]:
+            return (x, y)
+
+        def left_right(x: int, y: int) -> tuple[int, int]:
+            return (w - x, y)
+
+        def top_bottom(x: int, y: int) -> tuple[int, int]:
+            return (x, h - y)
+
+        def half(x: int, y: int) -> tuple[int, int]:
+            return (w - x, h - y)
+
+        def quarter(x: int, y: int) -> tuple[int, int]:  # clockwise on screen, y down
+            return (h - y, x)
+
+        def three_quarters(x: int, y: int) -> tuple[int, int]:
+            return (y, w - x)
+
+        return {
+            SymmetryBrush.OFF: [identity],
+            SymmetryBrush.MIRROR_LEFT_RIGHT: [identity, left_right],
+            SymmetryBrush.MIRROR_TOP_BOTTOM: [identity, top_bottom],
+            SymmetryBrush.BOTH_MIRRORS: [identity, left_right, top_bottom, half],
+            SymmetryBrush.HALF_TURN: [identity, half],
+            SymmetryBrush.QUARTER_TURNS: [identity, quarter, half, three_quarters],
+        }[self]
+
+    def cells(self, cells: Iterable[CellKey], width: int, height: int) -> list[CellKey]:
+        """``cells`` and their images, each once, in the order given (each cell followed by its images)."""
+        maps = self._maps(width, height)
+        out: dict[CellKey, None] = {}
+        for x, y in cells:
+            for m in maps:
+                cx, cy = m(2 * x + 1, 2 * y + 1)
+                out[((cx - 1) // 2, (cy - 1) // 2)] = None
+        return list(out)
+
+    def hole_pairs(self, pairs: Iterable[HolePair], width: int, height: int) -> list[HolePair]:
+        """``pairs`` (one-step edges or diagonals) and their images, each once; a mirror turns ``/`` into ``\\``."""
+        maps = self._maps(width, height)
+        out: dict[HolePair, None] = {}
+        for pair in pairs:
+            for m in maps:
+                a, b = (m(2 * hole.x, 2 * hole.y) for hole in (pair.a, pair.b))
+                out[HolePair(Hole(a[0] // 2, a[1] // 2), Hole(b[0] // 2, b[1] // 2))] = None
+        return list(out)
+
+
+# -- changes ------------------------------------------------------------------------
+
+
+@dataclass
+class Change:
+    """One undo step: what each touched cell, ornament place, the palette and the settings held before and after."""
+
+    label: str
+    cells: dict[CellKey, list[Cell | None]] = field(default_factory=dict)
+    ornaments: dict[HolePair, list[Ornament | None]] = field(default_factory=dict)
+    palette: list[tuple[Colour, ...]] | None = None
+    settings: list[RouteSettings] | None = None
+    name: list[str] | None = None
+    fabric_count: list[int] | None = None
+    number: int = 0
+
+    def prune(self) -> bool:
+        """Drop what ended as it began; true if anything is left."""
+        self.cells = {k: v for k, v in self.cells.items() if v[0] != v[1]}
+        self.ornaments = {k: v for k, v in self.ornaments.items() if v[0] != v[1]}
+        for name in ("palette", "settings", "name", "fabric_count"):
+            pair = getattr(self, name)
+            if pair is not None and pair[0] == pair[1]:
+                setattr(self, name, None)
+        return bool(
+            self.cells or self.ornaments or self.palette or self.settings or self.name or self.fabric_count
+        )
+
+    def apply(self, project: Project, side: int) -> None:
+        """Bring ``project`` to this change's state before (``side`` 0) or after (``side`` 1) it."""
+        for (x, y), pair in self.cells.items():
+            current = project.cell_at(x, y)
+            if current is not None and current != pair[side]:
+                project.clear_cell(x, y)
+        for holes, pair in self.ornaments.items():
+            current = project.ornament_at(holes)
+            if current is not None and current != pair[side]:
+                project.remove_ornament(current.id)
+        if self.palette is not None:
+            project.replace_palette(self.palette[side])
+        for (x, y), pair in self.cells.items():
+            target = pair[side]
+            if target is not None and project.cell_at(x, y) != target:
+                project.set_cell(x, y, target.colour_id)
+        for holes, pair in self.ornaments.items():
+            target = pair[side]
+            if target is not None and project.ornament_at(holes) != target:
+                project.add_ornament(target)
+        if self.settings is not None:
+            project.route_settings = self.settings[side]
+        if self.name is not None:
+            project.name = self.name[side]
+        if self.fabric_count is not None:
+            project.fabric_count = self.fabric_count[side]
+
+
+def colour_id_for(name: str, taken: Iterable[str]) -> str:
+    """A colour id made from ``name`` (lower case, other characters as ``-``) that is not in ``taken``."""
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:28] or "colour"
+    taken = set(taken)
+    if base not in taken:
+        return base
+    number = 2
+    while f"{base}-{number}" in taken:
+        number += 1
+    return f"{base}-{number}"
+
+
+class EditSession:
+    """Every change to one project, with undo and redo.
+
+    Changes made between :meth:`begin` and :meth:`end` (or inside :meth:`step`) form one undo step; a change made
+    outside them is a step of its own. ``state`` names the project's content: equal states mean equal content,
+    so a route is current while the state it was computed at is the state now.
+    """
+
+    def __init__(self, project: Project) -> None:
+        self.project = project
+        self._undo: list[Change] = []
+        self._redo: list[Change] = []
+        self._open: Change | None = None
+        self._count = 0
+        self._saved_state = 0
+        self.listeners: list[Callable[[], None]] = []
+
+    # -- steps ------------------------------------------------------------------
+
+    def begin(self, label: str) -> None:
+        if self._open is not None:
+            raise ModelError(f"an edit step ({self._open.label}) is already open")
+        self._open = Change(label)
+
+    def end(self) -> Change | None:
+        """Close the open step; it joins the undo history if it changed anything."""
+        change, self._open = self._open, None
+        if change is None or not change.prune():
+            return None
+        self._count += 1
+        change.number = self._count
+        self._undo.append(change)
+        self._redo.clear()
+        self._notify()
+        return change
+
+    @property
+    def in_step(self) -> bool:
+        return self._open is not None
+
+    @contextmanager
+    def step(self, label: str) -> Iterator[None]:
+        """Make the changes inside one undo step; it is closed even if a change fails."""
+        own = self._open is None
+        if own:
+            self.begin(label)
+        try:
+            yield
+        finally:
+            if own:
+                self.end()
+
+    def _change(self, label: str) -> Change:
+        if self._open is None:
+            raise ModelError("no edit step is open")
+        return self._open
+
+    def _notify(self) -> None:
+        for listener in list(self.listeners):
+            listener()
+
+    @property
+    def state(self) -> int:
+        """The undo step the project is at (0 before any); -1 while an open step has changed something."""
+        if self._open is not None and any(
+            getattr(self._open, name) for name in ("cells", "ornaments", "palette", "settings", "name", "fabric_count")
+        ):
+            return -1
+        return self._undo[-1].number if self._undo else 0
+
+    @property
+    def dirty(self) -> bool:
+        return self.state != self._saved_state
+
+    def mark_saved(self) -> None:
+        self._saved_state = self.state
+
+    # -- undo and redo -----------------------------------------------------------
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._undo) and self._open is None
+
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._redo) and self._open is None
+
+    @property
+    def undo_label(self) -> str | None:
+        return self._undo[-1].label if self._undo else None
+
+    @property
+    def redo_label(self) -> str | None:
+        return self._redo[-1].label if self._redo else None
+
+    def undo(self) -> bool:
+        if not self.can_undo:
+            return False
+        change = self._undo.pop()
+        change.apply(self.project, 0)
+        self._redo.append(change)
+        self._notify()
+        return True
+
+    def redo(self) -> bool:
+        if not self.can_redo:
+            return False
+        change = self._redo.pop()
+        change.apply(self.project, 1)
+        self._undo.append(change)
+        self._notify()
+        return True
+
+    # -- recording ---------------------------------------------------------------
+
+    def _touch_cell(self, change: Change, key: CellKey) -> None:
+        if key not in change.cells:
+            before = self.project.cell_at(*key)
+            change.cells[key] = [before, before]
+
+    def _touch_ornament(self, change: Change, holes: HolePair) -> None:
+        if holes not in change.ornaments:
+            before = self.project.ornament_at(holes)
+            change.ornaments[holes] = [before, before]
+
+    def _record(self, change: Change, cells: Iterable[CellKey] = (), ornaments: Iterable[HolePair] = ()) -> None:
+        for key in cells:
+            change.cells[key][1] = self.project.cell_at(*key)
+        for holes in ornaments:
+            change.ornaments[holes][1] = self.project.ornament_at(holes)
+
+    def _remove_diagonals(self, change: Change, x: int, y: int) -> list[HolePair]:
+        removed = []
+        for ornament in self.project.diagonal_ornaments_in_cell(x, y):
+            holes = ornament.holes
+            self._touch_ornament(change, holes)
+            self.project.remove_ornament(ornament.id)
+            removed.append(holes)
+        return removed
+
+    # -- stitches ----------------------------------------------------------------
+
+    def paint(self, cells: Iterable[CellKey], colour_id: str, label: str = "Paint") -> int:
+        """Full crosses in ``colour_id`` on ``cells`` inside the grid; returns how many cells changed."""
+        self.project.colour(colour_id)
+        changed = 0
+        with self.step(label):
+            change = self._change(label)
+            for x, y in cells:
+                current = self.project.cell_at(x, y)
+                if not self.project.contains_cell(x, y) or (current is not None and current.colour_id == colour_id):
+                    continue
+                self._touch_cell(change, (x, y))
+                removed = self._remove_diagonals(change, x, y)
+                self.project.set_cell(x, y, colour_id)
+                self._record(change, [(x, y)], removed)
+                changed += 1
+        self._notify_if_open(changed)
+        return changed
+
+    def erase(self, cells: Iterable[CellKey], label: str = "Erase") -> int:
+        """Remove the full crosses and diagonal ornaments of ``cells``; returns how many cells changed."""
+        changed = 0
+        with self.step(label):
+            change = self._change(label)
+            for x, y in cells:
+                if not self.project.contains_cell(x, y):
+                    continue
+                had_cross = self.project.cell_at(x, y) is not None
+                if had_cross:
+                    self._touch_cell(change, (x, y))
+                    self.project.clear_cell(x, y)
+                    self._record(change, [(x, y)])
+                removed = self._remove_diagonals(change, x, y)
+                self._record(change, (), removed)
+                changed += bool(had_cross or removed)
+        self._notify_if_open(changed)
+        return changed
+
+    def _next_ornament_id(self) -> str:
+        taken = {o.id for o in self.project.ornaments}
+        number = 1
+        while f"o{number}" in taken:
+            number += 1
+        return f"o{number}"
+
+    def place_ornaments(self, pairs: Iterable[HolePair], colour_id: str, label: str = "Ornament") -> int:
+        """Ornaments in ``colour_id`` on one-step ``pairs`` inside the grid; returns how many places changed."""
+        self.project.colour(colour_id)
+        changed = 0
+        with self.step(label):
+            change = self._change(label)
+            for holes in pairs:
+                kind = {StepKind.ORTHOGONAL: OrnamentKind.ORTHOGONAL, StepKind.DIAGONAL: OrnamentKind.DIAGONAL}.get(
+                    holes.kind
+                )
+                if kind is None:
+                    raise ModelError(f"an ornament is one cell edge or one cell diagonal, not {holes}")
+                if not (self.project.contains_hole(holes.a) and self.project.contains_hole(holes.b)):
+                    continue
+                current = self.project.ornament_at(holes)
+                if current is not None and current.colour_id == colour_id:
+                    continue
+                touched_cells: list[CellKey] = []
+                touched: list[HolePair] = [holes]
+                self._touch_ornament(change, holes)
+                if current is not None:
+                    self.project.remove_ornament(current.id)
+                if kind is OrnamentKind.DIAGONAL:
+                    (x, y), _ = holes.diagonal_cell()
+                    if self.project.cell_at(x, y) is not None:
+                        self._touch_cell(change, (x, y))
+                        self.project.clear_cell(x, y)
+                        touched_cells.append((x, y))
+                    touched += self._remove_diagonals(change, x, y)
+                ornament_id = current.id if current is not None else self._next_ornament_id()
+                self.project.add_ornament(Ornament(ornament_id, kind, colour_id, holes.a, holes.b))
+                self._record(change, touched_cells, touched)
+                changed += 1
+        self._notify_if_open(changed)
+        return changed
+
+    def remove_ornaments(self, pairs: Iterable[HolePair], label: str = "Erase ornament") -> int:
+        changed = 0
+        with self.step(label):
+            change = self._change(label)
+            for holes in pairs:
+                current = self.project.ornament_at(holes)
+                if current is None:
+                    continue
+                self._touch_ornament(change, holes)
+                self.project.remove_ornament(current.id)
+                self._record(change, (), [holes])
+                changed += 1
+        self._notify_if_open(changed)
+        return changed
+
+    def _notify_if_open(self, changed: int) -> None:
+        """Inside an open step, listeners hear of each change at once (a stroke repaints as it goes)."""
+        if changed and self._open is not None:
+            self._notify()
+
+    # -- palette, settings, name -------------------------------------------------
+
+    def _set_palette(self, label: str, colours: Iterable[Colour]) -> None:
+        with self.step(label):
+            change = self._change(label)
+            before = self.project.colours
+            self.project.replace_palette(colours)
+            if change.palette is None:
+                change.palette = [before, self.project.colours]
+            else:
+                change.palette[1] = self.project.colours
+
+    def add_colour(self, colour: Colour) -> None:
+        if self.project.has_colour(colour.id):
+            raise ModelError(f"colour id {colour.id!r} is already in the palette")
+        self._set_palette("Add colour", self.project.colours + (colour,))
+
+    def update_colour(self, colour: Colour) -> None:
+        self.project.colour(colour.id)
+        self._set_palette("Edit colour", [colour if c.id == colour.id else c for c in self.project.colours])
+
+    def remove_colour(self, colour_id: str, *, with_stitches: bool = False) -> None:
+        """Remove a colour; with ``with_stitches`` its crosses and ornaments go too, in the same undo step."""
+        self.project.colour(colour_id)
+        with self.step("Remove colour"):
+            if with_stitches:
+                self.erase([c.position for c in self.project.cells if c.colour_id == colour_id])
+                self.remove_ornaments([o.holes for o in self.project.ornaments if o.colour_id == colour_id])
+            self._set_palette("Remove colour", [c for c in self.project.colours if c.id != colour_id])
+
+    def move_colour(self, colour_id: str, offset: int) -> bool:
+        """Move a colour up (``-1``) or down (``+1``) the palette, which is the order colours are stitched in."""
+        colours = list(self.project.colours)
+        index = [c.id for c in colours].index(self.project.colour(colour_id).id)
+        target = index + offset
+        if not 0 <= target < len(colours):
+            return False
+        colours.insert(target, colours.pop(index))
+        self._set_palette("Move colour", colours)
+        return True
+
+    def set_route_settings(self, settings: RouteSettings) -> None:
+        if settings == self.project.route_settings:
+            return
+        with self.step("Route settings"):
+            change = self._change("Route settings")
+            before = self.project.route_settings
+            self.project.route_settings = settings
+            change.settings = [before if change.settings is None else change.settings[0], settings]
+
+    def set_name(self, name: str) -> None:
+        with self.step("Rename"):
+            change = self._change("Rename")
+            before = self.project.name
+            self.project.name = name
+            change.name = [before if change.name is None else change.name[0], self.project.name]
+
+    def set_fabric_count(self, count: int) -> None:
+        with self.step("Fabric count"):
+            change = self._change("Fabric count")
+            before = self.project.fabric_count
+            self.project.fabric_count = count
+            change.fabric_count = [before if change.fabric_count is None else change.fabric_count[0], count]
+
+
+__all__ = [
+    "Change",
+    "EditSession",
+    "SymmetryBrush",
+    "colour_id_for",
+    "flood_cells",
+    "line_cells",
+    "rectangle_cells",
+]
