@@ -255,7 +255,7 @@ class TravelSearch:
 
     def reached(self) -> tuple[Hole, ...]:
         """Every hole with a valid (non-zero) travel, in canonical order."""
-        return tuple(sorted(Hole(x, y) for (x, y), n in self._length.items() if n > 0))
+        return tuple(Hole(x, y) for y, x in sorted((y, x) for (x, y), n in self._length.items() if n > 0))
 
 
 __all__ = ["StepCost", "TravelGrid", "TravelSearch", "occupied_cells"]

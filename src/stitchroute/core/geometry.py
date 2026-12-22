@@ -70,7 +70,8 @@ class Corner(Enum):
 
     def hole(self, x: int, y: int) -> Hole:
         """This corner of cell ``(x, y)``."""
-        return Hole(x + (self.value & 1), y + (self.value >> 1))
+        v = self._value_  # the plain attribute: reading .value goes through a descriptor
+        return Hole(x + (v & 1), y + (v >> 1))
 
 
 class StepKind(Enum):

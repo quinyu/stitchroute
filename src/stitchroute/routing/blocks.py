@@ -561,15 +561,21 @@ def two_opt(
     for _ in range(MAX_TWO_OPT_PASSES):
         improved = False
         for i in range(k - 1):
+            # What reversing order[i..j] changes, for each j: the links into position i and out of position j, and
+            # the run between, worked backwards. order[i - 1] stays; order[i] changes with each reversal made.
+            into = start if i == 0 else cost[order[i - 1]]
+            first = order[i]
+            before_in, forward_i, backward_i = into[first], forward[i], backward[i]
             for j in range(i + 1, k):
-                o = order
-                before_in = start[o[i]] if i == 0 else cost[o[i - 1]][o[i]]
-                after_in = start[o[j]] if i == 0 else cost[o[i - 1]][o[j]]
-                before_out = cost[o[j]][o[j + 1]] if j < k - 1 else 0
-                after_out = cost[o[i]][o[j + 1]] if j < k - 1 else 0
+                last = order[j]
+                if j < k - 1:
+                    after = order[j + 1]
+                    before_out, after_out = cost[last][after], cost[first][after]
+                else:
+                    before_out = after_out = 0
                 delta = (
-                    after_in + (backward[j] - backward[i]) + after_out
-                    - before_in - (forward[j] - forward[i]) - before_out
+                    into[last] + (backward[j] - backward_i) + after_out
+                    - before_in - (forward[j] - forward_i) - before_out
                 )
                 if delta < 0 and (not constrained or reversal_keeps_precedence(i, j)):
                     order[i : j + 1] = reversed(order[i : j + 1])
@@ -577,6 +583,8 @@ def two_opt(
                     if constrained:
                         position = {ids[n]: m for m, n in enumerate(order)}
                     improved = True
+                    first = order[i]
+                    before_in, forward_i, backward_i = into[first], forward[i], backward[i]
         if not improved:
             break
     return [placements[i] for i in order]
@@ -711,17 +719,19 @@ def _move_threads(runs: list[list[Placement]], grid: TravelGrid, precedence: Pre
     """
     limit = grid.settings.thread_break_cost
     n = len(runs)
-    searches = [grid.search((run[-1].exit,), limit) for run in runs]
-    links: dict[tuple[int, int], tuple[int, int]] = {}
-
-    def link(a: int, b: int | None) -> tuple[int, int]:
-        if b is None:
-            return (0, 0)
-        if (a, b) not in links:
-            exit_, hole = runs[a][-1].exit, runs[b][0].entry.hole
-            eff = _connection(searches[a], hole, grid)[0]
-            links[a, b] = (eff, (exit_.x - hole.x) ** 2 + (exit_.y - hole.y) ** 2)
-        return links[a, b]
+    # cost[a][b], dist[a][b]: the connection cost from thread a to thread b, and the squared distance from a's last
+    # exit to b's first entry; column n stands for no thread after a, and costs nothing.
+    cost = [[0] * (n + 1) for _ in range(n)]
+    dist = [[0] * (n + 1) for _ in range(n)]
+    entries = [run[0].entry.hole for run in runs]
+    for a, run in enumerate(runs):
+        exit_ = run[-1].exit
+        search = grid.search((exit_,), limit)
+        row_cost, row_dist = cost[a], dist[a]
+        for b, hole in enumerate(entries):
+            if b != a:
+                row_cost[b] = _connection(search, hole, grid)[0]
+                row_dist[b] = (exit_.x - hole.x) ** 2 + (exit_.y - hole.y) ** 2
 
     def holds(order: list[int]) -> bool:
         return precedence.holds([p.ports for k in order for p in runs[k]])
@@ -730,20 +740,22 @@ def _move_threads(runs: list[list[Placement]], grid: TravelGrid, precedence: Pre
     for _ in range(MAX_TWO_OPT_PASSES * n):
         candidates = []
         for k in range(1, n):
-            x, before, after = order[k], order[k - 1], order[k + 1] if k + 1 < n else None
+            x, before, after = order[k], order[k - 1], order[k + 1] if k + 1 < n else n
             # The change in (cost, squared distance) of taking x out, then of putting it between a and b.
-            (in0, in1), (out0, out1), (by0, by1) = link(before, x), link(x, after), link(before, after)
-            taken0, taken1 = by0 - in0 - out0, by1 - in1 - out1
-            rest = order[:k] + order[k + 1 :]
+            cost_x, dist_x = cost[x], dist[x]
+            taken0 = cost[before][after] - cost[before][x] - cost_x[after]
+            taken1 = dist[before][after] - dist[before][x] - dist_x[after]
+            rest = order[:k] + order[k + 1 :] + [n]
             for m in range(1, n):
                 if m == k:
                     continue
-                a, b = rest[m - 1], rest[m] if m < n - 1 else None
-                (to0, to1), (from0, from1), (ab0, ab1) = link(a, x), link(x, b), link(a, b)
-                change0 = taken0 + to0 + from0 - ab0
+                a, b = rest[m - 1], rest[m]
+                cost_a = cost[a]
+                change0 = taken0 + cost_a[x] + cost_x[b] - cost_a[b]
                 if change0 > 0:
                     continue
-                change1 = taken1 + to1 + from1 - ab1
+                dist_a = dist[a]
+                change1 = taken1 + dist_a[x] + dist_x[b] - dist_a[b]
                 if change0 < 0 or change1 < 0:
                     candidates.append(((change0, change1), k, m))
         for _, k, m in sorted(candidates):
