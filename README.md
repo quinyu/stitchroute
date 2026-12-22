@@ -84,6 +84,7 @@ tools/
   text_fixtures.py        text grid -> project JSON (checks size and alphabet, uses the serializer)
   make_three_cherries.py  regenerates tests/fixtures/three_cherries.json
   make_slavic_emblem.py   regenerates tests/fixtures/slavic_emblem.json
+  make_two_emblems_mirror_v.py  composes two_emblems_mirror_v.txt from the emblem, then its JSON
 ```
 
 ## Conventions

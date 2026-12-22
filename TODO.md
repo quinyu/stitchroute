@@ -3,58 +3,78 @@
 The development plan for stitchroute, and what is left. We decide the next
 steps as we go: when a plan changes, change this file in the same commit.
 
-The milestone order comes from the development briefs (the plan laid out with
-DeepSeek): milestones 1 to 4 had full briefs; the milestone 4 brief ended
-"After this passes, Milestone 5 will be PDF export; Milestone 6 GUI editor;
-Milestone 7 replay." For milestones 5 to 7 only that order is known so far;
-`SPEC.md` (sections 7 to 9) describes what they should do, and each one's
-brief will give the details.
+The plan was laid out with DeepSeek, and the briefs for milestones 1 to 4
+followed it. DeepSeek's original plan had eight milestones numbered 0 to 7; the
+scaffold took number 1, so the repository counts seven (1 to 7). Ornaments
+had no milestone of their own: they came in with milestones 2 and 3, and
+amendments 5 and 6 changed how they are routed.
+
+DeepSeek's last summary was written without the later work (amendments 5
+and 6, the fixtures), so this file corrects it where they differ: milestone 4
+is closed, the ornament phase of milestone 3 no longer exists, and `main` is
+the branch to build on (the `claude/milestone-1-scaffold` branch is gone). For
+milestones 5 to 7, `SPEC.md` (sections 7 to 9) describes what they should
+do; there are no briefs for them yet.
 
 ## Milestones
 
-- [x] **1. Scaffold**: headless core, domain model (`Project`, `Colour`,
-  `Cell`, `Ornament`, `RouteSettings`), JSON save/load, core invariants,
-  `validate` CLI, PySide6 placeholder window. Aligned with `SPEC.md` in
-  amendment 1.
-- [x] **2. Single-colour routing**: atomic segments and blocks, the perfect
-  route for 4-connected regions (Lemma 3 of Biedl, Horton and
-  López-Ortiz), chains, travel costs, thread breaks, `route` CLI.
+- [x] **1. Scaffold** (0568ad8): headless core, domain model (`Project`,
+  `Colour`, `Cell`, `Ornament`, `RouteSettings`), JSON save/load, core
+  invariants, `validate` CLI, PySide6 placeholder window. Aligned with
+  `SPEC.md` in amendment 1.
+- [x] **2. Single-colour routing** (8314877): atomic segments and blocks,
+  the perfect route for 4-connected regions (Lemma 3 of Biedl, Horton and
+  López-Ortiz), diagonal chains, weighted travel, block sequencing, thread
+  breaks, the replay compiler (`routing/compile.py`), `route` CLI.
   Amendment 2.
-- [x] **3. Multi-colour routing**: every colour routed in palette order,
-  colour changes and their cost. Amendment 3.
-- [x] **4. Symmetry**: bands, exact token grids, translations (two-period
-  rule), mirrors and rotations, orientation signs, per-colour layers,
+- [x] **3. Multi-colour routing** (b1cf924): every colour routed in palette
+  order, colour changes and their cost, occupancy rules. Amendment 3.
+- [x] **4. Symmetry** (d5dc26c): bands, exact token grids, translations,
+  mirrors and rotations, orientation signs, per-band and per-colour layers,
   route copying across `+1` generators, re-solving across `-1` generators.
-  Amendment 4.
-- [x] Amendment 5: ornaments are worked along their colour's path.
-- [x] Amendment 6: outline strokes wait for a full cross they border; every
-  minimal independent translation is reported.
+  Amendment 4. Closed by its two rulings: at least two periods for a
+  translation (8efcb8a) and every minimal independent translation reported
+  (398cc83, amendment 6).
+- [x] Amendment 5 (f793f0f): ornaments are worked along their colour's path,
+  in one occupancy layer; the separate ornament phase of milestone 3 is gone.
+- [x] Amendment 6 (3c81597, 398cc83): outline strokes wait for a full cross
+  they border; every minimal independent translation is reported.
+- [ ] Fixture addendum, before milestone 5: see Fixtures below.
 - [ ] **5. PDF export** (`SPEC.md` section 8): chart pages (cover, symbol
   chart, 10x10 grid, row/column numbers, centre arrows, page overlap,
   ornaments as lines, legend), route pages (front diagonals as arrows,
   backside travel dashed, step numbers, penalty legend, thread-break
   markers), report pages (stitch and thread totals, move counts, breaks,
   warnings, symmetry report). CLI: `export-pdf` (section 9).
-- [ ] **6. GUI editor** (`SPEC.md` section 7): zoomable canvas with 10-cell
-  bold lines, colour and symbol panel, editing tools and layers, route
-  panel (settings, "Compute needle solution", thread list, warnings).
-- [ ] **7. Replay** (`SPEC.md` section 7, replay panel): one atomic needle
-  step at a time; play/pause, step, slider, speed, jump to colour change;
-  front, back and split views with the move colours of section 7.
+- [ ] **6. GUI editor** (`SPEC.md` section 7): PySide6 canvas, zoomable,
+  with 10-cell bold lines; palette and symbol panel; editing tools and
+  layers; route panel (settings, "Compute needle solution", thread list,
+  warnings).
+- [ ] **7. Replay** (`SPEC.md` section 7, replay panel): the atomic step
+  model (the replay compiler of milestone 2 already makes it), one needle
+  step at a time; step table; play/pause, previous/next, slider, speed,
+  jump to colour change; front, back and split views with the move colours
+  of section 7.
 
 ## Fixtures
 
 Text grid in `tests/fixtures/<name>.txt` as the source of truth, JSON
 generated by `tools/make_<name>.py` with the serializer.
 
-- [x] `three_cherries`: 22 x 23, red and black.
-- [x] `slavic_emblem`: 41 x 55 single-colour knot, read from a scanned chart.
-  The chart's centre circle is a symmetry marker, stitched in black.
-- [ ] `two_emblems_mirror_v`: two emblems side by side, the second the mirror
-  image of the first. Open: the gap between them.
-- [ ] `two_emblems_rot180`: layout open. The emblem is its own mirror image
-  and its own half-turn image, so with this emblem both pairs would be the
-  same grid (and also a translation pair).
+- [x] `three_cherries` (798b6c6): 22 x 23, red and black.
+- [x] `slavic_emblem` (cf9a085): 41 x 55 single-colour knot, read from a
+  scanned chart (DeepSeek's summary calls it a synthetic D2 emblem; this
+  knot is D2 too: both mirrors and the half turn). The chart's centre circle
+  is a symmetry marker, stitched in black.
+- [x] `two_emblems_mirror_v`: two emblems side by side, two columns apart,
+  the second the mirror image of the first. The grid is composed from
+  `slavic_emblem.txt`. As the knot is its own mirror image, the copies are
+  identical: the detector also reports the translation between them, and
+  the second knot's route is copied by that translation.
+- [ ] `two_emblems_rot180`: open. Turning the second knot by a half turn
+  gives the same grid as mirroring it, so with this knot the fixture would
+  repeat `two_emblems_mirror_v`. It needs a motif without the half-turn
+  symmetry, or it is dropped.
 
 ## Open choices to confirm
 
