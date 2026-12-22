@@ -25,11 +25,11 @@ from stitchroute.core.errors import ModelError, ProjectFormatError
 from stitchroute.core.model import Project
 from stitchroute.core.route import Route
 from stitchroute.core.samples import demo_project
-from stitchroute.editing import EditSession, SymmetryBrush
+from stitchroute.editing import EditSession, SymmetryBrush, crop_box, pattern_extent
 from stitchroute.export.stats import RouteStats, route_stats
 
 from .canvas import LAYERS, PatternCanvas, Tool
-from .dialogs import ColourDialog, ExportPdfDialog, NewProjectDialog, PropertiesDialog
+from .dialogs import ColourDialog, CropDialog, ExportPdfDialog, NewProjectDialog, PropertiesDialog
 from .palette_panel import PalettePanel
 from .route_panel import RouteJob, RoutePanel, RouteSignals
 
@@ -62,6 +62,9 @@ class MainWindow(QMainWindow):
         self._stats: RouteStats | None = None
         self._job = 0
         self._job_state: int | None = None
+        self._grid_size: tuple[int, int] | None = None
+        self._crop_padding = (0, 0, 0, 0)
+        self._deleted_note: str | None = None  # why there is no route, when a crop deleted it
         self._signals = RouteSignals(self)
         self._signals.finished.connect(self._route_finished)
         self._signals.failed.connect(self._route_failed)
@@ -144,6 +147,7 @@ class MainWindow(QMainWindow):
         edit_menu.addAction(self.undo_action)
         edit_menu.addAction(self.redo_action)
         edit_menu.addSeparator()
+        edit_menu.addAction(self._action("&Crop to pattern…", self.crop_dialog))
         edit_menu.addAction(self._action("Project &properties…", self.properties_dialog))
 
         view_menu = bar.addMenu("&View")
@@ -219,23 +223,32 @@ class MainWindow(QMainWindow):
         self.session.listeners.append(self._project_changed)
         self._route = self._stats = None
         self._route_state = self._job_state = None
+        self._deleted_note = None
         self._job += 1  # a route still being computed is for the old project
         self.canvas.set_session(self.session)
         self._project_replaced()
 
     def _project_replaced(self) -> None:
+        self.route_panel.set_busy(False)
+        self._grid_size = None
+        self._project_changed()
+
+    def _grid_resized(self) -> None:
+        """The grid has a new size (another project, a crop, or its undo): brush choices, view and marks follow."""
         p = self.project
+        self._grid_size = (p.width, p.height)
         square = p.width == p.height
         quarter = self.brush_box.findData(SymmetryBrush.QUARTER_TURNS)
         self.brush_box.model().item(quarter).setEnabled(square)
         if not square and self.brush_box.currentData() is SymmetryBrush.QUARTER_TURNS:
             self.set_brush(SymmetryBrush.OFF)
-        self.route_panel.set_busy(False)
-        self._project_changed()
+        self.canvas.highlight = None
         self.canvas.zoom_to_fit()
 
     def _project_changed(self) -> None:
         """After every edit, undo and redo: refresh the panels, and show the route only if it is still current."""
+        if self._grid_size != (self.project.width, self.project.height):
+            self._grid_resized()
         route = self.route
         if route is None:
             self._stats = None
@@ -256,7 +269,7 @@ class MainWindow(QMainWindow):
             return "The route is current."
         if self._route is not None:
             return "The pattern or the settings changed since the last route: compute it again (undo brings it back)."
-        return "No route yet: press Compute needle solution."
+        return self._deleted_note or "No route yet: press Compute needle solution."
 
     def _refresh_actions(self) -> None:
         s = self.session
@@ -345,6 +358,49 @@ class MainWindow(QMainWindow):
     def _settings_edited(self, settings) -> None:
         self._edit(self.session.set_route_settings, settings)
 
+    def crop_dialog(self) -> None:
+        if pattern_extent(self.project) is None:
+            QMessageBox.information(self, "Crop to pattern", "The pattern has no stitches to crop to.")
+            return
+        dialog = CropDialog(self.project, self._crop_padding, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._crop_padding = dialog.padding()
+            self.crop(*self._crop_padding)
+
+    def crop(self, top: int, bottom: int, left: int, right: int) -> bool:
+        """Crop the grid to the pattern with this padding (cells); a computed solution is deleted, after a warning."""
+        try:
+            box = crop_box(self.project, top, bottom, left, right)
+        except ModelError as exc:
+            QMessageBox.warning(self, "Crop to pattern", str(exc))
+            return False
+        if box == (0, 0, self.project.width, self.project.height):
+            self.statusBar().showMessage("The grid already has that size: nothing to crop.", 6000)
+            return False
+        if self._route is not None or self._job_state is not None:
+            answer = QMessageBox.warning(
+                self,
+                "Crop to pattern",
+                "Cropping deletes the needle solution that has been computed: you will need to compute it again"
+                " afterwards. Undo brings back the pattern, not the solution.\n\nCrop and delete the solution?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return False
+        had_route = self._route is not None or self._job_state is not None
+        self._route = self._stats = None
+        self._route_state = self._job_state = None
+        self._job += 1  # a route still being computed is for the grid before the crop
+        self.route_panel.set_busy(False)
+        if had_route:
+            self._deleted_note = "The crop deleted the needle solution: compute it again."
+        if not self._edit(self.session.crop, top, bottom, left, right):
+            return False
+        p = self.project
+        self.statusBar().showMessage(f"Cropped to {p.width} x {p.height} cells.", 6000)
+        return True
+
     def properties_dialog(self) -> None:
         dialog = PropertiesDialog(self.project, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
@@ -363,6 +419,7 @@ class MainWindow(QMainWindow):
             return
         self._job += 1
         self._job_state = self.session.state
+        self._deleted_note = None
         self.route_panel.set_busy(True)
         self.pool.start(RouteJob(self._job, self.project, self._signals))
 

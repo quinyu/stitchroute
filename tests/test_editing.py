@@ -6,13 +6,16 @@ from support import BLUE, GOLD, RED, H, two_colour_project
 from stitchroute.core import serialization
 from stitchroute.core.errors import ModelError
 from stitchroute.core.geometry import Diagonal, HolePair
-from stitchroute.core.model import Colour, OrnamentKind, Project, RouteSettings
+from stitchroute.core.model import Colour, Ornament, OrnamentKind, Project, RouteSettings
 from stitchroute.editing import (
     EditSession,
     SymmetryBrush,
     colour_id_for,
+    crop_box,
+    cropped,
     flood_cells,
     line_cells,
+    pattern_extent,
     rectangle_cells,
 )
 
@@ -321,3 +324,77 @@ def test_replace_palette_checks_the_model_rules():
         p.replace_palette([RED, BLUE, GOLD, Colour("pink", "Pink", "#ffaaaa", "circle")])
     p.replace_palette([GOLD, BLUE, RED])
     assert [c.id for c in p.colours] == ["gold", "blue", "red"]
+
+
+# -- cropping -------------------------------------------------------------------------
+
+
+def padded_project() -> Project:
+    """10 x 8: red crosses at (3, 2) and (5, 4), a backstitch along the bottom of (5, 4), a half stitch in (2, 5)."""
+    p = Project(10, 8, name="Padded", fabric_count=16, colours=[RED, BLUE, GOLD],
+                route_settings=RouteSettings(thread_break_cost=12))
+    p.set_cell(3, 2, "red")
+    p.set_cell(5, 4, "red")
+    p.add_ornament(Ornament("o1", OrnamentKind.ORTHOGONAL, "gold", H(5, 5), H(6, 5)))
+    p.add_ornament(Ornament("o7", OrnamentKind.DIAGONAL, "blue", H(2, 5), H(3, 6)))  # "\\" in cell (2, 5)
+    return p
+
+
+def test_the_pattern_extent_counts_crosses_and_ornaments_by_their_holes():
+    assert pattern_extent(padded_project()) == (2, 2, 6, 6)  # cells 2-5 by 2-5
+    assert pattern_extent(Project(4, 4)) is None
+    p = Project(6, 4, colours=[RED])
+    p.add_ornament(Ornament("o1", OrnamentKind.ORTHOGONAL, "red", H(2, 1), H(2, 2)))  # a lone vertical backstitch
+    assert pattern_extent(p) == (2, 1, 3, 2)  # one cell wide: the cell after the line
+    p.add_ornament(Ornament("o2", OrnamentKind.ORTHOGONAL, "red", H(6, 1), H(6, 2)))  # on the grid's last line
+    assert pattern_extent(p) == (2, 1, 6, 2)
+
+
+def test_cropping_keeps_every_stitch_in_place_relative_to_the_others():
+    p = padded_project()
+    assert crop_box(p, 1, 0, 2, 3) == (0, 1, 9, 5)  # top 1, bottom 0, left 2, right 3
+    c = cropped(p, *crop_box(p, 0, 0, 0, 0))
+    assert (c.width, c.height) == (4, 4)
+    assert crosses(c) == {(1, 0): "red", (3, 2): "red"}
+    assert ornaments(c) == {(3, 3, 4, 3): ("o1", "gold"), (0, 3, 1, 4): ("o7", "blue")}
+    assert (c.name, c.fabric_count, c.colours, c.route_settings) == (p.name, p.fabric_count, p.colours, p.route_settings)
+
+
+def test_padding_wider_than_the_margin_grows_the_grid():
+    p = padded_project()
+    box = crop_box(p, 4, 0, 0, 6)  # top 4: two more rows than the margin above
+    assert box == (2, -2, 10, 8)
+    c = cropped(p, *box)
+    assert c.cell_at(1, 4).colour_id == "red" and (c.width, c.height) == (10, 8)
+
+
+def test_crop_box_refuses_bad_padding_and_empty_patterns():
+    with pytest.raises(ModelError, match="no stitches to crop to"):
+        crop_box(Project(4, 4), 0, 0, 0, 0)
+    with pytest.raises(ModelError, match="left padding must be"):
+        crop_box(padded_project(), 0, 0, -1, 0)
+    with pytest.raises(ModelError, match="the limit is 2000"):
+        crop_box(padded_project(), 0, 0, 0, 1997)
+
+
+def test_a_crop_is_one_undo_step_that_swaps_the_project():
+    s = EditSession(padded_project())
+    before = s.project
+    start = snapshot(before)
+    assert s.crop(1, 1, 1, 1)
+    assert (s.project.width, s.project.height) == (6, 6) and s.undo_label == "Crop" and s.dirty
+    s.paint([(0, 0)], "blue")
+    after = snapshot(s.project)
+    s.undo(), s.undo()
+    assert s.project is before and snapshot(s.project) == start
+    s.redo(), s.redo()
+    assert snapshot(s.project) == after
+
+
+def test_a_crop_that_changes_nothing_is_no_step():
+    s = EditSession(padded_project())
+    assert not s.crop(2, 2, 2, 4)  # the margins as they are
+    assert not s.can_undo and s.project.width == 10
+    s.begin("Paint")
+    with pytest.raises(ModelError, match="finish it before cropping"):
+        s.crop(0, 0, 0, 0)

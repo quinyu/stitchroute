@@ -59,7 +59,9 @@ thread key; and the route panel: the settings, "Compute needle solution"
 (in the background), the threads grouped by colour, the cost breakdown and
 the warnings. A route is shown only while the pattern is as it was routed.
 PDF and route JSON export are in the File menu. Amendment 10 lists the
-choices. Replay comes in milestone 7.
+choices. Edit > Crop to pattern crops the grid to the stitches, with padding
+on each side, and deletes a computed solution after a warning (amendment
+11). Replay comes in milestone 7.
 
 ## Running
 

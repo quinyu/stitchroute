@@ -584,6 +584,7 @@ For each band:
 Use PySide6. Keep routing headless and callable from the GUI.
 
 Amendment 10 records how milestone 6 builds the main window and the route panel; the replay panel is milestone 7.
+Amendment 11 adds cropping the grid to the pattern.
 
 ### Main window
 
@@ -1380,3 +1381,28 @@ Implementation choices made for amendment 10 (to confirm):
   with pytest-qt (added to the `test` extra) on the offscreen platform: the smoke test of section 11 (create a
   project, paint, compute the route, export a PDF), every tool, the symmetry brush, a stale route and its return on
   undo, a route dropped after an edit, a routing error, the settings, the palette, the layers, zoom, files.
+
+### Amendment 11: crop to the pattern
+
+Ruling (from the user): the editor crops the grid to the pattern's extent, with padding set for the top, bottom,
+left and right; the cells outside are discarded and the grid takes the new size. If a needle solution has been
+computed, the user is first warned that cropping deletes it and that it has to be computed again afterwards.
+
+Implementation choices made for amendment 11 (to confirm):
+
+- Edit > Crop to pattern…. The dialog shows the columns and rows the stitches cover (numbered from 1, as on the
+  chart), a padding in cells for each side, and the size the grid will have; Crop is disabled while that is the
+  grid as it is. The padding last used is offered again.
+- The extent is the smallest box of cells holding the holes of every full cross and ornament, so a backstitch on
+  the outer edge of the pattern stays on the grid's edge with no padding. Backstitches all along one grid line,
+  and nothing else, give a box one cell wide beside that line. Cropping never drops a stitch, only empty cells. A
+  pattern with no stitches has nothing to crop to: the editor says so.
+- Padding wider than the empty margin on a side grows the grid on that side, so the same command also adds room.
+  The result must stay within 2000 cells a side.
+- Name, fabric count, palette, settings and ornament ids are kept; every stitch moves by the same offset.
+- The warning comes when a solution exists or is being computed, whether or not it is current; Cancel leaves
+  everything as it was. Cropping is one undo step. Undo brings the pattern back but not the solution, which stays
+  deleted; the route panel says the crop deleted it. A crop that would change nothing is no step and asks nothing.
+- Headless: `editing.pattern_extent`, `crop_box`, `cropped` and `EditSession.crop`. The session's project becomes
+  a new object on a crop and on its undo and redo; the window follows the new size (fit to view, quarter turns
+  enabled only on a square grid).

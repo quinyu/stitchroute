@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
+    QLabel,
     QColorDialog,
     QComboBox,
     QDialog,
@@ -18,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from stitchroute.core.errors import ModelError
 from stitchroute.core.model import DEFAULT_FABRIC_COUNT, MAX_GRID_SIZE, SYMBOL_SHAPES, Colour, Project
-from stitchroute.editing import colour_id_for
+from stitchroute.editing import colour_id_for, crop_box, pattern_extent
 
 from .symbols import colour_icon
 
@@ -147,4 +148,56 @@ class ExportPdfDialog(QDialog):
         form.addRow(_buttons(self))
 
 
-__all__ = ["FIRST_COLOUR", "ColourDialog", "ExportPdfDialog", "NewProjectDialog", "PropertiesDialog"]
+class CropDialog(QDialog):
+    """Crop to the pattern's extent with padding on each side; the new size shows as the padding changes."""
+
+    def __init__(self, project: Project, padding: tuple[int, int, int, int] = (0, 0, 0, 0),
+                 parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._project = project
+        self.setWindowTitle("Crop to pattern")
+        extent = pattern_extent(project)
+        assert extent is not None, "a pattern with no stitches has nothing to crop to"
+        x0, y0, x1, y1 = extent
+        form = QFormLayout(self)
+        found = QLabel(
+            f"The stitches cover columns {x0 + 1} to {x1} and rows {y0 + 1} to {y1}: {x1 - x0} x {y1 - y0} cells."
+        )
+        found.setWordWrap(True)
+        form.addRow(found)
+        self.spins = {}
+        for name, value in zip(("Top", "Bottom", "Left", "Right"), padding):
+            spin = _spin(0, MAX_GRID_SIZE - max(x1 - x0, y1 - y0), value, " cells")
+            spin.valueChanged.connect(self._show)
+            self.spins[name] = spin
+            form.addRow(f"{name} padding", spin)
+        self.result_label = QLabel()
+        self.result_label.setWordWrap(True)
+        form.addRow(self.result_label)
+        buttons = _buttons(self)
+        self.ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.ok.setText("Crop")
+        form.addRow(buttons)
+        self._show()
+
+    def padding(self) -> tuple[int, int, int, int]:
+        """``(top, bottom, left, right)`` in cells."""
+        return tuple(self.spins[name].value() for name in ("Top", "Bottom", "Left", "Right"))
+
+    def _show(self) -> None:
+        p = self._project
+        try:
+            _, _, width, height = crop_box(p, *self.padding())
+        except ModelError as exc:
+            self.result_label.setText(str(exc))
+            self.ok.setEnabled(False)
+            return
+        same = (width, height) == (p.width, p.height) and crop_box(p, *self.padding())[:2] == (0, 0)
+        self.ok.setEnabled(not same)
+        self.result_label.setText(
+            f"New size: {width} x {height} cells (now {p.width} x {p.height})."
+            + (" That is the grid as it is." if same else " Only empty cells are dropped.")
+        )
+
+
+__all__ = ["FIRST_COLOUR", "ColourDialog", "CropDialog", "ExportPdfDialog", "NewProjectDialog", "PropertiesDialog"]

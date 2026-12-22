@@ -370,3 +370,77 @@ def test_opening_a_broken_file_is_refused(window, tmp_path, monkeypatch):
     path.write_text("{}")
     assert not window.open_path(path)
     assert shown and window.project.name == "Sampler"
+
+
+# -- cropping -------------------------------------------------------------------------
+
+
+def test_cropping_without_a_solution_asks_nothing(window, monkeypatch):
+    w = window
+    click_cell(w, 2, 1)
+    click_cell(w, 4, 3)
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: pytest.fail("no warning without a solution"))
+    assert w.crop(1, 1, 1, 1)
+    assert (w.project.width, w.project.height) == (5, 5) and crosses(w) == {(1, 1): "red", (3, 3): "red"}
+    assert w.undo_action.text() == "&Undo Crop" and "Cropped to 5 x 5 cells" in w.statusBar().currentMessage()
+    quarter = w.brush_box.findData(SymmetryBrush.QUARTER_TURNS)
+    assert w.brush_box.model().item(quarter).isEnabled()  # 5 x 5 is square
+    click_cell(w, 0, 0)  # the canvas draws and takes the new grid
+    assert crosses(w)[(0, 0)] == "red"
+    w.undo_action.trigger()
+    w.undo_action.trigger()
+    assert (w.project.width, w.project.height) == (8, 6) and crosses(w) == {(2, 1): "red", (4, 3): "red"}
+    assert not w.brush_box.model().item(quarter).isEnabled()
+    assert not w.crop(1, 2, 2, 3)  # the margins as they are
+    assert "nothing to crop" in w.statusBar().currentMessage()
+
+
+def test_cropping_warns_that_it_deletes_the_solution(qtbot, window, monkeypatch):
+    w = window
+    click_cell(w, 2, 1)
+    wait_for_route(qtbot, w)
+    asked = []
+
+    def answer(button):
+        def warning(parent, title, text, *rest):
+            asked.append(text)
+            return button
+
+        return warning
+
+    monkeypatch.setattr(QMessageBox, "warning", answer(QMessageBox.StandardButton.Cancel))
+    assert not w.crop(0, 0, 0, 0)
+    assert "deletes the needle solution" in asked[0] and w.route is not None and w.project.width == 8
+    monkeypatch.setattr(QMessageBox, "warning", answer(QMessageBox.StandardButton.Yes))
+    assert w.crop(0, 0, 0, 0)
+    assert (w.project.width, w.project.height) == (1, 1) and w.route is None
+    assert w.route_panel.status.text() == "The crop deleted the needle solution: compute it again."
+    assert not w.export_pdf_action.isEnabled()
+    w.undo_action.trigger()
+    assert w.project.width == 8 and w.route is None  # undo brings back the pattern, not the solution
+    wait_for_route(qtbot, w)
+    assert w.route_panel.status.text() == "The route is current."
+
+
+def test_the_crop_dialog_shows_the_extent_and_the_new_size(window, monkeypatch):
+    from stitchroute.gui.dialogs import CropDialog
+
+    w = window
+    click_cell(w, 2, 1)
+    click_cell(w, 4, 3)
+    dialog = CropDialog(w.project, (0, 0, 0, 0), w)
+    texts = [label.text() for label in dialog.findChildren(type(w.hover_label))]
+    assert any("columns 3 to 5 and rows 2 to 4: 3 x 3 cells" in t for t in texts)
+    assert dialog.result_label.text().startswith("New size: 3 x 3 cells (now 8 x 6).")
+    dialog.spins["Right"].setValue(3)
+    dialog.spins["Bottom"].setValue(2)
+    dialog.spins["Top"].setValue(1)
+    dialog.spins["Left"].setValue(2)
+    assert dialog.padding() == (1, 2, 2, 3)
+    assert "That is the grid as it is" in dialog.result_label.text() and not dialog.ok.isEnabled()
+    dialog.deleteLater()
+    w.set_project(Project(4, 4, colours=[RED]))
+    shown = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: shown.append(args[2]))
+    w.crop_dialog()
+    assert shown == ["The pattern has no stitches to crop to."]

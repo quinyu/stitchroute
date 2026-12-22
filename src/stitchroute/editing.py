@@ -20,7 +20,7 @@ from enum import Enum
 
 from stitchroute.core.errors import ModelError
 from stitchroute.core.geometry import Hole, HolePair, StepKind
-from stitchroute.core.model import Cell, Colour, Ornament, OrnamentKind, Project, RouteSettings
+from stitchroute.core.model import MAX_GRID_SIZE, Cell, Colour, Ornament, OrnamentKind, Project, RouteSettings
 
 CellKey = tuple[int, int]
 
@@ -86,6 +86,70 @@ def flood_cells(project: Project, start: CellKey) -> list[CellKey]:
                 seen.add(n)
                 todo.append(n)
     return sorted(seen, key=lambda c: (c[1], c[0]))
+
+
+# -- cropping -----------------------------------------------------------------------
+
+
+def pattern_extent(project: Project) -> tuple[int, int, int, int] | None:
+    """The smallest box of cells holding every stitch, as holes ``(x0, y0, x1, y1)``: cells ``x0`` to ``x1 - 1``.
+
+    Full crosses and ornaments count by the holes they use, so a backstitch on a box's outer edge stays inside it.
+    Backstitches all on one grid line give a box one cell wide across that line: the cell after it, or before it on
+    the grid's last line. ``None`` for a pattern with no stitches.
+    """
+    xs: list[int] = []
+    ys: list[int] = []
+    for cell in project.cells:
+        xs += (cell.x, cell.x + 1)
+        ys += (cell.y, cell.y + 1)
+    for ornament in project.ornaments:
+        xs += (ornament.p1.x, ornament.p2.x)
+        ys += (ornament.p1.y, ornament.p2.y)
+    if not xs:
+        return None
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    if x0 == x1:
+        x0, x1 = (x0, x1 + 1) if x1 < project.width else (x0 - 1, x1)
+    if y0 == y1:
+        y0, y1 = (y0, y1 + 1) if y1 < project.height else (y0 - 1, y1)
+    return (x0, y0, x1, y1)
+
+
+def crop_box(project: Project, top: int, bottom: int, left: int, right: int) -> tuple[int, int, int, int]:
+    """The grid after cropping to the pattern with this padding (in cells): ``(x0, y0, width, height)``.
+
+    ``(x0, y0)`` is the old cell that becomes ``(0, 0)``. Padding wider than the empty margin there grows the grid on
+    that side (``x0`` or ``y0`` below 0).
+    """
+    extent = pattern_extent(project)
+    if extent is None:
+        raise ModelError("the pattern has no stitches to crop to")
+    for name, value in (("top", top), ("bottom", bottom), ("left", left), ("right", right)):
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise ModelError(f"{name} padding must be a whole number of cells, 0 or more, not {value!r}")
+    x0, y0, x1, y1 = extent
+    width, height = x1 - x0 + left + right, y1 - y0 + top + bottom
+    if width > MAX_GRID_SIZE or height > MAX_GRID_SIZE:
+        raise ModelError(f"the cropped grid would be {width}x{height}; the limit is {MAX_GRID_SIZE} cells a side")
+    return (x0 - left, y0 - top, width, height)
+
+
+def cropped(project: Project, x0: int, y0: int, width: int, height: int) -> Project:
+    """A copy of ``project`` on a ``width`` x ``height`` grid whose cell ``(0, 0)`` was ``(x0, y0)``.
+
+    Every stitch must fit: cropping only ever drops empty cells. Name, fabric count, palette, settings and
+    ornament ids stay as they are.
+    """
+    new = Project(width, height, name=project.name, fabric_count=project.fabric_count, colours=project.colours,
+                  route_settings=project.route_settings)
+    for cell in project.cells:
+        new.set_cell(cell.x - x0, cell.y - y0, cell.colour_id)
+    for o in project.ornaments:
+        new.add_ornament(
+            Ornament(o.id, o.kind, o.colour_id, Hole(o.p1.x - x0, o.p1.y - y0), Hole(o.p2.x - x0, o.p2.y - y0))
+        )
+    return new
 
 
 # -- symmetry brush -----------------------------------------------------------------
@@ -184,6 +248,8 @@ class Change:
     settings: list[RouteSettings] | None = None
     name: list[str] | None = None
     fabric_count: list[int] | None = None
+    #: A step that swaps the whole project (cropping changes the grid's size): the project objects before and after.
+    project: list[Project] | None = None
     number: int = 0
 
     def prune(self) -> bool:
@@ -195,7 +261,13 @@ class Change:
             if pair is not None and pair[0] == pair[1]:
                 setattr(self, name, None)
         return bool(
-            self.cells or self.ornaments or self.palette or self.settings or self.name or self.fabric_count
+            self.cells
+            or self.ornaments
+            or self.palette
+            or self.settings
+            or self.name
+            or self.fabric_count
+            or self.project
         )
 
     def apply(self, project: Project, side: int) -> None:
@@ -303,7 +375,8 @@ class EditSession:
     def state(self) -> int:
         """The undo step the project is at (0 before any); -1 while an open step has changed something."""
         if self._open is not None and any(
-            getattr(self._open, name) for name in ("cells", "ornaments", "palette", "settings", "name", "fabric_count")
+            getattr(self._open, name)
+            for name in ("cells", "ornaments", "palette", "settings", "name", "fabric_count", "project")
         ):
             return -1
         return self._undo[-1].number if self._undo else 0
@@ -337,7 +410,10 @@ class EditSession:
         if not self.can_undo:
             return False
         change = self._undo.pop()
-        change.apply(self.project, 0)
+        if change.project is not None:
+            self.project = change.project[0]
+        else:
+            change.apply(self.project, 0)
         self._redo.append(change)
         self._notify()
         return True
@@ -346,7 +422,10 @@ class EditSession:
         if not self.can_redo:
             return False
         change = self._redo.pop()
-        change.apply(self.project, 1)
+        if change.project is not None:
+            self.project = change.project[1]
+        else:
+            change.apply(self.project, 1)
         self._undo.append(change)
         self._notify()
         return True
@@ -537,6 +616,23 @@ class EditSession:
             self.project.name = name
             change.name = [before if change.name is None else change.name[0], self.project.name]
 
+    def crop(self, top: int, bottom: int, left: int, right: int) -> bool:
+        """Crop the grid to the pattern with this padding (cells): one undo step; false if the size would not change.
+
+        The session's ``project`` becomes a new project object; undo puts the old one back.
+        """
+        if self._open is not None:
+            raise ModelError(f"an edit step ({self._open.label}) is open; finish it before cropping")
+        box = crop_box(self.project, top, bottom, left, right)
+        if box == (0, 0, self.project.width, self.project.height):
+            return False
+        before, after = self.project, cropped(self.project, *box)
+        self.begin("Crop")
+        self._open.project = [before, after]
+        self.project = after
+        self.end()
+        return True
+
     def set_fabric_count(self, count: int) -> None:
         with self.step("Fabric count"):
             change = self._change("Fabric count")
@@ -550,7 +646,10 @@ __all__ = [
     "EditSession",
     "SymmetryBrush",
     "colour_id_for",
+    "crop_box",
+    "cropped",
     "flood_cells",
     "line_cells",
+    "pattern_extent",
     "rectangle_cells",
 ]
