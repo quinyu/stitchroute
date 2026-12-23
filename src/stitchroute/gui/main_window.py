@@ -29,6 +29,8 @@ from stitchroute.core.route import Route
 from stitchroute.core.samples import demo_project
 from stitchroute.editing import EditSession, SymmetryBrush, crop_box, pattern_extent
 from stitchroute.export.stats import RouteStats, route_stats
+from stitchroute.picture_import import import_picture_file
+from stitchroute.pictures import PictureError
 from stitchroute.replay import Replay, Side
 
 from .canvas import LAYERS, PatternCanvas, Tool
@@ -42,6 +44,7 @@ from .route_panel import RouteJob, RoutePanel, RouteSignals
 FILE_FILTER = "stitchroute project (*.stitchroute.json *.json)"
 PDF_FILTER = "PDF (*.pdf)"
 ROUTE_FILTER = "stitchroute route (*.route.json *.json)"
+PICTURE_FILTER = "Chart pictures, one pixel a cross (*.gif *.png *.bmp);;All files (*)"
 PROJECT_SUFFIX = ".stitchroute.json"
 #: Characters some file system refuses in a file name.
 NOT_IN_FILE_NAMES = frozenset('<>:"/\\|?*')
@@ -189,6 +192,7 @@ class MainWindow(QMainWindow):
         for action in (
             self._action("&New…", self.new_dialog, QKeySequence.StandardKey.New),
             self._action("&Open…", self.open_dialog, QKeySequence.StandardKey.Open),
+            self._action("&Import picture…", self.import_picture_dialog, "Ctrl+I"),
             self._action("&Demo pattern", self.show_demo),
             None,
             self.save_action,
@@ -717,6 +721,27 @@ class MainWindow(QMainWindow):
         name, _ = QFileDialog.getOpenFileName(self, "Open project", "", FILE_FILTER)
         if name:
             self.open_path(Path(name))
+
+    def import_picture_path(self, path: Path) -> bool:
+        """Start a new, unsaved project from a chart drawn one pixel a cross (amendment 23), named after the file."""
+        try:
+            result = import_picture_file(path)
+        except OSError as exc:
+            QMessageBox.critical(self, "Cannot import picture", f"{path}: {exc.strerror or exc}")
+            return False
+        except (PictureError, ModelError) as exc:
+            QMessageBox.critical(self, "Cannot import picture", f"{Path(path).name}: {exc}")
+            return False
+        self.set_project(result.project)
+        self.statusBar().showMessage(f"Imported {Path(path).name}: {result.summary()}", 15000)
+        return True
+
+    def import_picture_dialog(self) -> None:
+        if not self.confirm_discard():
+            return
+        name, _ = QFileDialog.getOpenFileName(self, "Import picture", "", PICTURE_FILTER)
+        if name:
+            self.import_picture_path(Path(name))
 
     def save_to(self, path: Path) -> bool:
         try:

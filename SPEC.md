@@ -2024,3 +2024,44 @@ user's levels, "Build the floret brush".
   mirrored all eight ways, with blocks copied; in the editor, the floret brush painting crosses and half stitches in
   all eight eighths, greyed out and set back to off on a grid that is not square, its mirror lines, the ring for
   quarter turns, and no lines over an open repeat's copies.
+
+### Amendment 23: charts from pictures
+
+Ruling (from the user): the next patterns, from Hungary (Gyergyói), come as pictures "at the rate of 1 pixel per 1
+cross"; "add a GIF, BMP or PNG importer to the code, if you do not wish to do it one by one".
+
+- `stitchroute/pictures.py` reads GIF, PNG and BMP with the standard library alone, so the core still needs nothing
+  installed. PNG: every colour type and bit depth, Adam7 interlacing, `tRNS` transparency; check sums are checked
+  and the image data inflated no further than the picture needs; 16-bit samples keep their high byte. GIF: the first
+  picture, with its local or the global colour table, interlacing and the transparent colour of a graphic control
+  extension; the logical screen outside it is transparent. BMP: uncompressed, 1 to 32 bits, bit fields included,
+  bottom up or top down; 32 bits are opaque without an alpha mask, or when alpha is 0 everywhere. A picture larger
+  than 2000 pixels on a side is refused, as no grid is larger; anything else unreadable raises a `PictureError`
+  saying what is wrong.
+- `stitchroute/picture_import.py` makes the project. Each pixel is a cell. A pixel with alpha below 128 is
+  transparent and stays empty. Besides those, the background is, by default (`auto`), nothing more if the picture
+  has transparent pixels, else its lightest colour by CIE lightness (the paper); or a colour given, which the
+  picture must have; or `none`. Every other pixel is a full cross.
+- Each colour becomes a palette colour of the DMC thread nearest to it by CIEDE2000, made as the colour dialog makes
+  one from a picked thread: the thread's name and an id from it, its colour and number, the Anchor equivalent
+  nearest in colour, and the next free chart symbol. DMC 310 becomes the black a new project starts with
+  (`FIRST_COLOUR`, moved from the dialogs to the core model). Colours go most crosses first (equal counts by RGB),
+  and no two share a thread: a later one takes the nearest thread still free. A picture with more colours than there
+  are chart symbols (12), such as a photograph or a chart scaled with smoothing, is refused rather than guessed at.
+- The project is named after the picture's file unless a name is given, at 14 stitches per inch unless another count
+  is given, with the default route settings. With `crop` the grid is cut down to the crosses; without, the picture's
+  margins stay as empty cells.
+- Command line: `import-picture PICTURE -o OUT [--name NAME] [--background auto|none|COLOUR] [--fabric-count N]
+  [--crop]`; exit status 0 written, 1 a picture that cannot be read or made a project, 2 a file that cannot be read
+  or written or a wrong command line. It prints the grid, the crosses and each colour's thread with its CIEDE2000
+  difference from the picture's colour.
+- Editor: File > Import picture… (Ctrl+I) starts a new, unsaved project from a picture, named after the file, as
+  File > New does; the status bar says what was made, and Edit > Crop to pattern drops the margins.
+- Not yet: run-length compressed BMP; JPEG, whose smoothing makes many colours; pictures drawn several pixels a
+  cross or with grid lines; half stitches and backstitches, which a picture of cells does not have.
+- Tests: PNG of every filter, at 16 and 2 bits, in palette colours and grey with alpha, interlaced, and damaged; GIF
+  with a transparent colour on a larger screen, interlaced, and damaged; BMP of every depth, both row orders, the
+  old header, 16 and 32 bits with and without bit fields, and refused; when Pillow is installed, every mode it
+  writes read as it reads them. The import: the app's black on an empty ground, threads most crosses first with
+  symbols in order, two colours near one thread, the background rules, refusals, cropping, a picture file saved,
+  loaded and routed, the command line, and File > Import picture in the editor.

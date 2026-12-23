@@ -118,6 +118,11 @@ class Colour:
         return (int(self.rgb[1:3], 16), int(self.rgb[3:5], 16), int(self.rgb[5:7], 16))
 
 
+#: The colour a new project starts with, so there is something to paint with (DMC 310, drawn a shade off black);
+#: a picture's black is imported as this colour too (amendment 23).
+FIRST_COLOUR = Colour("black", "Black", "#1a1a1a", "circle", "310", "403")
+
+
 @dataclass(frozen=True, slots=True)
 class Cell:
     """A full cross stitch filling cell ``(x, y)`` in one colour.

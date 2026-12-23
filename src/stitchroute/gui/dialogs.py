@@ -21,7 +21,16 @@ from PySide6.QtWidgets import (
 )
 
 from stitchroute.core.errors import ModelError
-from stitchroute.core.model import DEFAULT_FABRIC_COUNT, MAX_GRID_SIZE, SYMBOL_SHAPES, Colour, Project, Repeat, RepeatAxis
+from stitchroute.core.model import (
+    DEFAULT_FABRIC_COUNT,
+    FIRST_COLOUR,
+    MAX_GRID_SIZE,
+    SYMBOL_SHAPES,
+    Colour,
+    Project,
+    Repeat,
+    RepeatAxis,
+)
 from stitchroute.editing import colour_id_for, crop_box, pattern_extent, repeat_position_text
 from stitchroute.flosses import Brand, Floss, catalogue, equivalents, find
 
@@ -44,9 +53,6 @@ def _spin(low: int, high: int, value: int, suffix: str = "") -> QSpinBox:
         spin.setSuffix(suffix)
     return spin
 
-
-#: The colour a new project starts with, so there is something to paint with.
-FIRST_COLOUR = Colour("black", "Black", "#1a1a1a", "circle", "310", "403")
 
 
 class NewProjectDialog(QDialog):

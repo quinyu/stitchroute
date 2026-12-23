@@ -119,6 +119,11 @@ its choices listed in amendment 7.
 - [ ] Amendment 22: keeping a floret with the project, so that one eighth
   alone is drawn and the other seven are shown diluted, as an open repeat's
   copies are.
+- [x] Amendment 23: charts from pictures, one pixel a cross: GIF, PNG and
+  BMP read with the standard library; the background left empty, each
+  colour the nearest DMC thread; `import-picture` and File > Import picture.
+- [ ] Amendment 23, not yet: run-length compressed BMP, JPEG, pictures drawn
+  several pixels a cross or with grid lines.
 - [ ] Amendment 17, the solver: on the user's red and black band the lanes'
   back costs about 4% more than routing without them (counting each thread
   at `thread_break_cost`), though the assignment's bound is below it; better

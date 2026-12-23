@@ -61,7 +61,10 @@ breakdown and the warnings. A route is shown only while the pattern is as it
 was routed.
 PDF and route JSON export are in the File menu; the first Save, and the
 exports, offer the project's name (Edit > Project properties) as the file
-name. Amendment 10 lists the choices. Edit > Crop to pattern crops the grid to the stitches, with padding
+name. File > Import picture (and `import-picture` on the command line)
+makes a project of a chart drawn one pixel a cross, as a GIF, PNG or BMP:
+the background stays empty and each colour becomes the nearest DMC thread
+(amendment 23). Amendment 10 lists the choices. Edit > Crop to pattern crops the grid to the stitches, with padding
 on each side, and deletes a computed solution after a warning (amendment
 11). Edit > Repeat copies part of the pattern to its sides, as drawn or
 mirrored again and again, with a faded preview while the positions are set
@@ -129,6 +132,7 @@ pytest -q
 python -m stitchroute.cli validate project.json
 python -m stitchroute.cli route project.json -o route.json
 python -m stitchroute.cli export-pdf project.json route.json -o out.pdf [--step-table] [--enlarged] [--no-tint]
+python -m stitchroute.cli import-picture chart.gif -o chart.stitchroute.json [--name NAME] [--background auto|none|#rrggbb] [--crop]
 stitchroute            # or: python -m stitchroute [project.json]
 ```
 
@@ -174,6 +178,8 @@ src/stitchroute/
     chart_pdf.py     cover and chart pages
     route_pdf.py     route, report and step-table pages
     pdf.py           render_pdf
+  pictures.py      GIF, PNG and BMP read into RGBA pixels, standard library only
+  picture_import.py a chart drawn one pixel a cross as a project: background, nearest DMC threads
   editing.py       headless edit session: undo steps, fill shapes, symmetry brush,
                    cropping, repeats
   stretch.py       open repeats stretched out: the stitched pattern, axis maps, bands for routing
@@ -195,7 +201,7 @@ src/stitchroute/
     floss_picker.py  DMC or Anchor flosses to pick from: nearest to a colour, then favourites
     settings.py      the user's settings: the favourite flosses
     symbols.py       chart symbols as Qt paths
-  cli.py           python -m stitchroute.cli validate | route | export-pdf
+  cli.py           python -m stitchroute.cli validate | route | export-pdf | import-picture
 tests/
   fixtures/        text-grid fixtures and the project JSON generated from them
     levels/        the user's own levels: twelve runners as open repeats, twenty-one motifs (see its README)

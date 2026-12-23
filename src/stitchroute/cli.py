@@ -23,6 +23,15 @@
     installed, or wrong command line. A project with open repeats is charted
     stretched out, with the same ``--copies-across`` and ``--copies-down`` as
     the route was made with.
+
+``python -m stitchroute.cli import-picture chart.gif -o chart.stitchroute.json``
+    Make a project of a chart drawn one pixel a cross (GIF, PNG or BMP,
+    SPEC amendment 23): each pixel not of the background is a full cross,
+    each colour the nearest DMC thread. Options ``--name`` (default: the
+    picture's file name), ``--background`` (``auto``, ``none`` or a colour),
+    ``--fabric-count`` and ``--crop`` (cut the grid down to the crosses).
+    Exit status 0 written, 1 a picture that cannot be read or made a project,
+    2 a file could not be read or written or wrong command line.
 """
 
 from __future__ import annotations
@@ -35,8 +44,10 @@ from collections.abc import Sequence
 from stitchroute.core import serialization
 from stitchroute.core.errors import ModelError, ProjectFormatError, RouteFormatError, RoutingError
 from stitchroute.core.invariants import validate_route
-from stitchroute.core.model import Project, RepeatAxis
+from stitchroute.core.model import DEFAULT_FABRIC_COUNT, Project, RepeatAxis
 from stitchroute.core.route import Severity
+from stitchroute.picture_import import BACKGROUND_AUTO, import_picture_file
+from stitchroute.pictures import PictureError
 from stitchroute.routing import check_compiled, route_project
 from stitchroute.stretch import Stretched, stretched
 
@@ -201,6 +212,36 @@ def _export_pdf(args: argparse.Namespace) -> int:
     return 0
 
 
+def _import_picture(args: argparse.Namespace) -> int:
+    try:
+        result = import_picture_file(
+            args.picture, name=args.name, background=args.background, fabric_count=args.fabric_count, crop=args.crop
+        )
+    except OSError as exc:
+        print(f"{args.picture}: cannot read: {exc.strerror or exc}", file=sys.stderr)
+        return 2
+    except (PictureError, ModelError) as exc:
+        print(f"{args.picture}: cannot make a project of it: {exc}", file=sys.stderr)
+        return 1
+    try:
+        serialization.save(result.project, args.output)
+    except OSError as exc:
+        print(f"{args.output}: cannot write: {exc.strerror or exc}", file=sys.stderr)
+        return 2
+    print(f"{args.output}: {result.summary()}")
+    return 0
+
+
+def _fabric_count(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a whole number: {text!r}") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"a fabric count is at least 1 stitch per inch, not {value}")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m stitchroute.cli", description="stitchroute command line tools")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -223,6 +264,25 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--no-tint", action="store_true", help="draw chart symbols on white, without colour tint")
     _copies_options(export)
     export.set_defaults(handler=_export_pdf)
+    picture = commands.add_parser(
+        "import-picture", help="make a project of a chart drawn one pixel a cross (GIF, PNG or BMP)"
+    )
+    picture.add_argument("picture", help="path to the picture file")
+    picture.add_argument("-o", "--output", required=True, help="path of the project JSON file to write")
+    picture.add_argument("--name", help="the project's name (default: the picture's file name without its suffix)")
+    picture.add_argument(
+        "--background",
+        default=BACKGROUND_AUTO,
+        metavar="COLOUR",
+        help="pixels left empty besides transparent ones: auto (the lightest colour, unless the picture has"
+        " transparent pixels), none, or a colour such as #ffffff (default: auto)",
+    )
+    picture.add_argument(
+        "--fabric-count", type=_fabric_count, default=DEFAULT_FABRIC_COUNT, metavar="N",
+        help=f"stitches per inch (default: {DEFAULT_FABRIC_COUNT})",
+    )
+    picture.add_argument("--crop", action="store_true", help="cut the grid down to the crosses, dropping margins")
+    picture.set_defaults(handler=_import_picture)
     return parser
 
 

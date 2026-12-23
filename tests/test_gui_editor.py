@@ -454,6 +454,27 @@ def test_opening_a_broken_file_is_refused(window, tmp_path, monkeypatch):
     assert shown and window.project.name == "Sampler"
 
 
+def test_importing_a_picture_starts_a_new_project_named_after_it(window, tmp_path, monkeypatch):
+    from test_pictures import TABLE, gif
+
+    path = tmp_path / "gyergyoi 8.gif"
+    path.write_bytes(gif((3, 2), (0, 0, 3, 2), TABLE, [1, 0, 1, 2, 1, 1]))  # white, black, red
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(path), ""))
+    window.import_picture_dialog()
+    p = window.project
+    assert (p.name, p.width, p.height) == ("gyergyoi 8", 3, 2)
+    assert crosses(window) == {(1, 0): "black", (0, 1): "red"}
+    assert window.suggested_path(".stitchroute.json") == Path("gyergyoi 8.stitchroute.json")
+    assert not window.session.dirty and not window.session.can_undo
+    assert window.statusBar().currentMessage().startswith("Imported gyergyoi 8.gif: 3 x 2 cells, 2 crosses")
+    shown = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args: shown.append(args[2]))
+    path.write_text("nonsense")
+    assert not window.import_picture_path(path)
+    assert shown == ["gyergyoi 8.gif: not a GIF, PNG or BMP picture (the file does not start like one)"]
+    assert window.project is p
+
+
 # -- cropping -------------------------------------------------------------------------
 
 
