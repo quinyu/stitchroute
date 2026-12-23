@@ -1979,13 +1979,13 @@ Implementation choices made for amendment 21 (to confirm):
   mirrored about the middle of two columns, but its zigzag lines about cell edges, and a diagonal on a mirror line
   through the middle of a column cannot be its own image.
 - The user's levels as test fixtures (the user: "for later use, additional testing and reference, so, sure"): the
-  twelve runners in compact form and seventeen motifs, the twelve signs of the zodiac, three others and two florets,
-  in `tests/fixtures/levels` with a table of what each is. Each routes validly, every stitch once, at no more than
-  each colour cost when it was added (moves, and the break cost a thread); each runner is its part alone, with no
-  shorter period and, if clean, no mirror line across the band (cells and lines together); the motifs mirrored left
-  to right (three signs), top to bottom (one other) or all eight ways (the florets) are found so by the router,
-  which solves again each block that a straight mirror or a quarter turn pairs and copies each that the half turn or
-  a diagonal mirror pairs; black on runner 15 is laid at two a cross in mirror lanes.
+  twelve runners in compact form and eighteen motifs, the twelve signs of the zodiac, three others and three
+  florets, in `tests/fixtures/levels` with a table of what each is. Each routes validly, every stitch once, at no
+  more than each colour cost when it was added (moves, and the break cost a thread); each runner is its part alone,
+  with no shorter period and, if clean, no mirror line across the band (cells and lines together); the motifs
+  mirrored left to right (three signs), top to bottom (one other) or all eight ways (the florets) are found so by
+  the router, which solves again each block that a straight mirror or a quarter turn pairs and copies each that the
+  half turn or a diagonal mirror pairs; black on runner 15 is laid at two a cross in mirror lanes.
 - An info diagnostic `open_repeat_mirror_lanes` gives each colour's lanes, how one half is the other's image
   (mirror, glide or half turn), the cost every period against the least it could be, and the crosses laid.
 - Not yet: where a colour has small closed pieces beside its strands, each is a lane of its own with a thread break
