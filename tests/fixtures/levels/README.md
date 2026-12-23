@@ -1,8 +1,8 @@
 # The user's levels
 
 The user's own designs, added at the user's word for later use, further testing and reference (SPEC amendment
-21): twelve runners, each kept as an open repeat in its smallest form, and eighteen motifs: the twelve signs of the
-zodiac, three others and three florets. `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
+21): twelve runners, each kept as an open repeat in its smallest form, and nineteen motifs: the twelve signs of the
+zodiac, three others and four florets. `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
 the default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code,
@@ -43,7 +43,7 @@ colour maps onto itself across the band's middle line, which mirror lanes use.
 
 ## Motifs
 
-Crosses are all black but in motifs 2, 17, 18 and 19. "Mirrored" is how the crosses (and lines) map onto themselves, and
+Crosses are all black but in motifs 2 and 17 to 20. "Mirrored" is how the crosses (and lines) map onto themselves, and
 the router finds the same. A straight mirror or a quarter turn turns the diagonals over, so the router solves each
 block it pairs again; the half turn and the diagonal mirrors keep them, so it copies each block they pair.
 
@@ -67,3 +67,4 @@ block it pairs again; the half turn and the diagonal mirrors keep them, so it co
 | 17 | 41 x 41 | black 193, red 624 | all eight ways: left to right, top to bottom, both diagonals | a floret of eight matched eighths; red lines, 48 diagonal and 40 straight, at the corners and in the borders |
 | 18 | 35 x 35 | black 92, red 441 | all eight ways | a floret; lines in red, 64 diagonal and 32 straight, at the corners and the middles of the sides, and in black, 16 and 16, about the centre |
 | 19 | 35 x 35 | black 332, red 365 | all eight ways | a floret; lines in red, 40 diagonal and 24 straight, at the corners, and in black, 48 and 16, in eight small motifs, two in from the middle of each side |
+| 20 | 37 x 37 | black 117, red 636 | all eight ways | a floret of crosses alone, no lines; a red cross through the middle, black at its centre, splits it into four quarters, each of red rosettes about a small black cross |
