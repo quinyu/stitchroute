@@ -103,8 +103,8 @@ its choices listed in amendment 7.
   (mirror, glide or half turn): one half's lanes worked out, by pieces, and
   the other half laid as their image, worked backwards under a reflection;
   offered unit by unit and out and back where they cost less every period.
-  The user's twelve runners (in compact form) and fifteen motifs, the
-  twelve signs of the zodiac among them, kept as test fixtures in
+  The user's twelve runners (in compact form) and sixteen motifs, the
+  twelve signs of the zodiac and a floret among them, kept as test fixtures in
   `tests/fixtures/levels`.
 - [ ] Amendment 21, not yet: small closed pieces beside the strands are
   lanes of their own with a thread break every period; joining them to the

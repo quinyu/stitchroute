@@ -1,8 +1,8 @@
 # The user's levels
 
 The user's own designs, added at the user's word for later use, further testing and reference (SPEC amendment
-21): twelve runners, each kept as an open repeat in its smallest form, and fifteen motifs, the twelve signs of the
-zodiac and three others. `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
+21): twelve runners, each kept as an open repeat in its smallest form, and sixteen motifs: the twelve signs of the
+zodiac, three others and a floret. `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
 the default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code,
@@ -43,8 +43,9 @@ colour maps onto itself across the band's middle line, which mirror lanes use.
 
 ## Motifs
 
-Crosses are all black but in motif 2. "Mirrored" is how the crosses map onto themselves; the router finds the
-same mirror, and solves each mirrored block again rather than copying it, as a mirror turns the diagonals over.
+Crosses are all black but in motifs 2 and 17. "Mirrored" is how the crosses (and lines) map onto themselves, and
+the router finds the same. A straight mirror or a quarter turn turns the diagonals over, so the router solves each
+block it pairs again; the half turn and the diagonal mirrors keep them, so it copies each block they pair.
 
 | Motif | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
@@ -63,3 +64,4 @@ same mirror, and solves each mirrored block again rather than copying it, as a m
 | 2 | 22 x 12 | black 72, red 116 | top to bottom | |
 | 3 | 14 x 14 | black 24, red 50 | no | |
 | 4 | 10 x 11 | black 11, red 38 | no | |
+| 17 | 41 x 41 | black 193, red 624 | all eight ways: left to right, top to bottom, both diagonals | a floret of eight matched eighths; red lines, 48 diagonal and 40 straight, at the corners and in the borders |

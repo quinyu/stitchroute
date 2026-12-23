@@ -1,7 +1,7 @@
 """The user's own levels (SPEC amendment 21): runners kept as open repeats in their smallest form, and motifs, the
 twelve signs of the zodiac among them. Each routes validly, every stitch once, at no more than it did when it was
-added; each runner is drawn in its smallest form; the mirrored motifs are found mirrored; mirror lanes lay black on
-one runner at the least it could cost.
+added; each runner is drawn in its smallest form; the mirrored motifs, a floret among them, are found mirrored;
+mirror lanes lay black on one runner at the least it could cost.
 
 The levels are described in ``fixtures/levels/README.md``.
 """
@@ -14,7 +14,7 @@ import pytest
 from test_open_repeats import ACROSS, CLEAN, FLIPPED, routed
 
 from stitchroute.core import serialization
-from stitchroute.core.model import GeneratorKind, Project
+from stitchroute.core.model import GeneratorKind, Project, orientation_sign
 from stitchroute.core.route import BacksideMove
 from stitchroute.routing import route_project
 from stitchroute.routing.chains import chain_options
@@ -53,6 +53,7 @@ COSTS = {
     "Igy_himezzunk_14": {"black": 299, "red": 254},
     "Igy_himezzunk_15": {"black": 356, "red": 778},
     "Igy_himezzunk_16": {"black": 227, "red": 1476},
+    "Igy_himezzunk_17": {"black": 638, "red": 1793},
     "Pisces": {"black": 518},
 }
 
@@ -91,22 +92,26 @@ def test_each_level_routes_validly_at_no_more_than_it_did(name):
 
 
 @pytest.mark.parametrize(
-    "name, kind",
+    "name, kinds",
     [
-        ("Gemini", GeneratorKind.MIRROR_V),
-        ("Cancer", GeneratorKind.MIRROR_V),
-        ("Libra", GeneratorKind.MIRROR_V),
-        ("Igy_himezzunk_2", GeneratorKind.MIRROR_H),
-        ("Scorpio", None),  # mirrored but for its tail
-        ("Leo", None),
+        ("Gemini", {GeneratorKind.MIRROR_V}),
+        ("Cancer", {GeneratorKind.MIRROR_V}),
+        ("Libra", {GeneratorKind.MIRROR_V}),
+        ("Igy_himezzunk_2", {GeneratorKind.MIRROR_H}),
+        ("Igy_himezzunk_17", set(GeneratorKind) - {GeneratorKind.TRANSLATE}),  # a floret: all eight ways
+        ("Scorpio", set()),  # mirrored but for its tail
+        ("Leo", set()),
     ],
 )
-def test_the_mirrored_motifs_are_found_mirrored(name, kind):
+def test_the_mirrored_motifs_are_found_mirrored(name, kinds):
     route = route_project(load(name))
-    found = {g.kind for g in route.symmetry.info.global_generators}
-    assert found == ({kind} if kind else set())
-    if kind:  # a mirror turns the diagonals over: each mirrored block is solved again, none copied
-        assert route.symmetry.re_solved_blocks and not route.symmetry.copied_blocks
+    assert {g.kind for g in route.symmetry.info.global_generators} == kinds
+    # The straight mirrors and quarter turns turn the diagonals over, so the blocks they pair are solved again; the
+    # half turn and the diagonal mirrors keep them, so the blocks they pair are copied.
+    keep = {k for k in kinds if orientation_sign(k) == 1}
+    assert {g.kind for b in route.symmetry.info.bands for g in b.route_copy_generators} == keep
+    assert bool(route.symmetry.re_solved_blocks) == bool(kinds - keep)
+    assert bool(route.symmetry.copied_blocks) == bool(keep)
 
 
 def columns(project: Project) -> tuple[dict[int, tuple], set[frozenset[tuple[int, int]]]]:
