@@ -2027,8 +2027,9 @@ user's levels, "Build the floret brush".
 
 ### Amendment 23: charts from pictures
 
-Ruling (from the user): the next patterns, from Hungary (Gyergyói), come as pictures "at the rate of 1 pixel per 1
-cross"; "add a GIF, BMP or PNG importer to the code, if you do not wish to do it one by one".
+Ruling (from the user): the next patterns, Hungarian ones called Gyergyói (after Gyergyószentmiklós, now Gheorgheni,
+in Harghita County, Romania), come as pictures "at the rate of 1 pixel per 1 cross"; "add a GIF, BMP or PNG importer
+to the code, if you do not wish to do it one by one".
 
 - `stitchroute/pictures.py` reads GIF, PNG and BMP with the standard library alone, so the core still needs nothing
   installed. PNG: every colour type and bit depth, Adam7 interlacing, `tRNS` transparency; check sums are checked

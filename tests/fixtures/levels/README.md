@@ -74,7 +74,8 @@ block it pairs again; the half turn and the diagonal mirrors keep them, so it co
 
 ## Gyergyói
 
-Hungarian patterns called Gyergyói, from pictures the user supplied at one pixel a cross, made into
+Hungarian patterns called Gyergyói, after Gyergyószentmiklós (Gheorgheni), a city in Harghita County, Romania, in
+the Székely Land of eastern Transylvania. They come from pictures the user supplied at one pixel a cross, made into
 projects with `import-picture --crop` (amendment 23): the white paper left empty, the black DMC 310. The pictures
 themselves are not kept here. Each is named after its picture's number; it keeps no open repeat, so it is routed
 as drawn.
