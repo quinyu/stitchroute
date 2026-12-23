@@ -63,6 +63,7 @@ COSTS = {
     "Pisces": {"black": 518},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
+    "gyergyoi_03": {"blueberry-medium-light": 5127},
 }
 
 

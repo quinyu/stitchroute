@@ -2,13 +2,13 @@
 
 The user's own designs, added at the user's word for later use, further testing and reference (SPEC amendment
 21): twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the
-zodiac, three others and six florets, and two Hungarian Gyergyói patterns, imported from the user's pictures
+zodiac, three others and six florets, and three Hungarian Gyergyói patterns, imported from the user's pictures
 (amendment 23). `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
 the default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code,
-Virgo's colour change costs 3 (it has one colour, so that changes nothing), and gyergyoi 02 is pink-red, Anchor 28
-(see below).
+Virgo's colour change costs 3 (it has one colour, so that changes nothing), gyergyoi 02 is pink-red, Anchor 28,
+and gyergyoi 03 blue, DMC 30 (see below).
 
 ## Runners
 
@@ -79,11 +79,14 @@ Hungarian patterns called Gyergyói, after Gyergyószentmiklós (Gheorgheni), a 
 the Székely Land of eastern Transylvania. They come from pictures the user supplied at one pixel a cross, made into
 projects with `import-picture --crop` (amendment 23): the white paper left empty, black as DMC 310. Gyergyoi 02's
 pink-red (#ff0063 in the picture, brighter than any thread) became Anchor 28 Carnation Med Dk (#ee3c5e), the user's
-choice and the nearest Anchor thread, with its DMC equivalent 3832, in place of the nearest DMC thread, 603. The
-pictures themselves are not kept here. Each is numbered as the user numbers it; none keeps an open repeat, so each
+choice and the nearest Anchor thread, with its DMC equivalent 3832, in place of the nearest DMC thread, 603.
+Gyergyoi 03's blue (#6363ff in the picture) is DMC 30 Blueberry – Medium Light (#6d54d3), the nearest thread of
+either brand by far (7.8; the next, 11.2), as the importer chose it; the conversion table has no Anchor thread for
+it. The pictures themselves are not kept here. Each is numbered as the user numbers it; none keeps an open repeat, so each
 is routed as drawn.
 
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | gyergyoi 01 | 160 x 41 | 2506 | no | a band: tulips, a checkered rosette and a bird, over a full row across the bottom and a border of 6 columns a period below it; 43 threads |
 | gyergyoi 02 | 142 x 82 | 4856, Anchor 28 | no | two animals facing each other across a tree, like mirror images but not exactly; a border of 7 rows above them, another below, and a border band at the bottom; 93 threads |
+| gyergyoi 03 | 101 x 69 | 2244, DMC 30 | no | two peacocks facing each other across a tree, over a border; mirrored left to right about the middle column but for the lattice in the peacocks' tails (185 crosses), which on the right is one column off the left's mirror image; 35 threads |

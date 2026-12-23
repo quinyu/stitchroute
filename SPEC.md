@@ -2058,12 +2058,14 @@ to the code, if you do not wish to do it one by one".
   difference from the picture's colour.
 - Editor: File > Import picture… (Ctrl+I) starts a new, unsaved project from a picture, named after the file, as
   File > New does; the status bar says what was made, and Edit > Crop to pattern drops the margins.
-- The user's first two Gyergyói pictures, imported with `--crop` as "gyergyoi 01" (160 x 41, 2506 black crosses) and
-  "gyergyoi 02" (142 x 82, 4856 crosses), neither with symmetry, are kept among the user's levels (amendment 21), at
-  the user's word, and held to the cost each had when it was added; the pictures themselves are not kept in the
-  repository. Gyergyoi 02's one colour, #ff0063, more vivid than any thread, was given Anchor 28 at the user's word
-  ("Anchor 28, instead, please"), the nearest Anchor thread, in place of the nearest DMC thread, 603; as the colour
-  dialog does, its DMC equivalent, 3832, is its DMC code.
+- The user's first three Gyergyói pictures, imported with `--crop` as "gyergyoi 01" (160 x 41, 2506 black crosses),
+  "gyergyoi 02" (142 x 82, 4856 crosses) and "gyergyoi 03" (101 x 69, 2244 crosses), none with a symmetry the router
+  finds (03 is mirrored but for the lattice in its two peacocks' tails), are kept among the user's levels (amendment
+  21), at the user's word, and held to the cost each had when it was added; the pictures themselves are not kept in
+  the repository. Gyergyoi 02's one colour, #ff0063, more vivid than any thread, was given Anchor 28 at the user's
+  word ("Anchor 28, instead, please"), the nearest Anchor thread, in place of the nearest DMC thread, 603; as the
+  colour dialog does, its DMC equivalent, 3832, is its DMC code. Gyergyoi 03's blue is the thread the importer
+  chose, DMC 30, the nearest of either brand by far.
 - Not yet: run-length compressed BMP; JPEG, whose smoothing makes many colours; pictures drawn several pixels a
   cross or with grid lines; half stitches and backstitches, which a picture of cells does not have.
 - Tests: PNG of every filter, at 16 and 2 bits, in palette colours and grey with alpha, interlaced, and damaged; GIF
