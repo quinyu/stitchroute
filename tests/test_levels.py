@@ -1,6 +1,7 @@
-"""The user's own levels (SPEC amendment 21): runners kept as open repeats in their smallest form, and motifs of
-the zodiac. Each routes validly, every stitch once, at no more than it did when it was added; each runner is drawn
-in its smallest form; mirror lanes lay black on one runner at the least it could cost.
+"""The user's own levels (SPEC amendment 21): runners kept as open repeats in their smallest form, and motifs, the
+twelve signs of the zodiac among them. Each routes validly, every stitch once, at no more than it did when it was
+added; each runner is drawn in its smallest form; the mirrored motifs are found mirrored; mirror lanes lay black on
+one runner at the least it could cost.
 
 The levels are described in ``fixtures/levels/README.md``.
 """
@@ -13,8 +14,9 @@ import pytest
 from test_open_repeats import ACROSS, CLEAN, FLIPPED, routed
 
 from stitchroute.core import serialization
-from stitchroute.core.model import Project
+from stitchroute.core.model import GeneratorKind, Project
 from stitchroute.core.route import BacksideMove
+from stitchroute.routing import route_project
 from stitchroute.routing.chains import chain_options
 from stitchroute.routing.mirror import solve_mirror
 from stitchroute.routing.periodic import solve_band
@@ -27,6 +29,14 @@ LEVELS = Path(__file__).resolve().parent / "fixtures" / "levels"
 COSTS = {
     "Aquarius": {"black": 426},
     "Aries": {"black": 493},
+    "Cancer": {"black": 484},
+    "Gemini": {"black": 470},
+    "Leo": {"black": 551},
+    "Libra": {"black": 439},
+    "Sagittarius": {"black": 317},
+    "Scorpio": {"black": 412},
+    "Taurus": {"black": 441},
+    "Virgo": {"black": 425},
     "Capricorn": {"black": 377},
     "Igy_himezzunk_2": {"black": 214, "red": 299},
     "Igy_himezzunk_3": {"black": 88, "red": 138},
@@ -63,6 +73,8 @@ def test_every_level_is_here_in_the_current_format():
         assert serialization.dumps(project) == text
         assert f.name == project.name.replace(" ", "_") + ".stitchroute.json"
     assert len(RUNNERS) == 12
+    assert {"Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn",
+            "Aquarius", "Pisces"} <= COSTS.keys()  # the zodiac
 
 
 @pytest.mark.parametrize("name", sorted(COSTS))
@@ -76,6 +88,25 @@ def test_each_level_routes_validly_at_no_more_than_it_did(name):
         cost[thread.colour_id] = cost.get(thread.colour_id, 0) + limit + moves
     assert cost.keys() == COSTS[name].keys()
     assert {c: v for c, v in cost.items() if v > COSTS[name][c]} == {}
+
+
+@pytest.mark.parametrize(
+    "name, kind",
+    [
+        ("Gemini", GeneratorKind.MIRROR_V),
+        ("Cancer", GeneratorKind.MIRROR_V),
+        ("Libra", GeneratorKind.MIRROR_V),
+        ("Igy_himezzunk_2", GeneratorKind.MIRROR_H),
+        ("Scorpio", None),  # mirrored but for its tail
+        ("Leo", None),
+    ],
+)
+def test_the_mirrored_motifs_are_found_mirrored(name, kind):
+    route = route_project(load(name))
+    found = {g.kind for g in route.symmetry.info.global_generators}
+    assert found == ({kind} if kind else set())
+    if kind:  # a mirror turns the diagonals over: each mirrored block is solved again, none copied
+        assert route.symmetry.re_solved_blocks and not route.symmetry.copied_blocks
 
 
 def columns(project: Project) -> tuple[dict[int, tuple], set[frozenset[tuple[int, int]]]]:

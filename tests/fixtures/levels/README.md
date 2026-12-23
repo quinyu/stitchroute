@@ -1,12 +1,12 @@
 # The user's levels
 
 The user's own designs, added at the user's word for later use, further testing and reference (SPEC amendment
-21): twelve runners, each kept as an open repeat in its smallest form, and seven motifs, four of them signs of the
-zodiac. `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
+21): twelve runners, each kept as an open repeat in its smallest form, and fifteen motifs, the twelve signs of the
+zodiac and three others. `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
-the default settings, except that runner 5 keeps travel to 2 cells and motif 2's red is #ff1500 with no floss
-code.
+the default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code,
+and Virgo's colour change costs 3 (it has one colour, so that changes nothing).
 
 ## Runners
 
@@ -43,12 +43,23 @@ colour maps onto itself across the band's middle line, which mirror lanes use.
 
 ## Motifs
 
-| Motif | Canvas | Crosses |
-|---|---|---|
-| Capricorn | 22 x 22 | black 178 |
-| Aquarius | 22 x 22 | black 201; a meander along the bottom, 6 columns a turn, closed at both ends |
-| Aries | 22 x 22 | black 234; no symmetry |
-| Pisces | 22 x 22 | black 241; two fish facing opposite ways |
-| 2 | 22 x 12 | black 72, red 116 |
-| 3 | 14 x 14 | black 24, red 50 |
-| 4 | 10 x 11 | black 11, red 38 |
+Crosses are all black but in motif 2. "Mirrored" is how the crosses map onto themselves; the router finds the
+same mirror, and solves each mirrored block again rather than copying it, as a mirror turns the diagonals over.
+
+| Motif | Canvas | Crosses | Mirrored | Notes |
+|---|---|---|---|---|
+| Aries | 22 x 22 | 234 | no | |
+| Taurus | 22 x 22 | 203 | no | |
+| Gemini | 22 x 22 | 214 | left to right | |
+| Cancer | 22 x 22 | 204 | left to right | |
+| Leo | 22 x 22 | 262 | no | |
+| Virgo | 23 x 22 | 193 | no | |
+| Libra | 22 x 22 | 156 | left to right | |
+| Scorpio | 22 x 22 | 163 | no | mirrored left to right but for its tail (31 crosses off the mirror) |
+| Sagittarius | 21 x 22 | 149 | no | |
+| Capricorn | 22 x 22 | 178 | no | |
+| Aquarius | 22 x 22 | 201 | no | a meander along the bottom, 6 columns a turn, closed at both ends |
+| Pisces | 22 x 22 | 241 | no | two fish facing opposite ways |
+| 2 | 22 x 12 | black 72, red 116 | top to bottom | |
+| 3 | 14 x 14 | black 24, red 50 | no | |
+| 4 | 10 x 11 | black 11, red 38 | no | |
