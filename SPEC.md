@@ -1979,7 +1979,7 @@ Implementation choices made for amendment 21 (to confirm):
   mirrored about the middle of two columns, but its zigzag lines about cell edges, and a diagonal on a mirror line
   through the middle of a column cannot be its own image.
 - The user's levels as test fixtures (the user: "for later use, additional testing and reference, so, sure"): the
-  twelve runners in compact form and nineteen motifs, the twelve signs of the zodiac, three others and four florets,
+  twelve runners in compact form and twenty motifs, the twelve signs of the zodiac, three others and five florets,
   in `tests/fixtures/levels` with a table of what each is. Each routes validly, every stitch once, at no more than
   each colour cost when it was added (moves, and the break cost a thread); each runner is its part alone, with no
   shorter period and, if clean, no mirror line across the band (cells and lines together); the motifs mirrored left
