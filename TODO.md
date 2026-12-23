@@ -103,7 +103,7 @@ its choices listed in amendment 7.
   (mirror, glide or half turn): one half's lanes worked out, by pieces, and
   the other half laid as their image, worked backwards under a reflection;
   offered unit by unit and out and back where they cost less every period.
-  The user's twelve runners (in compact form) and six motifs kept as test
+  The user's twelve runners (in compact form) and seven motifs kept as test
   fixtures in `tests/fixtures/levels`.
 - [ ] Amendment 21, not yet: small closed pieces beside the strands are
   lanes of their own with a thread break every period; joining them to the

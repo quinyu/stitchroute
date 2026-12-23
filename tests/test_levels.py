@@ -26,6 +26,7 @@ LEVELS = Path(__file__).resolve().parent / "fixtures" / "levels"
 #: level was added; a route may cost less, never more.
 COSTS = {
     "Aquarius": {"black": 426},
+    "Aries": {"black": 493},
     "Capricorn": {"black": 377},
     "Igy_himezzunk_2": {"black": 214, "red": 299},
     "Igy_himezzunk_3": {"black": 88, "red": 138},
