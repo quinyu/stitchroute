@@ -62,6 +62,7 @@ COSTS = {
     "Igy_himezzunk_22": {"black": 1079, "red": 1332},
     "Pisces": {"black": 518},
     "gyergyoi_01": {"black": 6079},
+    "gyergyoi_02": {"carnation-med-dk": 11376},
 }
 
 

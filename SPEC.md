@@ -2058,9 +2058,12 @@ to the code, if you do not wish to do it one by one".
   difference from the picture's colour.
 - Editor: File > Import picture… (Ctrl+I) starts a new, unsaved project from a picture, named after the file, as
   File > New does; the status bar says what was made, and Edit > Crop to pattern drops the margins.
-- The user's first Gyergyói picture, imported with `--crop` as "gyergyoi 01" (160 x 41, 2506 black crosses, no
-  symmetry), is kept among the user's levels (amendment 21), at the user's word, and held to the cost it had when it
-  was added; the picture itself is not kept in the repository.
+- The user's first two Gyergyói pictures, imported with `--crop` as "gyergyoi 01" (160 x 41, 2506 black crosses) and
+  "gyergyoi 02" (142 x 82, 4856 crosses), neither with symmetry, are kept among the user's levels (amendment 21), at
+  the user's word, and held to the cost each had when it was added; the pictures themselves are not kept in the
+  repository. Gyergyoi 02's one colour, #ff0063, more vivid than any thread, was given Anchor 28 at the user's word
+  ("Anchor 28, instead, please"), the nearest Anchor thread, in place of the nearest DMC thread, 603; as the colour
+  dialog does, its DMC equivalent, 3832, is its DMC code.
 - Not yet: run-length compressed BMP; JPEG, whose smoothing makes many colours; pictures drawn several pixels a
   cross or with grid lines; half stitches and backstitches, which a picture of cells does not have.
 - Tests: PNG of every filter, at 16 and 2 bits, in palette colours and grey with alpha, interlaced, and damaged; GIF
