@@ -1,0 +1,129 @@
+"""The user's own levels (SPEC amendment 21): runners kept as open repeats in their smallest form, and motifs of
+the zodiac. Each routes validly, every stitch once, at no more than it did when it was added; each runner is drawn
+in its smallest form; mirror lanes lay black on one runner at the least it could cost.
+
+The levels are described in ``fixtures/levels/README.md``.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from test_open_repeats import ACROSS, CLEAN, FLIPPED, routed
+
+from stitchroute.core import serialization
+from stitchroute.core.model import Project
+from stitchroute.core.route import BacksideMove
+from stitchroute.routing.chains import chain_options
+from stitchroute.routing.mirror import solve_mirror
+from stitchroute.routing.periodic import solve_band
+from stitchroute.stretch import stretched
+
+LEVELS = Path(__file__).resolve().parent / "fixtures" / "levels"
+
+#: Each colour's cost routed as saved, the default way (its moves, and the break cost for each thread), when the
+#: level was added; a route may cost less, never more.
+COSTS = {
+    "Aquarius": {"black": 426},
+    "Capricorn": {"black": 377},
+    "Igy_himezzunk_2": {"black": 214, "red": 299},
+    "Igy_himezzunk_3": {"black": 88, "red": 138},
+    "Igy_himezzunk_4": {"black": 54, "red": 108},
+    "Igy_himezzunk_5": {"black": 239, "red": 397},
+    "Igy_himezzunk_6": {"black": 419, "red": 270},
+    "Igy_himezzunk_7": {"black": 313, "red": 215},
+    "Igy_himezzunk_8": {"black": 389, "red": 332},
+    "Igy_himezzunk_9": {"black": 275, "red": 190},
+    "Igy_himezzunk_10": {"black": 53, "red": 445},
+    "Igy_himezzunk_11": {"black": 215, "red": 423},
+    "Igy_himezzunk_12": {"black": 137, "red": 77},
+    "Igy_himezzunk_13": {"black": 601, "red": 452},
+    "Igy_himezzunk_14": {"black": 299, "red": 254},
+    "Igy_himezzunk_15": {"black": 356, "red": 778},
+    "Igy_himezzunk_16": {"black": 227, "red": 1476},
+    "Pisces": {"black": 518},
+}
+
+
+def load(name: str) -> Project:
+    return serialization.load(LEVELS / f"{name}.stitchroute.json")
+
+
+RUNNERS = [name for name in COSTS if load(name).stretches]
+
+
+def test_every_level_is_here_in_the_current_format():
+    files = sorted(LEVELS.glob("*.stitchroute.json"))
+    assert sorted(f.name.removesuffix(".stitchroute.json") for f in files) == sorted(COSTS)
+    for f in files:
+        text = f.read_text(encoding="utf-8")
+        project = serialization.loads(text)
+        assert serialization.dumps(project) == text
+        assert f.name == project.name.replace(" ", "_") + ".stitchroute.json"
+    assert len(RUNNERS) == 12
+
+
+@pytest.mark.parametrize("name", sorted(COSTS))
+def test_each_level_routes_validly_at_no_more_than_it_did(name):
+    project = load(name)
+    _, route = routed(project)  # checked against every route invariant and for doubles
+    limit = project.route_settings.thread_break_cost
+    cost: dict[str, int] = {}
+    for thread in route.threads:
+        moves = sum(m.cost for m in thread.items if isinstance(m, BacksideMove))
+        cost[thread.colour_id] = cost.get(thread.colour_id, 0) + limit + moves
+    assert cost.keys() == COSTS[name].keys()
+    assert {c: v for c, v in cost.items() if v > COSTS[name][c]} == {}
+
+
+def columns(project: Project) -> tuple[dict[int, tuple], set[frozenset[tuple[int, int]]]]:
+    """Each column's cells, top to bottom, and the lines (as pairs of holes)."""
+    at = {c.position: c.colour_id for c in project.cells}
+    cells = {x: tuple(at.get((x, y)) for y in range(project.height)) for x in range(project.width)}
+    lines = {frozenset({(o.p1.x, o.p1.y), (o.p2.x, o.p2.y)}) for o in project.ornaments}
+    return cells, lines
+
+
+@pytest.mark.parametrize("name", RUNNERS)
+def test_each_runner_is_drawn_in_its_smallest_form(name):
+    project = load(name)
+    (stretch,) = project.stretches
+    assert stretch.axis is ACROSS
+    if stretch.kind is FLIPPED:  # the canvas is the part, from the middle of its first column to its last's
+        assert (stretch.start, stretch.end) == (1, 2 * project.width - 1)
+    else:
+        assert stretch.kind is CLEAN and (stretch.start, stretch.end) == (0, 2 * project.width)
+    st = stretched(project, copies={ACROSS: 9})
+    period = st.bands[0].period
+    cells, lines = columns(st.project)
+    middle = st.project.width // 2
+    window = range(middle - period, middle + period)
+    # No shorter period, cells and lines together.
+    for t in range(1, period):
+        moved = {frozenset((x + t, y) for x, y in line) for line in lines}
+        inside = {line for line in moved if all(x in window for x, _ in line)}
+        assert not (all(cells[x] == cells[x + t] for x in window) and inside <= lines), f"a period of {t}"
+    if stretch.kind is CLEAN:
+        # No mirror line across the band either (a line at half cell a takes column x to a - 1 - x, hole x to a - x):
+        # else it could be drawn flipped, in half the columns.
+        for a in range(2 * (middle - period), 2 * middle):
+            mirrored = {frozenset((a - x, y) for x, y in line) for line in lines}
+            inside = {line for line in mirrored if all(x in window for x, _ in line)}
+            same = all(cells[x] == cells[a - 1 - x] for x in window) and inside <= lines
+            assert not same, f"a mirror line at half cell {a}"
+
+
+def per_period(band, lanes) -> float:
+    return lanes.period_cost * band.period / lanes.period
+
+
+def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
+    """Two strands of 31 crosses a period, one the other's mirror image: the lane solver lays the upper at 78 and the
+    lower at 62 by themselves; the lower and its image make 124, two a cross, every move one step."""
+    band = stretched(load("Igy_himezzunk_15")).bands[0]
+    lanes = solve_mirror(band, "black")
+    assert lanes is not None and lanes.mirrored == "mirror"
+    assert per_period(band, lanes) == 124 == 2 * lanes.crosses
+    assert per_period(band, solve_band(band, "black")) > 124
+    assert min(per_period(band, c) for c in chain_options(band, "black")) > 124

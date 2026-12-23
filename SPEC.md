@@ -1971,13 +1971,18 @@ Implementation choices made for amendment 21 (to confirm):
   became dearer. The user's diamond band unit by unit: black in two mirror lanes, 2 threads in all against 5 (3
   copies, 528 against 531) and 6 (6 copies, 1104 against 1106). The fixtures and the user's earlier band route as
   before.
-- The user's runners in compact form (sent to the user, not kept here): one runner's period of 16 is two halves
+- The user's runners in compact form: one runner's period of 16 is two halves
   mirrored, so it is drawn flipped from the middle of one column to the middle of the eighth after it (9 columns;
   it was 48, three periods with a kept repeat); another, turned half round but not mirrored, is a clean repeat of
   its 14 columns (it was 42); a third is drawn in its 6 columns flipped (it held three periods and stretched to 50
   columns at 3 copies). Each stretches into what was saved. One runner saved clean stays clean: its crosses are
   mirrored about the middle of two columns, but its zigzag lines about cell edges, and a diagonal on a mirror line
   through the middle of a column cannot be its own image.
+- The user's levels as test fixtures (the user: "for later use, additional testing and reference, so, sure"): the
+  twelve runners in compact form and six motifs, in `tests/fixtures/levels` with a table of what each is. Each
+  routes validly, every stitch once, at no more than each colour cost when it was added (moves, and the break cost
+  a thread); each runner is its part alone, with no shorter period and, if clean, no mirror line across the band
+  (cells and lines together); black on runner 15 is laid at two a cross in mirror lanes.
 - An info diagnostic `open_repeat_mirror_lanes` gives each colour's lanes, how one half is the other's image
   (mirror, glide or half turn), the cost every period against the least it could be, and the crosses laid.
 - Not yet: where a colour has small closed pieces beside its strands, each is a lane of its own with a thread break
