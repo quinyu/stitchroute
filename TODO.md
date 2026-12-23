@@ -120,6 +120,9 @@ its choices listed in amendment 7.
 - [ ] Amendment 22: keeping a floret with the project, so that one eighth
   alone is drawn and the other seven are shown diluted, as an open repeat's
   copies are.
+- [x] Amendment 24: the replay can keep the last stitch in the middle of
+  the view, at any zoom, as near as the edges allow; while playing the view
+  stays with it, and paused it can be dragged, also with a plain left drag.
 - [x] Amendment 23: charts from pictures, one pixel a cross: GIF, PNG and
   BMP read with the standard library; the background left empty, each
   colour the nearest DMC thread; `import-picture` and File > Import picture.
@@ -201,6 +204,8 @@ Deferred in `SPEC.md` or the briefs, with no milestone yet:
   blocks along a kept repeat; repeat generators for blocks that reach outside
   the repeat.
 - Replay (amendment 14): exporting the replay as frames or a video.
+- Replay (amendment 24): keeping the replay's options (speed, view, back,
+  the last stitch in the middle) between sessions, as the favourites are.
 
 ## Housekeeping
 

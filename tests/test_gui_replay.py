@@ -11,8 +11,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6.QtWidgets")
 pytest.importorskip("pytestqt")
 
-from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
-from PySide6.QtGui import QColor, QMouseEvent  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QColor, QMouseEvent, QWheelEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 from support import BLUE, RED  # noqa: E402
 
@@ -321,3 +321,187 @@ def test_without_a_route_the_panel_says_so(qtbot):
     assert "No route yet" in panel.status.text()
     w.close()
     w.deleteLater()
+
+
+# -- the last stitch in the middle (amendment 24) ---------------------------------------
+
+
+@pytest.fixture
+def wide(qtbot):
+    """A grid too large for the view at 60 px a cell: red crosses at the top-left corner and in the middle, blue at
+    the bottom-right corner; the replay panel open, the last stitch not yet followed."""
+    p = Project(30, 20, name="Wide", colours=[RED, BLUE], route_settings=RouteSettings(thread_break_cost=40))
+    for x, y, colour in ((0, 0, "red"), (1, 0, "red"), (14, 9, "red"), (15, 9, "red"), (15, 10, "red"),
+                         (29, 19, "blue")):
+        p.set_cell(x, y, colour)
+    w = MainWindow(p)
+    w.resize(1300, 900)
+    w.show()
+    qtbot.waitExposed(w)
+    w.compute_route()
+    qtbot.waitUntil(lambda: w.route is not None, timeout=60000)
+    w.open_replay()
+    qtbot.waitUntil(lambda: w.replaying)
+    w.canvas.set_zoom(60)
+    yield w
+    w.replay_panel.pause()
+    w.session.mark_saved()
+    w.close()
+    w.deleteLater()
+
+
+def step_middle(replay, position: int) -> QPointF:
+    step = replay.current(position)
+    end = step.p2 or step.p1
+    return QPointF((step.p1.x + end.x) / 2, (step.p1.y + end.y) / 2)
+
+
+def position_where(replay, test) -> int:
+    return next(p for p in range(1, len(replay) + 1) if test(step_middle(replay, p)))
+
+
+def in_the_middle(point: QPointF) -> bool:
+    return 12 <= point.x() <= 18 and 7 <= point.y() <= 13
+
+
+def drag(canvas, start: QPointF, offset: QPointF, button=LEFT) -> None:
+    """Press at viewport point ``start``, move by ``offset`` in four moves and let go."""
+    def send(kind, point, which, buttons):
+        event = QMouseEvent(kind, point, canvas.viewport().mapToGlobal(point), which, buttons,
+                            Qt.KeyboardModifier.NoModifier)
+        QApplication.sendEvent(canvas.viewport(), event)
+
+    send(QEvent.Type.MouseButtonPress, start, button, button)
+    for i in range(1, 5):
+        send(QEvent.Type.MouseMove, start + offset * (i / 4), NONE, button)
+    send(QEvent.Type.MouseButtonRelease, start + offset, button, NONE)
+
+
+def wheel(canvas, steps: int, modifiers=Qt.KeyboardModifier.NoModifier) -> None:
+    point = QPointF(20, 20)
+    event = QWheelEvent(point, canvas.viewport().mapToGlobal(point), QPoint(), QPoint(0, 120 * steps), NONE,
+                        modifiers, Qt.ScrollPhase.NoScrollPhase, False)
+    QApplication.sendEvent(canvas.viewport(), event)
+
+
+def scroll(canvas) -> tuple[int, int]:
+    return canvas.horizontalScrollBar().value(), canvas.verticalScrollBar().value()
+
+
+def test_the_last_stitch_stays_in_the_middle_at_any_zoom(wide, qtbot):
+    canvas, panel = wide.canvas, wide.replay_panel
+    replay = panel.replay
+    middle_step = position_where(replay, in_the_middle)
+    canvas.scroll_to(QPointF(0, 0))
+    before = scroll(canvas)
+    panel.set_position(middle_step)
+    assert scroll(canvas) == before  # not followed: the view stays put
+    panel.set_follow(True)
+    assert close(middle(canvas), step_middle(replay, middle_step))
+    panel.next()
+    assert close(middle(canvas), step_middle(replay, middle_step + 1))
+    canvas.set_zoom(45, QPointF(0, 0))  # zoomed about a corner, the stitch still stays in the middle
+    assert close(middle(canvas), step_middle(replay, middle_step + 1))
+    wheel(canvas, 1, Qt.KeyboardModifier.ControlModifier)
+    assert canvas.cell_px > 45 and close(middle(canvas), step_middle(replay, middle_step + 1))
+    canvas.zoom_in()
+    assert close(middle(canvas), step_middle(replay, middle_step + 1))
+    # At the top-left corner the view goes as far as it can: the stitch is as near the middle as the edges allow.
+    corner = position_where(replay, lambda m: m.x() < 2 and m.y() < 1)
+    panel.set_position(corner)
+    assert scroll(canvas) == (0, 0)
+    view = canvas.to_view(step_middle(replay, corner).x(), step_middle(replay, corner).y())
+    assert view.x() < canvas.viewport().width() / 2 and view.y() < canvas.viewport().height() / 2
+    far = position_where(replay, lambda m: m.x() > 28)
+    panel.set_position(far)
+    assert scroll(canvas) == (canvas.horizontalScrollBar().maximum(), canvas.verticalScrollBar().maximum())
+    panel.set_follow(False)
+    panel.set_position(middle_step)
+    assert scroll(canvas) == (canvas.horizontalScrollBar().maximum(), canvas.verticalScrollBar().maximum())
+
+
+def test_paused_the_view_drags_and_the_next_step_brings_the_stitch_back(wide, qtbot):
+    canvas, panel = wide.canvas, wide.replay_panel
+    replay = panel.replay
+    middle_step = position_where(replay, in_the_middle)
+    panel.set_follow(True)
+    panel.set_position(middle_step)
+    before = scroll(canvas)
+    drag(canvas, QPointF(300, 200), QPointF(-120, -80))  # a plain left drag pans; it picks no step
+    assert scroll(canvas) == (before[0] + 120, before[1] + 80) and panel.position == middle_step
+    moved = middle(canvas)
+    canvas.set_zoom(canvas.cell_px)  # moved by hand, a zoom keeps the view where it was put
+    assert close(middle(canvas), moved)
+    panel.next()
+    assert close(middle(canvas), step_middle(replay, middle_step + 1))
+    wheel(canvas, -2)  # so does a scroll of the wheel, until the next step
+    assert not close(middle(canvas), step_middle(replay, middle_step + 1))
+    panel.previous()
+    assert close(middle(canvas), step_middle(replay, middle_step))
+    click(canvas, 0.5, 0.5)  # a click still picks the step there, and the view goes to it
+    assert panel.position == replay.nearest(0.5, 0.5, Side.FRONT) and scroll(canvas) == (0, 0)
+
+
+def test_while_playing_the_view_stays_with_the_stitch(wide, qtbot):
+    canvas, panel = wide.canvas, wide.replay_panel
+    replay = panel.replay
+    start = position_where(replay, in_the_middle)
+    panel.set_follow(True)
+    panel.set_position(start)
+    panel.set_speed(5)
+    panel.play()
+    assert canvas.locked and not canvas.horizontalScrollBar().isEnabled()
+    drag(canvas, QPointF(300, 200), QPointF(-120, -80))
+    drag(canvas, QPointF(300, 200), QPointF(-120, -80), Qt.MouseButton.MiddleButton)
+    wheel(canvas, -2)
+    assert close(middle(canvas), step_middle(replay, panel.position))  # nothing moves the view by hand
+    canvas.set_zoom(40, QPointF(0, 0))
+    assert close(middle(canvas), step_middle(replay, panel.position))
+    qtbot.waitUntil(lambda: panel.position >= start + 2, timeout=5000)
+    assert close(middle(canvas), step_middle(replay, panel.position))
+    panel.pause()
+    assert not canvas.locked and canvas.horizontalScrollBar().isEnabled()
+    before = scroll(canvas)
+    drag(canvas, QPointF(300, 200), QPointF(-60, -40))
+    assert scroll(canvas) == (before[0] + 60, before[1] + 40)
+    panel.set_follow(False)
+    panel.play()
+    assert not canvas.locked  # not followed, playing leaves the view free
+    panel.pause()
+    wide.replay_dock.hide()
+    assert not canvas.locked and canvas.horizontalScrollBar().isEnabled()
+
+
+def test_both_sides_follow_the_stitch_with_the_back_turned_over(wide, qtbot):
+    canvas, panel, back = wide.canvas, wide.replay_panel, wide.back_canvas
+    replay = panel.replay
+    panel.set_back_turn(BackTurn.SIDEWAYS)
+    panel.set_view(ReplayView.SPLIT)
+    total = sum(wide.views.sizes())
+    wide.views.setSizes([total - total // 4, total // 4])  # sides of different widths meet their edges elsewhere
+    qtbot.waitUntil(lambda: canvas.viewport().width() > 2 * back.viewport().width())
+    panel.set_follow(True)
+    middle_step = position_where(replay, in_the_middle)
+    panel.set_position(middle_step)
+    assert close(middle(canvas), step_middle(replay, middle_step))
+    assert close(middle(back), step_middle(replay, middle_step))
+    # Near the left edge, on the first row: the wide front goes as far as its left edge allows; the narrow back,
+    # turned over, still has room to put the stitch in the middle of its width. Both are at the top. A zoom on one
+    # side keeps each side on the stitch as well as it can, not on the hole in the other side's middle.
+    corner = position_where(replay, lambda m: m.x() < 2 and m.y() < 1)
+    stitch = step_middle(replay, corner)
+    for zoom in (None, 75, 70):
+        if zoom is not None:
+            canvas.set_zoom(zoom)
+            assert back.cell_px == zoom
+        else:
+            panel.set_position(corner)
+        assert canvas.horizontalScrollBar().value() == 0
+        assert abs(middle(back).x() - stitch.x()) <= 0.05
+        assert canvas.verticalScrollBar().value() == back.verticalScrollBar().value() == 0
+    back.set_zoom(60)
+    assert canvas.cell_px == 60 and canvas.horizontalScrollBar().value() == 0
+    assert abs(middle(back).x() - stitch.x()) <= 0.05
+    panel.set_position(middle_step)
+    drag(canvas, QPointF(200, 200), QPointF(-90, 0))  # paused: moved by hand, the back takes the front's middle
+    assert close(middle(back), middle(canvas))

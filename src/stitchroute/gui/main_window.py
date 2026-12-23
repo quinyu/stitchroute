@@ -132,6 +132,7 @@ class MainWindow(QMainWindow):
         self.replay_dock.hide()
         self.replay_dock.visibilityChanged.connect(self._replay_dock_toggled)
         self.replay_panel.changed.connect(self._replay_moved)
+        self.replay_panel.followChanged.connect(self._follow_changed)
         for canvas in (self.canvas, self.back_canvas):
             canvas.replayPicked.connect(self.replay_panel.set_position)
             canvas.replayKey.connect(self.replay_panel.key)
@@ -432,6 +433,13 @@ class MainWindow(QMainWindow):
             if split:
                 self.views.setSizes([1, 1])
                 self._sync_views(self.canvas, self.back_canvas)
+
+    def _follow_changed(self) -> None:
+        """Keep the last stitch in the middle of both sides of the replay, or not; while playing, the view stays
+        with it (amendment 24)."""
+        follow, playing = self.replay_panel.follow, self.replay_panel.playing
+        for canvas in (self.canvas, self.back_canvas):
+            canvas.set_follow(follow, playing)
 
     def _sync_views(self, source: PatternCanvas, target: PatternCanvas) -> None:
         """Keep the back in the side-by-side replay view at the front's zoom and scroll, and the other way."""

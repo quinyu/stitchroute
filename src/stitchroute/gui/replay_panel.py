@@ -1,7 +1,8 @@
 """The replay panel (SPEC 7): a route one atomic needle step at a time.
 
 Play and pause, the previous or next step, thread or colour change, a slider over every step, the speed, the view
-(front, back, or both side by side) and the step table. The panel holds the position; the window shows it on the
+(front, back, or both side by side), whether the canvas keeps the last stitch in the middle (amendment 24) and the
+step table. The panel holds the position; the window shows it on the
 canvas. Positions are those of :class:`stitchroute.replay.Replay`: position ``p`` has done the first ``p`` steps.
 """
 
@@ -12,6 +13,7 @@ from enum import Enum
 from PySide6.QtCore import QItemSelectionModel, QModelIndex, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QHBoxLayout,
     QHeaderView,
@@ -48,6 +50,7 @@ class ReplayView(Enum):
 
 class ReplayPanel(QWidget):
     changed = Signal()  # the position or the view changed
+    followChanged = Signal()  # following the last stitch turned on or off, or playing started or stopped
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -104,6 +107,12 @@ class ReplayPanel(QWidget):
             " it, or turned over as you turn the work, left to right or top to bottom"
         )
         self.turn_box.currentIndexChanged.connect(lambda _: self.changed.emit())
+        self.follow_box = QCheckBox("Last stitch in the middle")
+        self.follow_box.setToolTip(
+            "Keep the stitch just done in the middle of the view, at any zoom, as near as the edges allow. While"
+            " playing, the view stays with it; paused, it can be dragged, and the next step brings it back."
+        )
+        self.follow_box.toggled.connect(lambda _: self.followChanged.emit())
 
         controls = QHBoxLayout()
         for widget in (self.first_button, self.previous_colour_button, self.previous_thread_button,
@@ -119,6 +128,7 @@ class ReplayPanel(QWidget):
             options.addWidget(label)
             options.addWidget(box)
             options.addSpacing(12)
+        options.addWidget(self.follow_box)
         options.addStretch(1)
 
         self.status = QLabel()
@@ -162,6 +172,14 @@ class ReplayPanel(QWidget):
 
     def set_back_turn(self, turn: BackTurn) -> None:
         self.turn_box.setCurrentIndex(self.turn_box.findData(turn))
+
+    @property
+    def follow(self) -> bool:
+        """Whether the canvas keeps the last stitch in the middle of the view (amendment 24)."""
+        return self.follow_box.isChecked()
+
+    def set_follow(self, follow: bool) -> None:
+        self.follow_box.setChecked(follow)
 
     @property
     def playing(self) -> bool:
@@ -302,12 +320,18 @@ class ReplayPanel(QWidget):
             return
         if self.position >= len(self.replay):
             self.set_position(0)  # play again from the start
+        was = self.playing
         self.timer.start(self._tick_ms())
         self.play_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPause))
+        if not was:
+            self.followChanged.emit()
 
     def pause(self) -> None:
+        was = self.playing
         self.timer.stop()
         self.play_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay))
+        if was:
+            self.followChanged.emit()
 
     def toggle_play(self) -> None:
         self.pause() if self.playing else self.play()

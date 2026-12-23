@@ -2069,3 +2069,36 @@ to the code, if you do not wish to do it one by one".
   writes read as it reads them. The import: the app's black on an empty ground, threads most crosses first with
   symbols in order, two colours near one thread, the background rules, refusals, cropping, a picture file saved,
   loaded and routed, the command line, and File > Import picture in the editor.
+
+### Amendment 24: the last stitch in the middle
+
+Ruling (from the user): an option for the replay "to have the last stitch, regardless of the zoom, at the center of
+the screen (or as near to it as possible, if near the borders), as the steps go. If not playing out a solution,
+make/keep it draggable."
+
+- The replay panel's options gain "Last stitch in the middle", off at first. While it is on, each change of position
+  (playing, a step button, a jump, the slider, the step table, a click on the canvas) scrolls the canvas so that the
+  middle of the step just done is in the middle of the view: a stitch on the front, a unit of travel at the back, or
+  the hole where a thread starts or ends. Near the pattern's edges the view goes as far as it can, so the stitch is
+  as near the middle as the edges allow. Before the first step nothing is followed. Turning it on, or pressing play,
+  puts the view on the step at once; so does changing the view or the back's turn.
+- A zoom (Ctrl+wheel, the zoom buttons, fit) keeps the stitch in the middle, and so does a change in the view's
+  size; the wheel zooms about the stitch, not the pointer.
+- While the replay plays, the view stays with the stitch: dragging, the wheel and the scroll bars (greyed out) do
+  not move it; zooming still works. Paused, the view can be moved by hand as ever, and stays where it is put,
+  through zooms and resizes, until the next change of position brings the stitch back to the middle.
+- While replaying, with the option on or off, a plain left drag on the canvas pans, as the middle button and Space
+  with the left button do; a left click without a drag still picks the step there, now when the button comes up (a
+  press that moves less than the system's drag distance is a click). Neither moves the view while it stays with the
+  stitch.
+- In the side-by-side view each side puts the stitch in its own middle, as near as its own edges allow: a back
+  turned over, or a side of another width, meets its edges at other holes. A zoom on either side takes the other
+  along at that zoom, on the stitch. Moved by hand, the other side takes the hole in this side's middle, as before.
+- The option is not kept between sessions, as the speed, the view and the back are not.
+- Tests: on a grid larger than the view, the view not following when off; following each step, at a zoom about a
+  corner, Ctrl+wheel and the zoom buttons; the top-left and bottom-right corners as far as the view goes; paused, a
+  left drag that pans and picks no step, zoom and wheel moves kept until the next step, and a click that picks a
+  step and goes to it; playing, scroll bars greyed out and no drag, middle drag or wheel moving the view, zooms and
+  steps on the stitch, and the view free again when paused, when not followed and with the panel closed; the
+  side-by-side view of sides of different widths with the back turned over, each side on the stitch as near as its
+  edges allow, through zooms on either side, and a drag by hand followed by the other side.

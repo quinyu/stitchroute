@@ -7,7 +7,13 @@ step green, a diagonal step red, a long jump orange; thread breaks marked with a
 blue ring). Each layer can be hidden.
 
 Mouse: the left button uses the current tool, the right button erases with it, the middle button (or the left
-button while Space is held) pans; the wheel scrolls, Ctrl+wheel zooms about the pointer.
+button while Space is held) pans; the wheel scrolls, Ctrl+wheel zooms about the pointer. While replaying, a left
+click picks the step there and a left drag pans.
+
+While a replay follows the last stitch (amendment 24), each step brings the middle of the step just done to the
+middle of the view, as near as the view's edges allow, and a zoom keeps it there; while it plays, the view stays
+with the stitch and cannot be dragged or scrolled. Moved by hand when paused, the view stays where it is put until
+the next step.
 
 While a repeat is being set up (amendment 12), the canvas draws the pattern as the repeat would leave it, the copies
 faded, with the two positions marked; dragging along the pattern sets the positions instead of using a tool.
@@ -37,7 +43,7 @@ from PySide6.QtGui import (
     QResizeEvent,
     QWheelEvent,
 )
-from PySide6.QtWidgets import QAbstractScrollArea, QWidget
+from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QWidget
 
 from stitchroute.core.errors import ModelError
 from stitchroute.core.geometry import Diagonal, Hole, HolePair
@@ -138,6 +144,13 @@ class PatternCanvas(QAbstractScrollArea):
         self._preview: list[tuple[int, int]] = []
         self._pan: QPoint | None = None
         self._space = False
+        #: A left press while replaying, as a viewport point and a grid point: a click picks a step, a drag pans.
+        self._press: tuple[QPointF, QPointF] | None = None
+        #: Whether a replay keeps the step just done in the middle of the view (amendment 24).
+        self.follow_step = False
+        #: Whether the view stays on that step, not to be dragged or scrolled by hand: while a replay plays.
+        self.view_locked = False
+        self._on_step = False  # put on the step, and not moved by hand since
         #: The repeat being set up and the pattern as it would leave it; drawn in place of the pattern.
         self.repeat_preview: tuple[RepeatPlan, Project] | None = None
         #: While set, a left-button drag sets repeat positions along this axis, snapped to this many half cells.
@@ -159,6 +172,8 @@ class PatternCanvas(QAbstractScrollArea):
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
+            bar.actionTriggered.connect(self._moved_by_hand)
         self._update_scrollbars()
 
     # -- project and view ---------------------------------------------------------
@@ -249,7 +264,55 @@ class PatternCanvas(QAbstractScrollArea):
             self.back_turn = turn
         if self.mirrors != before:
             self.scroll_to(middle)
+        self._enable_scrolling()
+        if self.follow_step:
+            self.centre_on_step()
         self.viewport().update()
+
+    # -- following the last stitch (amendment 24) ------------------------------------
+
+    def set_follow(self, follow: bool, locked: bool = False) -> None:
+        """Keep the step just done in the middle of the view while replaying, or not; ``locked`` (while playing)
+        keeps the view there, so that it cannot be dragged or scrolled. Turning it on, or locking, puts the view
+        on the step at once."""
+        changed = (follow, follow and locked) != (self.follow_step, self.view_locked)
+        self.follow_step, self.view_locked = follow, follow and locked
+        self._enable_scrolling()
+        if not follow:
+            self._on_step = False
+        elif changed:
+            self.centre_on_step()
+
+    @property
+    def locked(self) -> bool:
+        """Whether the view stays on the step and cannot be moved by hand: following a replay that plays."""
+        return self.view_locked and self.replay is not None
+
+    def _enable_scrolling(self) -> None:
+        for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
+            bar.setEnabled(not self.locked)
+
+    def _moved_by_hand(self, *_args) -> None:
+        self._on_step = False
+
+    def step_point(self) -> QPointF | None:
+        """The middle of the replay's step just done, in grid units: a stitch on the front, a unit of travel at the
+        back, or the hole where a thread starts or ends; ``None`` before the first step or when not replaying."""
+        step = None if self.replay is None else self.replay.current(self.replay_position)
+        if step is None or step.p1 is None:
+            return None
+        end = step.p2 if step.p2 is not None else step.p1
+        return QPointF((step.p1.x + end.x) / 2, (step.p1.y + end.y) / 2)
+
+    def centre_on_step(self) -> bool:
+        """Scroll the step just done to the middle of the view, as near as the view's edges allow, if the replay is
+        followed and has a step done; whether it did."""
+        point = self.step_point() if self.follow_step else None
+        if point is None:
+            return False
+        self.scroll_to(point)
+        self._on_step = True
+        return True
 
     @property
     def mirrors(self) -> tuple[bool, bool]:
@@ -280,6 +343,8 @@ class PatternCanvas(QAbstractScrollArea):
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._update_scrollbars()
+        if self._on_step:
+            self.centre_on_step()
 
     def _offset(self) -> QPointF:
         """Content pixels at the viewport's top-left corner; a grid smaller than the view is centred in it."""
@@ -356,6 +421,8 @@ class PatternCanvas(QAbstractScrollArea):
         self.cell_px = cell_px
         self._update_scrollbars()
         self.scroll_to(fixed, anchor)
+        if self._on_step:  # following the last stitch: it stays in the middle at any zoom
+            self.centre_on_step()
         self.viewport().update()
         self.zoomChanged.emit(cell_px)
 
@@ -367,7 +434,11 @@ class PatternCanvas(QAbstractScrollArea):
             self.cell_px = other.cell_px
             self._update_scrollbars()
             self.zoomChanged.emit(self.cell_px)
-        self.scroll_to(middle)
+        # Following the last stitch, each side puts it in its own middle, as near as its edges allow (a back turned
+        # over meets its edges elsewhere); moved by hand, the other side takes the hole in this side's middle.
+        self._on_step = other._on_step
+        if not (self._on_step and self.centre_on_step()):
+            self.scroll_to(middle)
         self.viewport().update()
 
     def zoom_in(self) -> None:
@@ -416,13 +487,18 @@ class PatternCanvas(QAbstractScrollArea):
                 self.set_zoom(self.cell_px * ZOOM_STEP**steps, event.position())
             event.accept()
             return
+        if self.locked:  # the view stays with the stitch while the replay plays
+            event.accept()
+            return
+        self._on_step = False
         super().wheelEvent(event)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         button = event.button()
         if button == Qt.MouseButton.MiddleButton or (button == Qt.MouseButton.LeftButton and self._space):
-            self._pan = event.position().toPoint()
-            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+            if not self.locked:
+                self._pan = event.position().toPoint()
+                self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
             return
         if self.repeat_pick is not None:
             if button == Qt.MouseButton.LeftButton:
@@ -430,10 +506,8 @@ class PatternCanvas(QAbstractScrollArea):
             return
         if self.replay is not None or self.read_only:
             if self.replay is not None and button == Qt.MouseButton.LeftButton:
-                g = self.to_grid(event.position())
-                position = self.replay.nearest(g.x(), g.y(), self.replay_side)
-                if position is not None:
-                    self.replayPicked.emit(position)
+                # A click picks the step there when the button comes up; a drag pans instead.
+                self._press = (event.position(), self.to_grid(event.position()))
             return
         if button not in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton) or self._stroke is not None:
             return
@@ -450,9 +524,16 @@ class PatternCanvas(QAbstractScrollArea):
             self._apply_at(event.position(), erase)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if self._press is not None:
+            if (event.position() - self._press[0]).manhattanLength() >= QApplication.startDragDistance():
+                if not self.locked:  # a drag, not a click: pan from where the button went down
+                    self._pan = self._press[0].toPoint()
+                    self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+                self._press = None
         if self._pan is not None:
             delta = event.position().toPoint() - self._pan
             self._pan = event.position().toPoint()
+            self._on_step = False
             self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - delta.x())
             self.verticalScrollBar().setValue(self.verticalScrollBar().value() - delta.y())
             return
@@ -475,6 +556,14 @@ class PatternCanvas(QAbstractScrollArea):
                 self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
             else:
                 self.viewport().unsetCursor()
+            return
+        if self._press is not None:
+            if event.button() == Qt.MouseButton.LeftButton:
+                g = self._press[1]
+                self._press = None
+                position = None if self.replay is None else self.replay.nearest(g.x(), g.y(), self.replay_side)
+                if position is not None:
+                    self.replayPicked.emit(position)
             return
         if self._pick_anchor is not None:
             if event.button() == Qt.MouseButton.LeftButton:

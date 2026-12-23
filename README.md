@@ -107,8 +107,11 @@ long jump orange), the current step in cyan and the needle; the view is
 the front, the back, or both side by side in step, and the back is shown
 seen through from the front or turned over, left to right or top to
 bottom, as you turn the work. While replaying, a click
-on the canvas jumps to the nearest step instead of editing, and Left and
-Right step. Amendment 14 lists the choices.
+on the canvas jumps to the nearest step instead of editing, a drag pans,
+and Left and Right step. Amendment 14 lists the choices. With "Last stitch
+in the middle" the view keeps the stitch just done in its middle, at any
+zoom and as near as the edges allow; while playing it stays there, and
+paused it can be dragged until the next step (amendment 24).
 
 The Add colour and Edit colour dialogs list the 501 DMC flosses (numbers,
 names and screen colours from Lord Libidan's DMC colour chart) or the 444
