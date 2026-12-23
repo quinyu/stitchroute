@@ -81,7 +81,11 @@ worked backwards, turning on a cross on the mirror line where that costs
 least; unit by unit takes whichever costs less. The route panel's Open
 repeats setting can always work a flipped repeat stencil by stencil, or lay
 the copies out and back, in lanes worked out once for an endless band, often
-cheaper with the length decided first. On the command line, `route` and
+cheaper with the length decided first. Where a colour along a band is the
+same upside down (mirrored, glided half a period, or turned half round),
+mirror lanes (amendment 21) work out one half and lay the other as its image,
+out along the top and back along the bottom; unit by unit and out and back
+take them where they cost less. On the command line, `route` and
 `export-pdf` stretch such a project, with `--copies-across` and
 `--copies-down` to change the number of copies. In the editor, Edit > Open
 repeat sets the part and how often it appears; the canvas shows the pattern
@@ -154,6 +158,7 @@ src/stitchroute/
     periodic.py      open repeats: lanes of an endless band (assignment, patching, local search), their runs
     chains.py        open repeats unit by unit: a ring of moves a unit, joined on no other back step
     stencils.py      flipped open repeats stencil by stencil: mirrored and worked backwards, turning on a pivot
+    mirror.py        open repeats the same upside down: one half's lanes, and the other half laid as their image
     lane_order.py    a colour with lanes ordered lanes first
     ornaments.py     ornaments along the path: placement between and inside blocks
     symmetry.py      token grids, bands, generator detection, route copying

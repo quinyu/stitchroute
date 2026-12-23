@@ -156,6 +156,9 @@ class BandLanes:
     doubled: int = 0
     #: In unit chains: joins that lie on another back step (none, wherever a join could be found that does not).
     joins_doubled: int = 0
+    #: Mirror lanes (:mod:`.mirror`): how the lower half's lanes are the upper half's image ("mirror", "glide" or
+    #: "half turn"); empty for lanes worked out for the whole band.
+    mirrored: str = ""
 
     @property
     def lanes(self) -> int:

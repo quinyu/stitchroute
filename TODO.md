@@ -99,6 +99,13 @@ its choices listed in amendment 7.
   round frames from uniform starts.
 - [ ] Amendment 20, not yet: with `thread_break_cost` near 0 every cross is
   a thread, and ordering hundreds of threads is slow (minutes at 0).
+- [x] Amendment 21: mirror lanes, for a band that is the same upside down
+  (mirror, glide or half turn): one half's lanes worked out, by pieces, and
+  the other half laid as their image, worked backwards under a reflection;
+  offered unit by unit and out and back where they cost less every period.
+- [ ] Amendment 21, not yet: small closed pieces beside the strands are
+  lanes of their own with a thread break every period; joining them to the
+  strands might cost less, with fewer lane ends at the end pieces.
 - [ ] Amendments 18 and 19, back steps: other back steps of a unit or a
   stencil's period may still lie on each other, and those of different
   colours or of the end pieces on a chain's; they are counted, not avoided.

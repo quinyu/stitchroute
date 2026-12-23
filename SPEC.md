@@ -1928,3 +1928,62 @@ Implementation choices made for amendment 20 (to confirm):
 - Tests: a stencil of one cross on a mirror line, in five patterns and three ways; red's join one row off on the
   user's band, both joins offered and the cheaper kept; unit chains tried round a flipped frame; a dearer chain
   kept to keep a turn off another back step.
+
+### Amendment 21: mirror lanes
+
+Ruling (from the user): "Yes, build mirror lanes", after an analysis of the user's runners found that ten of twelve
+are the same upside down and that no way to route an open repeat used it: solve the top half of a colour as lanes,
+then lay the bottom half as its mirror image worked backwards, the stencil trick turned 90 degrees; start with the
+runners whose black forms two strands, one along the top and one along the bottom.
+
+An open repeat's band whose colour is the same upside down (mirrored across the band's middle line, mirrored and
+moved half a period along, a glide, or turned half round about a point on that line) can be worked in mirror lanes:
+lanes worked out for one half, and the other half's lanes laid as their image. A reflection lays the other
+diagonal on top, so its image is worked backwards, which lays the under diagonal first again, as stencils do
+(amendment 19); a half turn keeps the diagonals and its image is worked as it is. Either way the image runs the
+other way along the band: a lane out along the top comes back along the bottom, and each of its moves costs what
+the move it is the image of costs.
+
+Implementation choices made for amendment 21 (to confirm):
+
+- Halves by pieces: a colour's crosses are split into pieces (crosses that touch, corners included). Of a piece and
+  its image, the upper one (by its rows, then the first along) is in the upper half. A piece that is its own image
+  is cut along the middle line: a cross on the line that is its own image is worked by the half that is solved and
+  skipped by the image, which goes straight from the cross before it to the one after; under a glide, or off the
+  centres of a half turn, the line's crosses come in pairs, one of each pair in each half. Cutting every colour
+  along the middle line instead cut the small diamonds that sit across it on two of the user's runners in two, and
+  cost more than the ways there were.
+- Both halves solved: each half's lanes are worked out by themselves, and the cheaper half is laid with its image.
+  The lane solver need not find equally good lanes for two halves that cost the same: on one runner it found 78 a
+  period for the upper strand and 62 for the lower, and the lower laid twice makes 124, the floor.
+- Where offered: unit by unit and out and back, as one more way a band can take, priced in the route with the
+  others (amendment 20); not stencil by stencil where stencils are found. They are worked out only where some
+  piece's image is another piece (a colour in one piece that is its own image can only be cut along its middle),
+  and offered only where they cost less every period than each other way found for the band. Every route they made
+  cheaper on the user's runners met both; without the second, routing a runner whose red never takes them took up
+  to three times as long.
+- Flips looked for: a mirror first, then a glide (an even period), then a half turn about each point along the
+  middle line in a period; a side of a frame is not looked at.
+- On the user's runners at 12 copies (moves, and 10 a thread), the colours that changed: black on one runner 1595
+  to 1472 unit by unit and 1648 to 1472 out and back (124 every period, the floor, against 135); black on another
+  2645 to 2637 and 2776 to 2637; red 1524 to 1412 unit by unit, and black on the same runner 1822 to 1784 out and
+  back; black 1608 to 1594 and 1637 to 1594; black 1326 to 1321 unit by unit. Nothing else changed, and nothing
+  became dearer. The user's diamond band unit by unit: black in two mirror lanes, 2 threads in all against 5 (3
+  copies, 528 against 531) and 6 (6 copies, 1104 against 1106). The fixtures and the user's earlier band route as
+  before.
+- The user's runners in compact form (sent to the user, not kept here): one runner's period of 16 is two halves
+  mirrored, so it is drawn flipped from the middle of one column to the middle of the eighth after it (9 columns;
+  it was 48, three periods with a kept repeat); another, turned half round but not mirrored, is a clean repeat of
+  its 14 columns (it was 42); a third is drawn in its 6 columns flipped (it held three periods and stretched to 50
+  columns at 3 copies). Each stretches into what was saved. One runner saved clean stays clean: its crosses are
+  mirrored about the middle of two columns, but its zigzag lines about cell edges, and a diagonal on a mirror line
+  through the middle of a column cannot be its own image.
+- An info diagnostic `open_repeat_mirror_lanes` gives each colour's lanes, how one half is the other's image
+  (mirror, glide or half turn), the cost every period against the least it could be, and the crosses laid.
+- Not yet: where a colour has small closed pieces beside its strands, each is a lane of its own with a thread break
+  every period (on one runner, six lanes in all, whose twelve ends at the end pieces eat most of what mirror lanes
+  save every period); joining them to the strands might cost less.
+- Tests: how a band is the same upside down (mirror, glide, half turn; neither; a side of a frame); two strands,
+  mirrored and glided, laid at 2 a cross, every move one step, with each lane's image going back the other way;
+  every cross laid once on 16 random bands of the three kinds, crosses on the middle line included; a colour in one
+  piece given none; the route keeping mirror lanes where they cost less, unit by unit and out and back.

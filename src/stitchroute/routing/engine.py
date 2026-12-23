@@ -60,6 +60,7 @@ from .compile import compile_route
 from .lane_order import lane_order
 from .ornaments import colour_cost, place_ornaments
 from .chains import chain_options
+from .mirror import solve_mirror
 from .periodic import BandLanes, PeriodicBand, lane_pieces, solve_band
 from .stencils import StencilChains, solve_stencils, stencil_pieces
 from .segments import colours_in_use
@@ -162,8 +163,8 @@ NO_LANES: Lanes = ((), frozenset())
 class LaneWay(NamedTuple):
     """One way to lay a colour's crosses along one open repeat's copies."""
 
-    #: What kind of way it is, the same for every band: ``"stencils"``, ``"lanes"``, or ``("chains", n)`` for the
-    #: band's n-th unit chain (best first).
+    #: What kind of way it is, the same for every band: ``"stencils"``, ``"lanes"``, ``"mirror"`` (mirror lanes), or
+    #: ``("chains", n)`` for the band's n-th unit chain (best first).
     kind: object
     pieces: tuple[BlockPorts, ...]
     cells: frozenset[tuple[int, int]]
@@ -254,15 +255,19 @@ def colour_lanes(
 ) -> list[list[LaneWay]]:
     """For each open repeat's band that lays some of one colour's full crosses, the ways to lay them: as the route
     settings say, unit chains (amendment 18) with each unit length the band allows and each join (amendment 20),
-    and for a flipped repeat stencil chains (amendment 19), or lanes out and back (amendment 17). Empty if no band
-    lays any of the colour's crosses."""
+    and for a flipped repeat stencil chains (amendment 19), or lanes out and back (amendment 17); and, but for
+    stencil by stencil where stencils are found, mirror lanes where the colour is the same upside down and they
+    cost less every period than each other way found (amendment 21). Empty if no band lays any of the colour's
+    crosses."""
     way = project.route_settings.open_repeats
     by_unit = way is not OpenRepeatRouting.OUT_AND_BACK
     per_band: list[list[LaneWay]] = []
     for band in bands:
         ways: list[LaneWay] = []
         stencils = solve_stencils(band, colour_id) if by_unit else None
+        cheapest: float | None = None  # the cheapest way's cost every band period
         if stencils is not None:
+            cheapest = stencils.period_cost
             pieces, cells = stencil_pieces(band, stencils, project, grid)
             if pieces:
                 ways.append(LaneWay("stencils", tuple(pieces), cells, _stencils_note(band, stencils, cells, pieces)))
@@ -271,10 +276,19 @@ def colour_lanes(
             for n, lanes in enumerate(found):
                 if lanes is None:
                     continue
+                per = lanes.period_cost * band.period / lanes.period
+                cheapest = per if cheapest is None else min(cheapest, per)
                 pieces, cells = lane_pieces(band, lanes, project, grid)
                 if pieces:
                     kind = ("chains", n) if by_unit else "lanes"
                     ways.append(LaneWay(kind, tuple(pieces), cells, _lanes_note(band, lanes, cells, pieces)))
+            mirrored = solve_mirror(band, colour_id)
+            if mirrored is not None and (
+                cheapest is None or mirrored.period_cost * band.period / mirrored.period < cheapest
+            ):
+                pieces, cells = lane_pieces(band, mirrored, project, grid)
+                if pieces:
+                    ways.append(LaneWay("mirror", tuple(pieces), cells, _lanes_note(band, mirrored, cells, pieces)))
         if ways:
             per_band.append(ways)
     return per_band
@@ -338,6 +352,12 @@ def _lanes_note(band: PeriodicBand, lanes: BandLanes, cells: frozenset[tuple[int
         f"cost {lanes.period_cost} every {lanes.period} cell(s) ({lanes.crosses} full crosses, at best"
         f" {2 * lanes.crosses})"
     )
+    if lanes.mirrored:
+        message = (
+            f"{lanes.colour_id}: {lanes.lanes} mirror lane(s) {band.axis.value} the open repeat's copies, half of them"
+            f" the image of the other half ({lanes.mirrored} across the band's middle), {cost}; {laid}"
+        )
+        return Diagnostic(Severity.INFO, "open_repeat_mirror_lanes", message)
     if not lanes.chained:
         message = f"{lanes.colour_id}: {lanes.lanes} lane(s) {band.axis.value} the open repeat's copies, {cost}; {laid}"
         return Diagnostic(Severity.INFO, "open_repeat_lanes", message)
