@@ -83,7 +83,9 @@ def solve_chain(band: PeriodicBand, colour_id: str) -> BandLanes | None:
 def chain_options(band: PeriodicBand, colour_id: str) -> list[BandLanes]:
     """The unit chains with each unit length the band allows (see :func:`solve_chain`), best first; none if the
     colour has no full crosses in the band. Which lays a stretched pattern best also depends on how many whole
-    units fit into its copies, so the engine routes the colour with each."""
+    units fit into its copies, and on where its units join, so the engine routes the colour with each: for each
+    unit length, the chain joined one row off where it can be, then, if it differs, the chain joined at its
+    cheapest move (amendment 20)."""
     found = []
     for q in band.multiples:
         solved = _solve(band if q == 1 else dataclasses.replace(band, period=q * band.period, multiples=(1,)), colour_id)
@@ -91,11 +93,15 @@ def chain_options(band: PeriodicBand, colour_id: str) -> list[BandLanes]:
             if q == 1:
                 return []
             continue
-        found.append(((Fraction(solved.period_cost, q), solved.joins_doubled, q, Fraction(solved.doubled, q)), solved))
+        for join, chain in enumerate(solved):
+            key = (Fraction(chain.period_cost, q), chain.joins_doubled, q, Fraction(chain.doubled, q), join)
+            found.append((key, chain))
     return [solved for _, solved in sorted(found, key=lambda f: f[0])]
 
 
-def _solve(band: PeriodicBand, colour_id: str) -> BandLanes | None:
+def _solve(band: PeriodicBand, colour_id: str) -> tuple[BandLanes, ...] | None:
+    """The unit chains with each unit's join one row off where it can be, then with the join at its cheapest move;
+    the second only if it differs."""
     nodes = band_nodes(band, colour_id)
     if nodes is None:
         return None
@@ -105,31 +111,39 @@ def _solve(band: PeriodicBand, colour_id: str) -> BandLanes | None:
     moves = _Moves(band, nodes)
     grid = TravelGrid.for_project(band.window)
     lanes = solve_lanes(band, colour_id)
-    cycles: list[LaneCycle] = []
-    total = len(nodes)
-    doubled = joins_doubled = 0
+    found: list[BandLanes] = []
+    strips = []
     for strip in _strips(moves, len(nodes)):
         turn = clockwise(band, [nodes[i] for i in strip])
         directions = (turn,) if turn else (1, -1)
         candidates = _plans(band, moves, nodes, strip, directions, limit)
         candidates.extend(_lane_rings(lanes, nodes, strip, directions))
-        best = None
-        for rank, plan in enumerate(candidates):
-            laid = _lay(band, moves, grid, nodes, plan, limit, corners)
-            key = (laid.cost, laid.join_doubles, laid.doubled, rank)
-            if best is None or key < best[0]:
-                best = (key, laid)
-        assert best is not None
-        laid = best[1]
-        cycles.append(laid.cycle)
-        total += laid.cost
-        doubled += laid.doubled
-        joins_doubled += laid.join_doubles
-    cycles.sort(key=lambda c: (c.cells[0][1], c.cells[0][0]))
-    return BandLanes(
-        colour_id, tuple(cycles), total, len(nodes), band.period, 0,
-        chained=True, doubled=doubled, joins_doubled=joins_doubled,
-    )
+        strips.append(candidates)
+    for row_off in (True, False):
+        cycles: list[LaneCycle] = []
+        total = len(nodes)
+        doubled = joins_doubled = 0
+        for candidates in strips:
+            best = None
+            for rank, plan in enumerate(candidates):
+                laid = _lay(band, moves, grid, nodes, plan, limit, corners, row_off)
+                key = (laid.cost, laid.join_doubles, laid.doubled, rank)
+                if best is None or key < best[0]:
+                    best = (key, laid)
+            assert best is not None
+            laid = best[1]
+            cycles.append(laid.cycle)
+            total += laid.cost
+            doubled += laid.doubled
+            joins_doubled += laid.join_doubles
+        cycles.sort(key=lambda c: (c.cells[0][1], c.cells[0][0]))
+        chain = BandLanes(
+            colour_id, tuple(cycles), total, len(nodes), band.period, 0,
+            chained=True, doubled=doubled, joins_doubled=joins_doubled,
+        )
+        if chain not in found:
+            found.append(chain)
+    return tuple(found)
 
 
 def _lane_rings(lanes: BandLanes | None, nodes: list[Cell], strip: list[int], directions: Sequence[int]) -> list[_Plan]:
@@ -397,11 +411,13 @@ def _lay(
     plan: _Plan,
     limit: int,
     corners: tuple[tuple[Corner, Corner], tuple[Corner, Corner]],
+    row_off: bool = True,
 ) -> _Laid:
     """The plan's ring of moves as a unit and its join, with corners and travel.
 
     Every move of the ring comes round once a unit, so any of them can be the join: the one taken is a move none of
-    whose back steps lies on another back step of the band, preferably one step across the band. If there is none,
+    whose back steps lies on another back step of the band, preferably (with ``row_off``; else the cheapest) one
+    step across the band. If there is none,
     the move whose travel can be found again, keeping off every other back step, at the least extra cost is the
     join; and if there is none of those either, the move doubling the fewest back steps.
     """
@@ -425,7 +441,9 @@ def _lay(
         edges.append(LaneEdge(exit_, entry, 0, cost, False, path))
     span = reach(band.period, limit) + 1
     shifts = [s for s in range(-span, span + 1) if s]
-    across = {(dy, dx), (-dy, -dx)}  # a step across the band: one row off, in a band along the rows
+    # One step across the band: one row off, in a band along the rows (a unit's step is a whole period along it).
+    ux, uy = (dx > 0) - (dx < 0), (dy > 0) - (dy < 0)
+    across = {(uy, ux), (-uy, -ux)}
 
     def copies(steps: Iterable[HolePair]) -> list[HolePair]:
         """The same steps in the other units near this one."""
@@ -448,7 +466,7 @@ def _lay(
         return counted
 
     def one_row_off(path: Sequence[Hole]) -> bool:
-        return len(path) == 2 and (path[1].x - path[0].x, path[1].y - path[0].y) in across
+        return row_off and len(path) == 2 and (path[1].x - path[0].x, path[1].y - path[0].y) in across
 
     within, travel = steps_of(edges)
     counted = tally(within, travel)

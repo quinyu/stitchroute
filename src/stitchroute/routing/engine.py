@@ -35,8 +35,8 @@ introduced). Within a colour, the single-colour thread order is kept.
 
 from __future__ import annotations
 
-import itertools
 from collections.abc import Sequence
+from typing import NamedTuple
 
 from stitchroute.core.errors import RoutingError
 from stitchroute.core.geometry import cells_beside_step
@@ -159,6 +159,17 @@ Lanes = tuple[tuple[BlockPorts, ...], frozenset[tuple[int, int]]]
 NO_LANES: Lanes = ((), frozenset())
 
 
+class LaneWay(NamedTuple):
+    """One way to lay a colour's crosses along one open repeat's copies."""
+
+    #: What kind of way it is, the same for every band: ``"stencils"``, ``"lanes"``, or ``("chains", n)`` for the
+    #: band's n-th unit chain (best first).
+    kind: object
+    pieces: tuple[BlockPorts, ...]
+    cells: frozenset[tuple[int, int]]
+    note: Diagnostic
+
+
 def _sequence_colour(
     project: Project, colour_id: str, grid: TravelGrid, plan: ColourPlan | None, lanes: Lanes = NO_LANES
 ) -> tuple[list[Placement], frozenset[str], list[Diagnostic]]:
@@ -206,7 +217,7 @@ def route_colour(
     plan: ColourPlan | None = None,
     alternative: ColourPlan | None = None,
     lanes: Lanes = NO_LANES,
-    lane_choices: Sequence[tuple[Lanes, Sequence[Diagnostic]]] = (),
+    lane_ways: Sequence[Sequence[LaneWay]] = (),
 ) -> tuple[list[Thread], list[Diagnostic]]:
     """The threads of one colour, travelling on ``grid``.
 
@@ -216,18 +227,13 @@ def route_colour(
     sequenced with both, and the alternative is kept only if it is strictly
     cheaper. ``lanes`` are blocks laid in advance along an open repeat's
     copies (:mod:`.periodic`); the cells they cover are left out of the
-    colour's other blocks. ``lane_choices`` are ways to lay them, each with
-    its notes, in place of ``lanes``: the colour is sequenced with each, and
-    one is kept only if it is strictly cheaper than those before it.
+    colour's other blocks. ``lane_ways`` are, for each open repeat's band,
+    the ways to lay them, in place of ``lanes``: the colour is sequenced with
+    combinations of them (see :func:`_lane_search`), and the cheapest is kept.
     """
     notes: Sequence[Diagnostic] = ()
-    if lane_choices:
-        best = None
-        for choice, choice_notes in lane_choices:
-            found = _sequence_colour(project, colour_id, grid, plan, choice)
-            cost = colour_cost(found[0], grid)
-            if best is None or cost < best:
-                (placements, frozen, warnings), notes, best = found, choice_notes, cost
+    if lane_ways:
+        (placements, frozen, warnings), notes = _lane_search(project, colour_id, grid, plan, lane_ways)
     else:
         placements, frozen, warnings = _sequence_colour(project, colour_id, grid, plan, lanes)
     if alternative is not None:
@@ -239,44 +245,91 @@ def route_colour(
     return threads, list(notes) + (list(plan.diagnostics) if plan is not None else []) + warnings + diagnostics
 
 
-#: The most ways of laying a colour's open repeats the engine routes it with (combinations of the unit lengths).
-MAX_LANE_CHOICES = 4
+#: The most combinations of ways to lay a colour's open repeats the engine routes the colour with.
+MAX_LANE_CHOICES = 16
 
 
 def colour_lanes(
     project: Project, colour_id: str, grid: TravelGrid, bands: tuple[PeriodicBand, ...]
-) -> list[tuple[Lanes, list[Diagnostic]]]:
-    """Ways to lay one colour's full crosses along every open repeat's copies, each with a note for every band:
-    as the route settings say, unit chains (amendment 18) with each unit length the band allows, and for a flipped
-    repeat stencil chains (amendment 19), or lanes out and back (amendment 17). None if no band lays any of the
-    colour's crosses."""
+) -> list[list[LaneWay]]:
+    """For each open repeat's band that lays some of one colour's full crosses, the ways to lay them: as the route
+    settings say, unit chains (amendment 18) with each unit length the band allows and each join (amendment 20),
+    and for a flipped repeat stencil chains (amendment 19), or lanes out and back (amendment 17). Empty if no band
+    lays any of the colour's crosses."""
     way = project.route_settings.open_repeats
     by_unit = way is not OpenRepeatRouting.OUT_AND_BACK
-    per_band: list[list[tuple[list[BlockPorts], frozenset[tuple[int, int]], Diagnostic]]] = []
+    per_band: list[list[LaneWay]] = []
     for band in bands:
-        ways = []
+        ways: list[LaneWay] = []
         stencils = solve_stencils(band, colour_id) if by_unit else None
         if stencils is not None:
             pieces, cells = stencil_pieces(band, stencils, project, grid)
             if pieces:
-                ways.append((pieces, cells, _stencils_note(band, stencils, cells, pieces)))
+                ways.append(LaneWay("stencils", tuple(pieces), cells, _stencils_note(band, stencils, cells, pieces)))
         if not (ways and way is OpenRepeatRouting.STENCIL_BY_STENCIL):
-            for lanes in chain_options(band, colour_id) if by_unit else [solve_band(band, colour_id)]:
+            found = chain_options(band, colour_id) if by_unit else [solve_band(band, colour_id)]
+            for n, lanes in enumerate(found):
                 if lanes is None:
                     continue
                 pieces, cells = lane_pieces(band, lanes, project, grid)
                 if pieces:
-                    ways.append((pieces, cells, _lanes_note(band, lanes, cells, pieces)))
+                    kind = ("chains", n) if by_unit else "lanes"
+                    ways.append(LaneWay(kind, tuple(pieces), cells, _lanes_note(band, lanes, cells, pieces)))
         if ways:
             per_band.append(ways)
-    choices: list[tuple[Lanes, list[Diagnostic]]] = []
-    for combination in itertools.islice(itertools.product(*per_band), MAX_LANE_CHOICES):
-        if not combination:
-            break
-        ports = tuple(p for pieces, _, _ in combination for p in pieces)
-        covered = frozenset(c for _, cells, _ in combination for c in cells)
-        choices.append(((ports, covered), [note for _, _, note in combination]))
-    return choices
+    return per_band
+
+
+def _lane_search(
+    project: Project,
+    colour_id: str,
+    grid: TravelGrid,
+    plan: ColourPlan | None,
+    lane_ways: Sequence[Sequence[LaneWay]],
+) -> tuple[tuple[list[Placement], frozenset[str], list[Diagnostic]], list[Diagnostic]]:
+    """The colour sequenced with the cheapest combination found of one way for each band, and that combination's
+    notes (amendment 20).
+
+    The combinations that lay every band the same kind of way come first (stencils on every band, every band's
+    best unit chain, its next, and so on; a band without that kind takes its first way), in that order. From the
+    cheapest of them, one band at a time takes each of its other ways, while that lowers the cost. The colour is
+    sequenced with at most ``MAX_LANE_CHOICES`` combinations; one is kept only if it is strictly cheaper than
+    those before it.
+    """
+    found: dict[tuple[int, ...], tuple[int, tuple[list[Placement], frozenset[str], list[Diagnostic]]]] = {}
+
+    def cost_of(combination: tuple[int, ...]) -> int | None:
+        """The colour's cost with this combination, sequencing it the first time; ``None`` past the limit."""
+        if combination not in found:
+            if len(found) >= MAX_LANE_CHOICES:
+                return None
+            chosen = [lane_ways[b][w] for b, w in enumerate(combination)]
+            lanes = (tuple(p for way in chosen for p in way.pieces), frozenset(c for way in chosen for c in way.cells))
+            sequenced = _sequence_colour(project, colour_id, grid, plan, lanes)
+            found[combination] = (colour_cost(sequenced[0], grid), sequenced)
+        return found[combination][0]
+
+    kinds = list(dict.fromkeys(way.kind for ways in lane_ways for way in ways))
+    starts = [
+        tuple(next((w for w, way in enumerate(ways) if way.kind == kind), 0) for ways in lane_ways) for kind in kinds
+    ]
+    best: tuple[int, ...] | None = None
+    best_cost = 0
+    for combination in dict.fromkeys(starts):
+        cost = cost_of(combination)
+        if cost is not None and (best is None or cost < best_cost):
+            best, best_cost = combination, cost
+    assert best is not None
+    improved = True
+    while improved:
+        improved = False
+        for b, ways in enumerate(lane_ways):
+            for w in range(len(ways)):
+                combination = best[:b] + (w,) + best[b + 1 :]
+                cost = cost_of(combination)
+                if cost is not None and cost < best_cost:
+                    best, best_cost, improved = combination, cost, True
+    return found[best][1], [lane_ways[b][w].note for b, w in enumerate(best)]
 
 
 def _lanes_note(band: PeriodicBand, lanes: BandLanes, cells: frozenset[tuple[int, int]], pieces: list) -> Diagnostic:
@@ -333,10 +386,10 @@ def route_project(project: Project, *, bands: tuple[PeriodicBand, ...] = ()) -> 
     copied: list[str] = []
     re_solved: list[str] = []
     for colour_id in colours:
-        choices = colour_lanes(project, colour_id, grid, bands)
-        if choices:
+        ways = colour_lanes(project, colour_id, grid, bands)
+        if ways:
             colour_threads, colour_diagnostics = route_colour(
-                project, colour_id, grid, first_thread=len(threads), lane_choices=choices
+                project, colour_id, grid, first_thread=len(threads), lane_ways=ways
             )
             threads.extend(colour_threads)
             diagnostics.extend(colour_diagnostics)
@@ -371,6 +424,7 @@ __all__ = [
     "MAX_LANE_STARTS",
     "MAX_MOVED_RUN",
     "NO_LANES",
+    "LaneWay",
     "colour_lanes",
     "free_ports",
     "outline_precedence",

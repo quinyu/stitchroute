@@ -94,7 +94,11 @@ its choices listed in amendment 7.
   core and its files with the PDF, the editor), with each fault found put
   right and tested (1107d62 and after), and faster routing with every route
   the same (601e8d9): chart pages hold 58 x 76 cells to keep the symbol key
-  off the footer.
+  off the footer. Open repeats: a crash on a stencil of one cross on a
+  mirror line (dd6e62c); joins one row off, both joins priced; ways combined
+  round frames from uniform starts.
+- [ ] Amendment 20, not yet: with `thread_break_cost` near 0 every cross is
+  a thread, and ordering hundreds of threads is slow (minutes at 0).
 - [ ] Amendments 18 and 19, back steps: other back steps of a unit or a
   stencil's period may still lie on each other, and those of different
   colours or of the end pieces on a chain's; they are counted, not avoided.

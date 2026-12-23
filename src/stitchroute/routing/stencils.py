@@ -129,6 +129,13 @@ def solve_stencils(band: PeriodicBand, colour_id: str) -> StencilChains | None:
 
         found.sort(key=rank)
         finished = [solver.rerouted(chain) for chain in found[:MAX_REROUTED]]
+        if all(c.turns_doubled for c in finished):
+            # A turn on another back step only if there is no other: the first chain further on without one.
+            for chain in found[MAX_REROUTED:]:
+                chain = solver.rerouted(chain)
+                if not chain.turns_doubled:
+                    finished.append(chain)
+                    break
         chains.append(min(finished, key=lambda c: (c.turns_doubled > 0, *rank(c))))
     chains.sort(key=lambda c: (c.cells[0][1], c.cells[0][0]))
     crosses = sum(len(c.cells) for c in chains)
@@ -263,7 +270,7 @@ class _Stencils:
         """The cheapest chains found for ``strip`` worked in direction ``d``, one for each pair of pivots improved."""
         start, end = self.lines if d == 1 else self.lines[::-1]
         band = self.band
-        middle = sum(band.across(c) for c in strip) / len(strip)
+        middle = (min(a for a, _ in band.cross) + max(b for _, b in band.cross) - 1) / 2  # the band's middle cell
 
         def pivots(line: int) -> list[Cell | None]:
             found = sorted((c for c in strip if self.on_line(c, line)), key=lambda c: (abs(band.across(c) - middle), c))

@@ -604,16 +604,16 @@ def or_opt(
     if k < 3:
         return list(placements)
     limit = grid.settings.thread_break_cost
-    cost = [[0] * k for _ in range(k)]
+    # cost[a][b]: the connection cost from block a to block b; index k stands for no block (before the first or
+    # after the last), and links to it cost nothing.
+    cost = [[0] * (k + 1) for _ in range(k + 1)]
     for i, p in enumerate(placements):
         search = grid.search((p.exit,), limit)
+        row = cost[i]
         for j, q in enumerate(placements):
             if i != j:
-                cost[i][j] = _connection(search, q.entry.hole, grid)[0]
+                row[j] = _connection(search, q.entry.hole, grid)[0]
     constrained = any(precedence.needs(p.ports) for p in placements)
-
-    def link(a: int | None, b: int | None) -> int:
-        return 0 if a is None or b is None else cost[a][b]
 
     order = list(range(k))
     for _ in range(MAX_OR_OPT_PASSES):
@@ -622,17 +622,20 @@ def or_opt(
             i = 0
             while i + length <= len(order):
                 run = order[i : i + length]
-                before = order[i - 1] if i > 0 else None
-                after = order[i + length] if i + length < k else None
-                gain = link(before, run[0]) + link(run[-1], after) - link(before, after)
+                first, last = run[0], run[-1]
+                before = order[i - 1] if i > 0 else k
+                after = order[i + length] if i + length < k else k
+                gain = cost[before][first] + cost[last][after] - cost[before][after]
                 rest = order[:i] + order[i + length :]
+                padded = [k, *rest, k]  # padded[j], padded[j + 1]: the blocks either side of place j in rest
+                from_last = cost[last]
                 best: tuple[int, int] | None = None
                 for j in range(len(rest) + 1):
                     if j == i:
                         continue
-                    p_ = rest[j - 1] if j > 0 else None
-                    q_ = rest[j] if j < len(rest) else None
-                    delta = link(p_, run[0]) + link(run[-1], q_) - link(p_, q_) - gain
+                    p_, q_ = padded[j], padded[j + 1]
+                    from_p = cost[p_]
+                    delta = from_p[first] + from_last[q_] - from_p[q_] - gain
                     if delta < 0 and (best is None or delta < best[0]):
                         new = rest[:j] + run + rest[j:]
                         if not constrained or precedence.holds([placements[n].ports for n in new]):

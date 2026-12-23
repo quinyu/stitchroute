@@ -201,6 +201,13 @@ def test_a_stencil_of_one_cross_on_a_mirror_line_routes(rows, stretches, way):
     routed(worked(draw(rows, *stretches), way))
 
 
+def test_a_turn_lies_on_another_back_step_only_if_no_chain_keeps_it_off():
+    # The six cheapest chains all turn on another back step; a dearer one does not, and is kept.
+    (band,) = stretched(draw(["RKKKK.", "K....K", "KR..KR", "R..RKK"], Stretch(DOWN, FLIPPED, 3, 5, 4))).bands
+    found = solve_stencils(band, "black")
+    assert found is not None and found.turns_doubled == 0 and found.period_cost == 27
+
+
 def test_the_setting_is_saved():
     p = worked(draw(CHEVRON, Stretch(ACROSS, FLIPPED, 1, 5, 3)), STENCIL_BY_STENCIL)
     text = serialization.dumps(p)

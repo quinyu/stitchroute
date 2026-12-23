@@ -402,9 +402,32 @@ def test_a_join_is_one_row_off_where_it_can_be():
     assert a.x == b.x and abs(a.y - b.y) == 1  # one step down or up: the next unit starts one row off
     canvas = serialization.load(FIXTURES / "red_black_band.json")
     (band,) = stretched(canvas, copies={ACROSS: 6}).bands
-    (cycle,) = solve_chain(band, "black").cycles
-    a, b = cycle.edges[-1].path
-    assert a.x == b.x and abs(a.y - b.y) == 1
+    for colour in ("black", "red"):  # a unit is 16 cells long: one row off is one step, not one unit (amendment 20)
+        (cycle,) = solve_chain(band, colour).cycles
+        a, b = cycle.edges[-1].path
+        assert a.x == b.x and abs(a.y - b.y) == 1, colour
+
+
+def test_both_joins_are_offered_and_the_route_keeps_the_cheaper():
+    canvas = serialization.load(FIXTURES / "red_black_band.json")
+    (band,) = stretched(canvas, copies={ACROSS: 6}).bands
+    options = chain_options(band, "red")
+    joins = [o.cycles[0].edges[-1].path for o in options if o.period == band.period]
+    assert len(joins) == 2 and abs(joins[0][0].y - joins[0][1].y) == 1 and joins[1][0].y == joins[1][1].y
+    assert options[0].period_cost == options[1].period_cost  # where a unit joins costs nothing more in the band
+    # Routed, the join along the row lays two whole units of red at 3 copies, the join one row off one: the colour
+    # keeps the cheaper.
+    _, route = routed(canvas, {ACROSS: 3})
+    assert summary(route)["backside_cost"] == 716 and len(route.threads) == 2
+
+
+def test_a_flipped_frame_tries_unit_chains_on_every_side():
+    p = worked(draw(["RKKR", "K..K", "K..K", "RKKR"], Stretch(ACROSS, FLIPPED, 3, 5, 3), Stretch(DOWN, FLIPPED, 3, 5, 3)),
+               UNIT_BY_UNIT)
+    _, route = routed(p)
+    black = [t for t in route.threads if t.colour_id == "black"]
+    # Stencils on two sides and unit chains on the others cost 81; unit chains on every side 68.
+    assert sum(m.cost for t in black for m in t.items if isinstance(m, BacksideMove)) <= 68
 
 
 def test_a_join_keeps_off_a_back_step_even_when_that_costs_more():

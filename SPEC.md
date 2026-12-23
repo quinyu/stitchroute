@@ -1788,8 +1788,9 @@ Implementation choices made for amendment 18 (to confirm):
   - the chevron, 3 copies: 1 thread and 50 against 1 and 37, the floor;
   - 12 copies: 2 threads and 195 against 1 and 163;
   - a frame border: 4 threads and 227 against 5 and 214.
-  On the user's band black joins one step down, one row off; red has no such move that keeps off the other back
-  steps, so it joins one step along. Longest moves: 5 cells, in the end pieces, against 4.
+  On the user's band black joins one step down, one row off. So can red: a fault (amendment 20) missed its join
+  one row off, and with 3 and 6 copies the route keeps red's join along the row, which lays more whole units.
+  Longest moves: 5 cells, in the end pieces, against 4.
 - Not yet: other back steps of a unit may still lie on each other (the step inside a cross on a move to the next
   cross, say; 49 of a red unit's on the user's band), and back steps of different colours, or of the end pieces,
   on a chain's; they are counted, not avoided.
@@ -1896,7 +1897,34 @@ Implementation choices made for amendment 20 (to confirm):
 - Crop: one that would make an open repeat's grid longer than 2000 cells with its copies is refused before
   anything changes (it was refused only after the dialog had deleted the solution); kept repeats that differ only
   outside the new grid become one, where the crop failed.
+- Open repeats, a crash: a stencil whose only cross lies on a mirror line starts and ends on that cross, a pivot at
+  both ends; the two were mixed up, and the stencil came out empty. Unit by unit tries stencils too, so the default
+  setting crashed (on as little as one cross on a mirror line); now it routes.
+- Open repeats, the join one row off (amendment 18): a unit's step is a whole period along the band, and the join
+  was compared with one period across it, so only a period of 1 cell ever joined one row off. Where a unit joins
+  costs the same in the band, but not in the route: it decides how many whole units fit into the copies and where
+  the end pieces meet the chain. So each unit length now comes in two chains, joined one row off where that can be
+  and joined at the cheapest move, and the colour is routed with both and keeps the cheaper, one row off on a tie.
+  On the user's band at 3 copies, red joined one row off lays one whole unit, against two, and comes to 700 and 4
+  threads against 716 and 2: the route keeps 716 and 2, as before.
+- Open repeats, ways combined: a colour was routed with the first 4 combinations of each band's ways, so round a
+  flipped frame (three ways a side) unit chains on every side were never tried, and a frame could cost more than
+  amendment 18 made it. Now the combinations that lay every band the same kind of way come first (stencils on
+  every band, every band's best unit chain, its next, and so on), and from the cheapest of them one band at a time
+  takes each of its other ways while that lowers the cost; at most 16 combinations are routed. A green border of
+  7 x 7 cells with red dots inside, flipped both ways (4 and 3 copies), unit by unit: 227 against 255, 3 threads
+  each; a frame of red corners and black sides: black 58 against 81.
+- Stencils: when the six cheapest chains, their turns found again, all still turn on another back step, the first
+  chain further on that does not is kept (amendment 19 says a turn on another back step only if there is no
+  other). Pivots are tried nearest the middle of the band, as amendment 19 says, not of the strip.
+- Not yet: with `thread_break_cost` near 0 every cross is a thread of its own, and putting hundreds of threads in
+  order is slow (a dense flipped frame: 1.3 s at the default 10, 28 s at 1, minutes at 0).
 - Found sound, among others: CIEDE2000 against Sharma, Wu and Dalal's 34 pairs; route files read back byte for
   byte, with 14 kinds of damage refused; routes valid on about 5,000 generated projects (symmetric, noisy, with
   ornaments, with kept repeats, with extreme settings), the same across hash seeds and when shifted on the canvas;
-  undo and redo over 600 random editing sessions.
+  undo and redo over 600 random editing sessions; open repeats routed validly on about 1,000 random patterns in all
+  three ways (bars and frames, both axes, mirror lines on and between grid lines, extreme settings), with every
+  cross of a period laid once and the counts of doubled steps and turns worked out afresh.
+- Tests: a stencil of one cross on a mirror line, in five patterns and three ways; red's join one row off on the
+  user's band, both joins offered and the cheaper kept; unit chains tried round a flipped frame; a dearer chain
+  kept to keep a turn off another back step.
