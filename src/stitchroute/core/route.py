@@ -213,9 +213,11 @@ class RouteSymmetry:
     """The symmetry the router detected, and which blocks it copied or solved again."""
 
     info: SymmetryInfo = SymmetryInfo()
-    #: Full-cross blocks whose route is a copy of another block's (orientation sign +1).
+    #: Full-cross blocks whose route is a copy of another block's (orientation sign +1), or its mirror image worked
+    #: backwards (amendment 25).
     copied_blocks: tuple[str, ...] = ()
-    #: Blocks that are the image of another block only under -1 generators, so solved on their own.
+    #: Blocks that are the image of another block only under -1 generators, so solved on their own (unless worked as
+    #: their mirror image, amendment 25).
     re_solved_blocks: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:

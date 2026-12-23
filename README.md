@@ -312,6 +312,20 @@ tools/
   Blocks related only by `-1` generators
   are re-solved (`symmetry_resolved`). Ornaments and the connections between
   blocks are never copied.
+* Mirror copies (amendment 25): for each colour, the upright and the level
+  line across which most of its crosses are mirrored, if at least three
+  quarters of them are. A block whose mirror image across it is a whole
+  block, its route not fixed by symmetry already, is paired with it: one is
+  worked as the colour sequenced without symmetry works it, the other as
+  that route's mirror image, worked backwards, so the under diagonal is
+  still first. Blocks on the line and blocks that differ from their image
+  are solved as usual. Each line offers three ways (worked on one side, on
+  the other, or only the pairs whose ports already mirror each other); of
+  those that cost no more than without them, the one copying the most
+  crosses is kept (`symmetry_mirror_copied`), and its pairs are no longer
+  re-solved. On the user's patterns this works about a fifth of gyergyoi
+  02, 03 and 04 in mirrored pairs, and the mirrored zodiac signs, at no
+  more cost.
 * `symmetry_seam_nonunit` warns when fixed ports make a connection longer
   than one orthogonal step where the free ports would have allowed one.
 

@@ -128,6 +128,16 @@ its choices listed in amendment 7.
   colour the nearest DMC thread; `import-picture` and File > Import picture.
 - [ ] Amendment 23, not yet: run-length compressed BMP, JPEG, pictures drawn
   several pixels a cross or with grid lines.
+- [x] Amendment 25: mirror copies, about the upright or level line that at
+  least three quarters of a colour's crosses are mirrored across: a block
+  whose image is a whole block worked as its partner's route mirrored and
+  worked backwards, kept where the colour costs no more.
+- [ ] Amendment 25, not yet: laying every cross that matches its image
+  (splitting blocks at the crosses that differ) cost the Gyergyói patterns
+  2 to 7% more thread, as each part of a split block is entered at its own
+  root; it could be offered as a choice for those who want both halves
+  worked alike. A floret's straight mirrors could copy whole orbits of its
+  turns, which are re-solved now.
 - [ ] Amendment 17, the solver: on the user's red and black band the lanes'
   back costs about 4% more than routing without them (counting each thread
   at `thread_break_cost`), though the assignment's bound is below it; better

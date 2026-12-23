@@ -322,7 +322,8 @@ def symmetry_lines(symmetry: RouteSymmetry | None) -> list[tuple[str, str]]:
     lines.append(
         (
             "text",
-            f"Blocks routed as copies (+1 generators): {len(symmetry.copied_blocks)};"
+            f"Blocks routed as copies (+1 generators, or a mirror image worked backwards):"
+            f" {len(symmetry.copied_blocks)};"
             f" re-solved on their own (-1 generators): {len(symmetry.re_solved_blocks)}.",
         )
     )

@@ -42,8 +42,10 @@ generators map exactly onto each other form *orbits*. The representative is
 the orbit's first block in canonical order; it is solved with its canonical
 ports and its route is copied, through the isometry, to every other block of
 the orbit, whose ports are then fixed to the copied ones. Copies are checked
-against every route invariant. Nothing is copied across a -1 generator, and
-ornaments and thread-level connections are never copied.
+against every route invariant. Nothing is copied across a -1 generator here, and
+ornaments and thread-level connections are never copied; a block may still be
+worked as its mirror image's route, worked backwards (:mod:`.mirror_copies`,
+amendment 25), and is then no longer re-solved.
 """
 
 from __future__ import annotations

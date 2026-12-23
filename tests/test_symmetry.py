@@ -612,8 +612,11 @@ def test_self_symmetric_component_on_the_mirror_axis_is_solved_once():
     assert ids(b.re_solve_generators) == ["mirror_v_2_0_9"]
     assert b.self_symmetric_components == ("solid-4-0",)
     assert route.symmetry.self_symmetric_components == ("solid-4-0",)
-    assert route.symmetry.copied_blocks == ()
-    assert route.symmetry.re_solved_blocks == ("solid-8-0",)  # the mirrored hook
+    # The mirrored hook is worked as the hook's mirror image, worked backwards (amendment 25): no longer solved again.
+    assert route.symmetry.copied_blocks == ("solid-8-0",)
+    assert route.symmetry.re_solved_blocks == ()
+    (note,) = [d.message for d in route.diagnostics if d.code == "symmetry_mirror_copied"]
+    assert note.endswith("worked backwards: solid-8-0 from solid-0-0")
     assert not any("solid-4-0" in d.message for d in route.diagnostics)
     assert len(block_run(route, [(x + 3, y) for x, y in PLUS])) == 2 * len(PLUS) + 2 * len(PLUS) - 1
 

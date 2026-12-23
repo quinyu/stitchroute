@@ -7,7 +7,12 @@ For each colour in use, in palette order (``Project.colours``):
 2. Fix the ports of the blocks symmetry copies (:mod:`.symmetry`). Each
    copied orbit's representative is worked from its first entry, or from the
    entry and exit it gets when the colour is sequenced without symmetry; the
-   colour is sequenced with both and the cheaper kept (amendment 8).
+   colour is sequenced with both and the cheaper kept (amendment 8). Where
+   most of the colour's crosses are mirror images across a line, blocks are
+   also worked as their mirror image's route, worked backwards
+   (:mod:`.mirror_copies`); the colour is sequenced with each such way too, and
+   of those that cost no more, the one copying the most crosses is kept
+   (amendment 25).
 3. Sequence all its blocks, full crosses and ornaments together (nearest
    neighbour from its first full-cross block, then 2-opt), so ornaments are
    worked along the path (amendment 5).
@@ -61,6 +66,7 @@ from .lane_order import lane_order
 from .ornaments import colour_cost, place_ornaments
 from .chains import chain_options
 from .mirror import solve_mirror
+from .mirror_copies import mirror_plans
 from .periodic import BandLanes, PeriodicBand, lane_pieces, solve_band
 from .stencils import StencilChains, solve_stencils, stencil_pieces
 from .segments import colours_in_use
@@ -246,6 +252,39 @@ def route_colour(
     return threads, list(notes) + (list(plan.diagnostics) if plan is not None else []) + warnings + diagnostics
 
 
+def _route_planned(
+    project: Project,
+    colour_id: str,
+    grid: TravelGrid,
+    first_thread: int,
+    plan: ColourPlan,
+    alternative: ColourPlan | None,
+    mirrored: Sequence[tuple[ColourPlan, int]],
+) -> tuple[list[Thread], list[Diagnostic], ColourPlan]:
+    """The threads of one colour with the plan symmetry made, its alternative (as :func:`route_colour`) and the ways
+    to copy blocks across a mirror, each with the number of crosses it copies (amendment 25). Of the mirrored ways
+    with which the colour costs no more than without them, the one that copies the most crosses is kept, the
+    cheapest of those, the first of those. Also the plan kept."""
+    placements, frozen, warnings = _sequence_colour(project, colour_id, grid, plan)
+    if alternative is not None:
+        assert frozenset(alternative.ports) == frozen
+        other, _, _ = _sequence_colour(project, colour_id, grid, alternative)
+        if colour_cost(other, grid) < colour_cost(placements, grid):
+            placements = other
+    base = colour_cost(placements, grid)
+    chosen = plan
+    best: tuple[int, int] | None = None  # (crosses copied, -cost) of the mirrored way kept
+    for variant, crosses in mirrored:
+        if best is not None and crosses < best[0]:
+            continue  # it cannot be kept: the way kept copies more
+        other, other_frozen, other_warnings = _sequence_colour(project, colour_id, grid, variant)
+        cost = colour_cost(other, grid)
+        if cost <= base and (best is None or (crosses, -cost) > best):
+            placements, frozen, warnings, chosen, best = other, other_frozen, other_warnings, variant, (crosses, -cost)
+    threads, diagnostics = assemble(placements, grid, colour_id, first_thread=first_thread, fixed_blocks=frozen)
+    return threads, list(chosen.diagnostics) + warnings + diagnostics, chosen
+
+
 #: The most combinations of ways to lay a colour's open repeats the engine routes the colour with.
 MAX_LANE_CHOICES = 16
 
@@ -415,25 +454,35 @@ def route_project(project: Project, *, bands: tuple[PeriodicBand, ...] = ()) -> 
             diagnostics.extend(colour_diagnostics)
             continue
         plan = plan_colour(project, colour_id, analysis, grid)
+        free: list[PreferredPorts] = []
+
+        def preferred(c: str = colour_id, free: list[PreferredPorts] = free) -> PreferredPorts:
+            """The colour sequenced without symmetry, once."""
+            if not free:
+                free.append(free_ports(project, c, grid))
+            return free[0]
+
         alternative = None
         if plan.ports:
             try:
-                alternative = plan_colour(
-                    project, colour_id, analysis, grid, preferred=lambda c=colour_id: free_ports(project, c, grid)
-                )
+                alternative = plan_colour(project, colour_id, analysis, grid, preferred=preferred)
             except RoutingError:
                 pass  # an alternative whose copies fail a check is only dropped: the default plan stands
             if alternative is not None and (
                 alternative.ports == plan.ports or frozenset(alternative.ports) != frozenset(plan.ports)
             ):
                 alternative = None  # the same, or it copies other blocks (a copy skipped in one plan only)
-        colour_threads, colour_diagnostics = route_colour(
-            project, colour_id, grid, first_thread=len(threads), plan=plan, alternative=alternative
+        try:
+            mirrored = [(way.plan, way.crosses) for way in mirror_plans(project, colour_id, grid, plan, preferred)]
+        except RoutingError:
+            mirrored = []  # a mirrored copy that fails a check drops the mirrored ways: the plan stands
+        colour_threads, colour_diagnostics, kept = _route_planned(
+            project, colour_id, grid, len(threads), plan, alternative, mirrored
         )
         threads.extend(colour_threads)
         diagnostics.extend(colour_diagnostics)
-        copied.extend(plan.copied)
-        re_solved.extend(plan.re_solved)
+        copied.extend(kept.copied)
+        re_solved.extend(kept.re_solved)
     symmetry = RouteSymmetry(analysis.info, tuple(copied), tuple(re_solved))
     return compile_route(threads, diagnostics, colour_change_cost=settings.colour_change_cost, symmetry=symmetry)
 

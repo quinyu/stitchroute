@@ -75,15 +75,17 @@ block it pairs again; the half turn and the diagonal mirrors keep them, so it co
 
 ## Gyergyói
 
-Hungarian patterns called Gyergyói, after Gyergyószentmiklós (Gheorgheni), a city in Harghita County, Romania, in
-the Székely Land of eastern Transylvania. They come from pictures the user supplied at one pixel a cross, made into
+Hungarian patterns called Gyergyói, after Gyergyószentmiklós (Gheorgheni), a city in Harghita County, Romania, in the
+Székely Land of eastern Transylvania. They come from pictures the user supplied at one pixel a cross, made into
 projects with `import-picture --crop` (amendment 23): the white paper left empty, black as DMC 310. Gyergyoi 02's
 pink-red (#ff0063 in the picture, brighter than any thread) became Anchor 28 Carnation Med Dk (#ee3c5e), the user's
-choice and the nearest Anchor thread, with its DMC equivalent 3832, in place of the nearest DMC thread, 603.
-Gyergyoi 03's blue (#6363ff in the picture) is DMC 30 Blueberry – Medium Light (#6d54d3), the nearest thread of
-either brand by far (7.8; the next, 11.2), as the importer chose it; the conversion table has no Anchor thread for
-it. The pictures themselves are not kept here. Each is numbered as the user numbers it; none keeps an open repeat, so each
-is routed as drawn.
+choice and the nearest Anchor thread, with its DMC equivalent 3832, in place of the nearest DMC thread, 603. Gyergyoi
+03's blue (#6363ff in the picture) is DMC 30 Blueberry – Medium Light (#6d54d3), the nearest thread of either brand by
+far (7.8; the next, 11.2), as the importer chose it; the conversion table has no Anchor thread for it. Gyergyoi 02, 03
+and 04 are worked partly in mirrored pairs (amendment 25): a block whose mirror image is a whole block is worked as
+that block's route mirrored and worked backwards, where that costs no more; it costs more on 01. The pictures
+themselves are not kept here. Each is numbered as the user numbers it; none keeps an open repeat, so each is routed as
+drawn.
 
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|

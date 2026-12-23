@@ -399,7 +399,10 @@ def test_the_symmetry_report_has_the_whole_pattern_and_each_band():
     assert any("[mirror_v_1_0_42]" in t for t in text)
     assert "Band band_0: rows 1 to 55, columns 1 to 84" in text
     assert any(t.startswith("Composite translation: translate_43_0") for t in text)
-    assert "Blocks routed as copies (+1 generators): 1; re-solved on their own (-1 generators): 0." in text
+    assert (
+        "Blocks routed as copies (+1 generators, or a mirror image worked backwards): 1; re-solved on their own (-1"
+        " generators): 0." in text
+    )
     assert symmetry_lines(None) == [("heading", "Symmetry"), ("text", "Not detected for this route.")]
 
 

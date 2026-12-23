@@ -102,31 +102,51 @@ def test_each_level_routes_validly_at_no_more_than_it_did(name):
 
 
 @pytest.mark.parametrize(
-    "name, kinds",
+    "name, kinds, mirrored",
     [
-        ("Gemini", {GeneratorKind.MIRROR_V}),
-        ("Cancer", {GeneratorKind.MIRROR_V}),
-        ("Libra", {GeneratorKind.MIRROR_V}),
-        ("Igy_himezzunk_2", {GeneratorKind.MIRROR_H}),
-        ("Igy_himezzunk_17", set(GeneratorKind) - {GeneratorKind.TRANSLATE}),  # a floret: all eight ways
-        ("Igy_himezzunk_18", set(GeneratorKind) - {GeneratorKind.TRANSLATE}),  # another
-        ("Igy_himezzunk_19", set(GeneratorKind) - {GeneratorKind.TRANSLATE}),  # and a third
-        ("Igy_himezzunk_20", set(GeneratorKind) - {GeneratorKind.TRANSLATE}),  # crosses alone
-        ("Igy_himezzunk_21", set(GeneratorKind) - {GeneratorKind.TRANSLATE}),  # crosses alone too
-        ("Igy_himezzunk_22", set(GeneratorKind) - {GeneratorKind.TRANSLATE}),  # even: centred on a hole
-        ("Scorpio", set()),  # mirrored but for its tail
-        ("Leo", set()),
+        ("Gemini", {GeneratorKind.MIRROR_V}, True),
+        ("Cancer", {GeneratorKind.MIRROR_V}, True),
+        ("Libra", {GeneratorKind.MIRROR_V}, True),
+        ("Igy_himezzunk_2", {GeneratorKind.MIRROR_H}, True),
+        ("Igy_himezzunk_17", set(GeneratorKind) - {GeneratorKind.TRANSLATE}, False),  # a floret: all eight ways
+        ("Igy_himezzunk_18", set(GeneratorKind) - {GeneratorKind.TRANSLATE}, False),  # another
+        ("Igy_himezzunk_19", set(GeneratorKind) - {GeneratorKind.TRANSLATE}, False),  # and a third
+        ("Igy_himezzunk_20", set(GeneratorKind) - {GeneratorKind.TRANSLATE}, False),  # crosses alone
+        ("Igy_himezzunk_21", set(GeneratorKind) - {GeneratorKind.TRANSLATE}, False),  # crosses alone too
+        ("Igy_himezzunk_22", set(GeneratorKind) - {GeneratorKind.TRANSLATE}, False),  # even: centred on a hole
+        ("Scorpio", set(), True),  # mirrored but for its tail
+        ("Leo", set(), False),
     ],
 )
-def test_the_mirrored_motifs_are_found_mirrored(name, kinds):
+def test_the_mirrored_motifs_are_found_mirrored(name, kinds, mirrored):
     route = route_project(load(name))
     assert {g.kind for g in route.symmetry.info.global_generators} == kinds
-    # The straight mirrors and quarter turns turn the diagonals over, so the blocks they pair are solved again; the
-    # half turn and the diagonal mirrors keep them, so the blocks they pair are copied.
+    # The half turn and the diagonal mirrors keep the diagonals, so the blocks they pair are copied. The straight
+    # mirrors and quarter turns turn them over: a block a straight mirror pairs with another is worked as its mirror
+    # image, worked backwards (amendment 25), unless the turns have fixed both already; a floret's are solved again.
     keep = {k for k in kinds if orientation_sign(k) == 1}
     assert {g.kind for b in route.symmetry.info.bands for g in b.route_copy_generators} == keep
-    assert bool(route.symmetry.re_solved_blocks) == bool(kinds - keep)
-    assert bool(route.symmetry.copied_blocks) == bool(keep)
+    assert any(d.code == "symmetry_mirror_copied" for d in route.diagnostics) is mirrored
+    assert bool(route.symmetry.re_solved_blocks) == (bool(kinds - keep) and not mirrored)
+    assert bool(route.symmetry.copied_blocks) == (bool(keep) or mirrored)
+
+
+@pytest.mark.parametrize(
+    "name, line, copies",
+    [("gyergyoi_01", None, 0), ("gyergyoi_02", "x = 71 and 72", 70), ("gyergyoi_03", "x = 50", 12),
+     ("gyergyoi_04", "x = 71", 73)],
+)
+def test_the_gyergyoi_patterns_mirrored_left_to_right_have_mirror_copies(name, line, copies):
+    """Each is mirrored left to right but for some crosses; where working blocks as each other's mirror images costs
+    no more, they are worked so (amendment 25): about a fifth of 02, 03 and 04, none of 01."""
+    route = route_project(load(name))
+    notes = [d.message for d in route.diagnostics if d.code == "symmetry_mirror_copied"]
+    assert len(route.symmetry.copied_blocks) == copies
+    if line is None:
+        assert notes == []
+    else:
+        (note,) = notes
+        assert "mirrored left to right about " in note and f"{line} (" in note
 
 
 def columns(project: Project) -> tuple[dict[int, tuple], set[frozenset[tuple[int, int]]]]:

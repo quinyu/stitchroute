@@ -5,7 +5,7 @@ from hypothesis import example, given
 from stitchroute.core.geometry import Hole, HolePair, StepKind, cells_beside_step, step_kind
 from stitchroute.core.invariants import validate_route
 from stitchroute.core.model import Ornament, OrnamentKind, Project, RouteSettings, Segment, SegmentKind, SegmentRole
-from stitchroute.routing import route_project
+from stitchroute.routing import engine, route_project
 from stitchroute.routing.blocks import BlockKind, block_ports, decompose, sequence, two_opt
 from stitchroute.routing.compile import check_compiled
 from stitchroute.routing.engine import outline_precedence
@@ -56,8 +56,11 @@ def kinds(thread):
     return ["o" if item.kind is SegmentKind.ORNAMENT else "x" for item in thread.items if isinstance(item, Segment)]
 
 
-def test_ornaments_are_worked_along_the_path():
-    """Ornaments between blocks are worked between them; here they carry one thread through every cross."""
+def test_ornaments_are_worked_along_the_path(monkeypatch):
+    """Ornaments between blocks are worked between them; here they carry one thread through every cross.
+
+    The two blocks are mirror images: worked so (amendment 25), the thread costs the same but starts with an
+    ornament, so mirror copies are left out here."""
     cells = [(0, 0), (1, 0), (0, 1), (1, 1), (4, 0), (5, 0), (4, 1), (5, 1), (2, 4)]
     ornaments = [
         Ornament("d", DIAG, "red", Hole(2, 1), Hole(3, 2)),  # in the blank gap between the two blocks
@@ -66,7 +69,11 @@ def test_ornaments_are_worked_along_the_path():
         Ornament("f", ORTHO, "red", Hole(10, 10), Hole(11, 10)),
     ]
     plain, decorated = project(cells), project(cells, ornaments)
+    mirrored = route_project(decorated)
+    assert any(d.code == "symmetry_mirror_copied" for d in mirrored.diagnostics)
+    monkeypatch.setattr(engine, "mirror_plans", lambda *args, **kwargs: [])
     plain_route, route = route_project(plain), route_project(decorated)
+    assert [t.cost_breakdown.total for t in mirrored.threads] == [t.cost_breakdown.total for t in route.threads]
     assert_valid(plain, plain_route)
     assert_valid(decorated, route)
     assert len(plain_route.threads) == 2  # without ornaments, the single cross (2, 4) needs its own thread

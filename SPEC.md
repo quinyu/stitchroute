@@ -2109,3 +2109,46 @@ make/keep it draggable."
   steps on the stitch, and the view free again when paused, when not followed and with the panel closed; the
   side-by-side view of sides of different widths with the back turned over, each side on the stitch as near as its
   edges allow, through zooms on either side, and a drag by hand followed by the other side.
+
+### Amendment 25: mirror copies, near mirrors included
+
+Ruling (from the user): "Do the near-mirror routing first", on the proposal to route the part of a nearly mirrored
+pattern that matches once, use its mirror image on the other side and route only the crosses that differ on their
+own, so that both halves are worked the same way, mirrored; whether that costs more or less thread was to be found
+by trying.
+
+- For each colour not laid by an open repeat, the upright line and the level line across which most of its crosses
+  have their mirror image, in the same colour, are found (each cross of a pair counts, and a cross on the line, its
+  own image; on a tie the line nearer the left or the top). A line is used if at least three quarters of the
+  colour's crosses are mirrored across it.
+- A full-cross block (a solid region, a chain or a single cross, 5.2 and 5.3) whose mirror image across the line is
+  a whole block of the colour is paired with it, unless symmetry has fixed either block's route already (section 6,
+  amendments 4 and 13). One block of the pair is worked as the colour sequenced without symmetry works it (amendment
+  8); the other is worked as that route's mirror image, worked backwards: a mirror lays the other diagonal on top,
+  and working backwards puts the under diagonal first again, as stencils and mirror lanes do (amendments 19 and 21).
+  Each move of the copy is the image of a move of the original and must cost what it costs, or the pair is solved as
+  usual; every copy is checked against all route invariants. A block on the line, its own image, and a block whose
+  image is not a whole block (it differs by a cross or more) are solved as usual.
+- The crosses that differ are not split off from the crosses around them: each part of a split block is entered and
+  left at its own root, and laying every cross that matches its image so (tried) cost the user's Gyergyói patterns 2
+  to 7% more thread than routing them without mirror copies.
+- For each line there are three ways: every pair worked on the left (or top) and copied to the right (or bottom);
+  the other way round; and only the pairs whose entry and exit without symmetry are already each other's mirror
+  images. The colour is sequenced with each. Of the ways with which it costs no more than without mirror copies, the
+  one that copies the most crosses is kept, the cheapest of those, then the first; if there is none, the route is as
+  before.
+- Where a way is kept, it replaces the rule of 6.1 that a component related only by a -1 generator is re-solved: the
+  blocks it pairs are left out of `re_solved_blocks` and their `symmetry_resolved` notes go; the copies are listed
+  in `copied_blocks`, and a `symmetry_mirror_copied` note for the colour names the line, how many crosses are
+  mirrored across it, and each copy with the block it is copied from. Every copy keeps the global over-diagonal
+  (acceptance test 8). A floret's straight mirrors pair blocks whose routes its turns have fixed already, and those
+  are re-solved as before.
+- On the user's patterns, gyergyoi 02 (70 blocks copied, 515 crosses), 03 (12, 225) and 04 (73, 574) are worked with
+  mirror copies, each at no more cost than before (02 and 04 a little less), and so are the mirrored zodiac signs
+  Gemini, Cancer and Libra, "Igy himezzunk 2", and Scorpio, mirrored but for its tail. Gyergyoi 01 is not: each of
+  its ways cost 10 to 26 more. Routing the larger patterns takes about three times as long (gyergyoi 04 about 3 s).
+- Tests: the line and the share it needs; the copy, hole by hole, its roles, the under diagonal first and its move
+  costs; the three ways and the blocks each pairs; a near mirror routed with mirror copies, each copy the mirror
+  image of its original worked backwards, at no more cost; each colour's own line; a dearer way not kept, an equal
+  one kept, of those no dearer the one copying the most kept; blocks a translation copies not mirrored; the same
+  route whatever the hash seed.

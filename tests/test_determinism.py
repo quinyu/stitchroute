@@ -141,6 +141,11 @@ SCRIPT = textwrap.dedent(
             frieze.set_cell(x + 6 * k, y, project.colours[0].id)
     frieze.add_ornament(Ornament("z", OrnamentKind.ORTHOGONAL, project.colours[2].id, Hole(2, 0), Hole(2, 1)))
     sys.stdout.write(dumps_route(route_project(frieze)))
+    near = Project(21, 6, colours=list(project.colours))
+    shapes = [(1, 1), (1, 2), (1, 3), (2, 3), (3, 3), (5, 0), (6, 0), (6, 1), (7, 1), (4, 5), (5, 5), (6, 5)]
+    for x, y in shapes + [(20 - x, y) for x, y in shapes] + [(10, 1), (10, 2), (10, 3), (16, 4)]:
+        near.set_cell(x, y, project.colours[0].id)  # mirrored about column 10 but for (16, 4): mirror copies
+    sys.stdout.write(dumps_route(route_project(near)))
     """
 )
 
@@ -155,12 +160,13 @@ def test_output_is_identical_across_hash_seeds():
     assert len(outputs) == 1
     (output,) = outputs
     assert "missing-segment" in output and "items-not-alternating" in output
-    assert output.count("\"format\": \"stitchroute.route\"") == 3  # one colour, the demo, a symmetric frieze
-    # the frieze is the last route: 4 copied blocks and 1 re-solved, listed by id
-    copied = re.findall(r'"copied_blocks": \[([^\]]*)\]', output)[-1].split(", ")
-    re_solved = re.findall(r'"re_solved_blocks": \[([^\]]*)\]', output)[-1].split(", ")
+    assert output.count("\"format\": \"stitchroute.route\"") == 4  # one colour, the demo, a frieze, a near mirror
+    # the frieze is the third route: 4 copied blocks and 1 re-solved, listed by id
+    copied = re.findall(r'"copied_blocks": \[([^\]]*)\]', output)[-2].split(", ")
+    re_solved = re.findall(r'"re_solved_blocks": \[([^\]]*)\]', output)[-2].split(", ")
     assert (len(copied), len(re_solved)) == (4, 1)
     assert "\"colour_changes\": 2" in output
+    assert "symmetry_mirror_copied" in output  # the near mirror's blocks worked as each other's mirror images
 
 
 FORBIDDEN_MODULES = {"random", "secrets", "uuid"}
