@@ -14,6 +14,7 @@ from test_open_repeats import (
     ACROSS,
     CHEVRON,
     CLEAN,
+    DOWN,
     FLIPPED,
     STENCIL_BY_STENCIL,
     UNIT_BY_UNIT,
@@ -26,7 +27,7 @@ from test_open_repeats import (
 
 from stitchroute.core import serialization
 from stitchroute.core.geometry import Hole
-from stitchroute.core.model import Stretch
+from stitchroute.core.model import OpenRepeatRouting, Stretch
 from stitchroute.routing.chains import chain_options
 from stitchroute.routing.perfect import other_corner
 from stitchroute.routing.periodic import PeriodicBand
@@ -182,6 +183,22 @@ def test_a_clean_repeat_goes_unit_by_unit_even_when_stencils_are_asked_for():
     assert band.mirror is None and solve_stencils(band, "red") is None
     _, route = routed(p)
     assert {d.code for d in route.diagnostics if d.code.startswith("open_repeat_")} == {"open_repeat_chains"}
+
+
+@pytest.mark.parametrize(
+    "rows, stretches",
+    [
+        (["..R"], [Stretch(ACROSS, FLIPPED, 1, 5)]),
+        (["R.."], [Stretch(ACROSS, FLIPPED, 1, 5)]),
+        (["R"], [Stretch(ACROSS, FLIPPED, 0, 1)]),
+        (["R", ".", "."], [Stretch(DOWN, FLIPPED, 1, 5)]),
+        (["KRRK", "R..R", "R..R", "KRRK"], [Stretch(ACROSS, FLIPPED, 2, 5, 4), Stretch(DOWN, FLIPPED, 2, 5, 4)]),
+    ],
+)
+@pytest.mark.parametrize("way", list(OpenRepeatRouting))
+def test_a_stencil_of_one_cross_on_a_mirror_line_routes(rows, stretches, way):
+    # A stencil whose only cross lies on a mirror line starts and ends on that one cross, a pivot at both ends.
+    routed(worked(draw(rows, *stretches), way))
 
 
 def test_the_setting_is_saved():

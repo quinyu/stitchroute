@@ -382,10 +382,11 @@ class _Stencils:
     ) -> StencilChain:
         """The chain over a period: the stencil along ``path``, then turned around, with its cost and doubles."""
         n = len(path)
-        pivots = {0: ps, n - 1: pe}
-        kept = [
-            c for i, c in enumerate(path) if not ((self.on_line(c, start) or self.on_line(c, end)) and pivots.get(i) != c)
-        ]
+
+        def pivot(i: int, c: Cell) -> bool:  # by place: one cross may be both ends of the path
+            return (i == 0 and c == ps) or (i == n - 1 and c == pe)
+
+        kept = [c for i, c in enumerate(path) if not ((self.on_line(c, start) or self.on_line(c, end)) and not pivot(i, c))]
         a_moves = [self.link(x, y) for x, y in zip(path, path[1:])]
         f_moves = [self.link(x, y) for x, y in zip(kept, kept[1:])]
         turned = [self.mirror(c, end) for c in reversed(kept)]
