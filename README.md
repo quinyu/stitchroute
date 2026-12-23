@@ -51,12 +51,14 @@ strictly (route schema 3). The output is byte for byte reproducible.
 Milestone 6 is the editor (`stitchroute`, or `python -m stitchroute`): a
 zoomable, pannable canvas with bold lines every 10 cells, drawn as stitches
 or as chart symbols; tools for full crosses, half stitches, backstitches,
-erasing, rectangle, line and flood fills, and a symmetry brush (mirrors and
-turns about the grid centre) that works with every tool; layers for crosses,
-ornaments, the route and the backside; undo and redo; the palette with the
-thread key; and the route panel: the settings, "Compute needle solution"
-(in the background), the threads grouped by colour, the cost breakdown and
-the warnings. A route is shown only while the pattern is as it was routed.
+erasing, rectangle, line and flood fills, and a symmetry brush (mirrors,
+diagonal mirrors, turns and the floret, all eight eighths, about the grid
+centre, with its mirror lines drawn) that works with every tool; layers for
+crosses, ornaments, the route and the backside; undo and redo; the palette
+with the thread key; and the route panel: the settings, "Compute needle
+solution" (in the background), the threads grouped by colour, the cost
+breakdown and the warnings. A route is shown only while the pattern is as it
+was routed.
 PDF and route JSON export are in the File menu; the first Save, and the
 exports, offer the project's name (Edit > Project properties) as the file
 name. Amendment 10 lists the choices. Edit > Crop to pattern crops the grid to the stitches, with padding

@@ -112,11 +112,13 @@ its choices listed in amendment 7.
 - [ ] Amendments 18 and 19, back steps: other back steps of a unit or a
   stencil's period may still lie on each other, and those of different
   colours or of the end pieces on a chain's; they are counted, not avoided.
-- [ ] Floret symmetry, announced by the user: eight eighths, the mirrors
-  across the rows, the columns and both diagonals joined together. The router
-  already detects all eight symmetries of a square (amendment 4); the editor's
-  symmetry brush has no diagonal mirrors yet, and no way to draw one eighth
-  and see the other seven as an open repeat's copies are seen.
+- [x] Floret symmetry (amendment 22): the symmetry brush's both diagonals
+  and floret, all eight eighths, on square grids, with the brush's mirror
+  lines drawn on the canvas. The router already finds all eight symmetries
+  of a square (amendment 4).
+- [ ] Amendment 22: keeping a floret with the project, so that one eighth
+  alone is drawn and the other seven are shown diluted, as an open repeat's
+  copies are.
 - [ ] Amendment 17, the solver: on the user's red and black band the lanes'
   back costs about 4% more than routing without them (counting each thread
   at `thread_break_cost`), though the assignment's bound is below it; better

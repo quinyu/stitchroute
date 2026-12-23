@@ -1995,3 +1995,32 @@ Implementation choices made for amendment 21 (to confirm):
   mirrored and glided, laid at 2 a cross, every move one step, with each lane's image going back the other way;
   every cross laid once on 16 random bands of the three kinds, crosses on the middle line included; a colour in one
   piece given none; the route keeping mirror lanes where they cost less, unit by unit and out and back.
+
+### Amendment 22: the floret brush
+
+Ruling (from the user): floret symmetry, "eight eighths, with diagonal as well as vertical and horizontal mirror
+image symmetries joined all together", to come after the signs of the zodiac; then, with the first floret among the
+user's levels, "Build the floret brush".
+
+- The symmetry brush (amendment 10) gains two choices, for square grids only as quarter turns are. Both diagonals:
+  a stroke also lands mirrored across the two diagonals, corner to corner, and so turned half round (four images).
+  Floret (all eight): mirrored left to right, top to bottom and across both diagonals, which makes the half and the
+  quarter turns too, so that a stroke lands in each of the eight eighths. A cell on a mirror line is its own image
+  across it: four images on a diagonal or the middle column or row, one at the centre.
+- A diagonal mirror keeps `/` and `\` as they are, as the half turn does; the straight mirrors and the quarter turns
+  turn one into the other. (Amendment 10 says that turns keep them; a quarter turn never has.)
+- The canvas draws the brush's mirror lines, dashed, over the stitches and under the route: the middle column, the
+  middle row and the diagonals, as the brush has them, so that a floret's eight eighths show. A brush that only
+  turns shows a ring at the centre it turns about. None are drawn while an open repeat's copies are shown, as the
+  brush works on the grid drawn and the grid shown is another; the brush still works there.
+- The choices for square grids only are greyed out on any other grid, with the tooltip "Square grids only", and a
+  grid that stops being square (a crop, its undo, another project) sets the brush back to off.
+- The router needs nothing new: it finds all eight symmetries of a square (amendment 4), copies the blocks that the
+  half turn and the diagonal mirrors pair, and solves again those that a straight mirror or a quarter turn pairs.
+- Not yet: keeping a floret with the project, so that one eighth alone is drawn and the other seven shown diluted,
+  as an open repeat's copies are (amendment 17); a brush about another centre.
+- Tests: the eight images of a cell, a half stitch and a backstitch, and the four or one on the mirror lines; the
+  brushes that need a square grid; the mirror lines; a pattern drawn with the floret brush routed validly and found
+  mirrored all eight ways, with blocks copied; in the editor, the floret brush painting crosses and half stitches in
+  all eight eighths, greyed out and set back to off on a grid that is not square, its mirror lines, the ring for
+  quarter turns, and no lines over an open repeat's copies.

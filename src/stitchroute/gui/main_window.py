@@ -255,6 +255,8 @@ class MainWindow(QMainWindow):
         self.brush_box = QComboBox()
         for brush in SymmetryBrush:
             self.brush_box.addItem(brush.label, brush)
+            if brush.needs_square:
+                self.brush_box.setItemData(self.brush_box.count() - 1, "Square grids only", Qt.ItemDataRole.ToolTipRole)
         self.brush_box.currentIndexChanged.connect(self._brush_chosen)
         tools.addWidget(self.brush_box)
         help_menu = bar.addMenu("&Help")
@@ -269,6 +271,7 @@ class MainWindow(QMainWindow):
 
     def _brush_chosen(self) -> None:
         self.canvas.brush = self.brush_box.currentData()
+        self.canvas.viewport().update()  # its mirror lines
 
     def _symbols_toggled(self, checked: bool) -> None:
         self.canvas.show_symbols = checked
@@ -319,10 +322,10 @@ class MainWindow(QMainWindow):
         view and marks follow."""
         p, shown = self.project, self.stitched
         self._grid_size = (shown.width, shown.height)
-        square = p.width == p.height
-        quarter = self.brush_box.findData(SymmetryBrush.QUARTER_TURNS)
-        self.brush_box.model().item(quarter).setEnabled(square)
-        if not square and self.brush_box.currentData() is SymmetryBrush.QUARTER_TURNS:
+        for brush in SymmetryBrush:
+            if brush.needs_square:
+                self.brush_box.model().item(self.brush_box.findData(brush)).setEnabled(p.width == p.height)
+        if not self.brush_box.currentData().available(p.width, p.height):
             self.set_brush(SymmetryBrush.OFF)
         self.canvas.highlight = None
         self.canvas.zoom_to_fit()

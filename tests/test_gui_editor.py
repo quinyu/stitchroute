@@ -13,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6.QtWidgets")
 pytest.importorskip("pytestqt")
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import QEvent, QLineF, QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QMouseEvent, QWheelEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox  # noqa: E402
 from support import BLUE, RED  # noqa: E402
@@ -176,6 +176,29 @@ def test_the_symmetry_brush_paints_every_image(window):
     assert not w.brush_box.model().item(quarter).isEnabled()  # 8 x 6 is not square
     w.set_project(Project(6, 6, colours=[RED]))
     assert w.brush_box.model().item(quarter).isEnabled()
+
+
+def test_the_floret_brush_paints_all_eight_eighths_and_shows_its_mirror_lines(window):
+    """Amendment 22."""
+    w = window
+    square_only = [w.brush_box.findData(b) for b in (SymmetryBrush.BOTH_DIAGONALS, SymmetryBrush.FLORET)]
+    assert not any(w.brush_box.model().item(i).isEnabled() for i in square_only)  # 8 x 6 is not square
+    assert w.brush_box.itemData(square_only[1], Qt.ItemDataRole.ToolTipRole) == "Square grids only"
+    w.set_project(Project(7, 7, colours=[RED]))
+    assert all(w.brush_box.model().item(i).isEnabled() for i in square_only)
+    assert w.canvas.brush_guides() == []
+    w.set_brush(SymmetryBrush.FLORET)
+    click_cell(w, 1, 0)
+    assert set(crosses(w)) == {(1, 0), (5, 0), (1, 6), (5, 6), (0, 1), (6, 5), (6, 1), (0, 5)}
+    assert w.canvas.brush_guides() == [QLineF(3.5, 0, 3.5, 7), QLineF(0, 3.5, 7, 3.5), QLineF(0, 0, 7, 7), QLineF(7, 0, 0, 7)]
+    w.set_tool(Tool.SLASH)
+    click_cell(w, 2, 0)
+    assert len(w.project.ornaments) == 8
+    w.set_brush(SymmetryBrush.QUARTER_TURNS)
+    assert w.canvas.brush_guides() == [QLineF(3.5, 3.5, 3.5, 3.5)]  # no mirror line: the centre it turns about
+    w.set_brush(SymmetryBrush.FLORET)
+    w.set_project(Project(8, 6, colours=[RED]))
+    assert w.brush_box.currentData() is SymmetryBrush.OFF and w.canvas.brush is SymmetryBrush.OFF
 
 
 def test_painting_without_a_colour_says_why(window, qtbot):
@@ -685,6 +708,14 @@ def test_an_open_repeats_copies_are_shown_diluted_between_the_part_and_the_end(w
     assert w.canvas.describe(at(w, 5.5, 1.5)) == "column 6, row 2 (a copy of column 3, row 2)"
     assert w.canvas.describe(at(w, 10.5, 1.5)) == "column 11, row 2; full cross Blue"
     assert w.palette_panel.table.item(0, 3).text() == "21"  # red crosses as stitched: 7 in the part and each copy
+
+
+def test_the_brush_shows_no_mirror_lines_over_an_open_repeats_copies(window):
+    w = window
+    w.set_brush(SymmetryBrush.MIRROR_LEFT_RIGHT)
+    assert w.canvas.brush_guides() == [QLineF(4, 0, 4, 6)]
+    bar(w, PART)
+    assert w.canvas.brush_guides() == []  # the brush works on the grid drawn, 6 columns, shown as 12
 
 
 def test_the_tools_work_on_a_copy_as_on_the_part_it_repeats(window):

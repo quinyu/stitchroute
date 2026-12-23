@@ -68,6 +68,7 @@ CHANGE_COLOUR = QColor("#1565c0")
 HIGHLIGHT = QColor("#00b8d4")
 #: Repeats kept with the project for routing.
 KEPT_REPEAT = QColor(122, 79, 191, 210)
+BRUSH_GUIDE = QColor(0, 150, 200, 230)  # the symmetry brush's mirror lines
 COPY_WASH = QColor(255, 255, 255, 170)  # over an open repeat's copies: their stitches diluted with white
 NEEDLE = QColor("#212121")
 
@@ -639,6 +640,7 @@ class PatternCanvas(QAbstractScrollArea):
                     self._draw_open_repeats(painter)
                 if self.part_marks is not None:
                     self._draw_part_marks(painter)
+                self._draw_brush_guides(painter)
                 if self.route is not None and self.layers["backside"]:
                     self._draw_backside(painter)
                 if self.route is not None and self.layers["route"]:
@@ -858,6 +860,34 @@ class PatternCanvas(QAbstractScrollArea):
                 painter.setPen(QPen(KEPT_REPEAT, width if part else width * 0.7,
                                     Qt.PenStyle.SolidLine if part else Qt.PenStyle.DashLine))
                 painter.drawLine(QLineF(self.to_view(x0, y0), self.to_view(x1, y1)))
+
+    def brush_guides(self) -> list[QLineF]:
+        """The symmetry brush's mirror lines in cells (amendment 22), or for a brush that only turns, a point at the
+        centre; none while the pattern is shown with an open repeat's copies, as the brush works on the grid drawn
+        and the grid shown is another."""
+        view = self.display
+        if self.brush is SymmetryBrush.OFF or view.across.stretch is not None or view.down.stretch is not None:
+            return []
+        p = self.project
+        lines = [QLineF(x0, y0, x1, y1) for (x0, y0), (x1, y1) in self.brush.mirror_lines(p.width, p.height)]
+        return lines or [QLineF(p.width / 2, p.height / 2, p.width / 2, p.height / 2)]
+
+    def _draw_brush_guides(self, painter: QPainter) -> None:
+        """Dashed lines along the symmetry brush's mirrors, which part the grid into the pieces a stroke lands in
+        (eighths for the floret), or a ring about the centre the brush turns strokes about."""
+        width = max(1.5, self.cell_px * 0.1)
+        for line in self.brush_guides():
+            a, b = self.to_view(line.x1(), line.y1()), self.to_view(line.x2(), line.y2())
+            if line.isNull():
+                painter.setPen(QPen(BRUSH_GUIDE, width))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                radius = max(4.0, self.cell_px * 0.35)
+                painter.drawEllipse(a, radius, radius)
+            else:
+                pen = QPen(BRUSH_GUIDE, width, Qt.PenStyle.CustomDashLine)
+                pen.setDashPattern([6.0, 3.0])  # in pen widths
+                painter.setPen(pen)
+                painter.drawLine(QLineF(a, b))
 
     def _draw_part_marks(self, painter: QPainter) -> None:
         """Mark the two ends of the part of an open repeat being set up."""

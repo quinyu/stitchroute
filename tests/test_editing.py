@@ -6,7 +6,17 @@ from support import BLUE, GOLD, RED, H, two_colour_project
 from stitchroute.core import serialization
 from stitchroute.core.errors import ModelError
 from stitchroute.core.geometry import Diagonal, HolePair
-from stitchroute.core.model import Colour, Ornament, OrnamentKind, Project, Repeat, RouteSettings, Stretch
+from stitchroute.core.invariants import validate_route
+from stitchroute.core.model import (
+    Colour,
+    GeneratorKind,
+    Ornament,
+    OrnamentKind,
+    Project,
+    Repeat,
+    RouteSettings,
+    Stretch,
+)
 from stitchroute.editing import (
     EditSession,
     RepeatAxis,
@@ -24,6 +34,7 @@ from stitchroute.editing import (
     rectangle_cells,
     repeated,
 )
+from stitchroute.routing import route_project
 
 
 def session(width=6, height=5) -> EditSession:
@@ -94,11 +105,37 @@ def test_the_symmetry_brush_maps_cells_about_the_grid_centre():
     assert SymmetryBrush.QUARTER_TURNS.cells([(1, 0)], 5, 5) == [(1, 0), (4, 1), (3, 4), (0, 3)]
 
 
-def test_quarter_turns_need_a_square_grid():
-    assert not SymmetryBrush.QUARTER_TURNS.available(6, 5)
-    assert all(b.available(6, 5) for b in SymmetryBrush if b is not SymmetryBrush.QUARTER_TURNS)
-    with pytest.raises(ModelError, match="square grid"):
-        SymmetryBrush.QUARTER_TURNS.cells([(0, 0)], 6, 5)
+def test_the_floret_brush_lands_a_stroke_in_all_eight_eighths():
+    """Amendment 22: mirrored left to right, top to bottom and across both diagonals; a cell on a mirror line is its
+    own image there."""
+    assert SymmetryBrush.BOTH_DIAGONALS.cells([(1, 0)], 5, 5) == [(1, 0), (0, 1), (4, 3), (3, 4)]
+    eight = SymmetryBrush.FLORET.cells([(1, 0)], 5, 5)
+    assert eight == [(1, 0), (3, 0), (1, 4), (3, 4), (0, 1), (4, 3), (4, 1), (0, 3)]
+    assert set(SymmetryBrush.FLORET.cells(eight, 5, 5)) == set(eight)  # each image lands on the others
+    assert SymmetryBrush.FLORET.cells([(0, 0)], 5, 5) == [(0, 0), (4, 0), (0, 4), (4, 4)]  # on a diagonal
+    assert SymmetryBrush.FLORET.cells([(2, 0)], 5, 5) == [(2, 0), (2, 4), (0, 2), (4, 2)]  # on the middle column
+    assert SymmetryBrush.FLORET.cells([(2, 2)], 5, 5) == [(2, 2)]
+    assert len(SymmetryBrush.FLORET.cells([(2, 0)], 6, 6)) == 8  # an even grid has no middle column
+
+
+def test_quarter_turns_and_the_diagonal_mirrors_need_a_square_grid():
+    square_only = {SymmetryBrush.QUARTER_TURNS, SymmetryBrush.BOTH_DIAGONALS, SymmetryBrush.FLORET}
+    assert {b for b in SymmetryBrush if b.needs_square} == square_only
+    assert {b for b in SymmetryBrush if not b.available(6, 5)} == square_only
+    assert all(b.available(5, 5) for b in SymmetryBrush)
+    for brush in square_only:
+        with pytest.raises(ModelError, match="square grid"):
+            brush.cells([(0, 0)], 6, 5)
+
+
+def test_the_brush_shows_its_mirror_lines():
+    down, across = ((3.0, 0.0), (3.0, 5.0)), ((0.0, 2.5), (6.0, 2.5))
+    assert SymmetryBrush.MIRROR_LEFT_RIGHT.mirror_lines(6, 5) == [down]
+    assert SymmetryBrush.BOTH_MIRRORS.mirror_lines(6, 5) == [down, across]
+    corners = [((0.0, 0.0), (5.0, 5.0)), ((5.0, 0.0), (0.0, 5.0))]
+    assert SymmetryBrush.BOTH_DIAGONALS.mirror_lines(5, 5) == corners
+    assert SymmetryBrush.FLORET.mirror_lines(5, 5) == [((2.5, 0.0), (2.5, 5.0)), ((0.0, 2.5), (5.0, 2.5)), *corners]
+    assert all(b.mirror_lines(5, 5) == [] for b in (SymmetryBrush.OFF, SymmetryBrush.HALF_TURN, SymmetryBrush.QUARTER_TURNS))
 
 
 def test_a_mirror_turns_a_diagonal_ornament_the_other_way_and_a_half_turn_keeps_it():
@@ -115,6 +152,37 @@ def test_a_mirror_turns_a_diagonal_ornament_the_other_way_and_a_half_turn_keeps_
         ((3, 4), Diagonal.BACKSLASH),
         ((0, 3), Diagonal.SLASH),
     ]
+
+
+def test_a_diagonal_mirror_keeps_a_diagonal_ornament_as_it_is():
+    backslash = Diagonal.BACKSLASH.hole_pair(1, 0)
+    diagonals = SymmetryBrush.BOTH_DIAGONALS.hole_pairs([backslash], 5, 5)
+    assert [p.diagonal_cell() for p in diagonals] == [((x, y), Diagonal.BACKSLASH) for x, y in ((1, 0), (0, 1), (4, 3), (3, 4))]
+    floret = SymmetryBrush.FLORET.hole_pairs([backslash], 5, 5)
+    b, s = Diagonal.BACKSLASH, Diagonal.SLASH
+    assert [p.diagonal_cell() for p in floret] == [
+        ((1, 0), b), ((3, 0), s), ((1, 4), s), ((3, 4), b), ((0, 1), b), ((4, 3), b), ((4, 1), s), ((0, 3), s),
+    ]
+    along = SymmetryBrush.FLORET.hole_pairs([Diagonal.BACKSLASH.hole_pair(0, 0)], 5, 5)  # on the "\" mirror line
+    assert [p.diagonal_cell() for p in along] == [((0, 0), b), ((4, 0), s), ((0, 4), s), ((4, 4), b)]
+    top = edge(1, 0, 2, 0)
+    assert SymmetryBrush.FLORET.hole_pairs([top], 5, 5) == [
+        top, edge(3, 0, 4, 0), edge(1, 5, 2, 5), edge(3, 5, 4, 5), edge(0, 1, 0, 2), edge(5, 3, 5, 4), edge(5, 1, 5, 2),
+        edge(0, 3, 0, 4),
+    ]
+
+
+def test_a_pattern_drawn_with_the_floret_brush_is_found_mirrored_all_eight_ways():
+    s = session(9, 9)
+    floret = SymmetryBrush.FLORET
+    s.paint(floret.cells([(1, 0), (2, 1), (3, 3), (4, 0), (4, 2)], 9, 9), "red")
+    s.paint(floret.cells([(0, 0), (3, 1)], 9, 9), "blue")
+    s.place_ornaments(floret.hole_pairs([Diagonal.SLASH.hole_pair(2, 0), edge(1, 2, 2, 2)], 9, 9), "gold")
+    assert len(s.project.cells) == 8 + 8 + 4 + 4 + 4 + 4 + 8 and len(s.project.ornaments) == 16
+    route = route_project(s.project)
+    assert validate_route(s.project, route) == ()
+    assert {g.kind for g in route.symmetry.info.global_generators} == set(GeneratorKind) - {GeneratorKind.TRANSLATE}
+    assert route.symmetry.copied_blocks  # across the diagonals and the half turn
 
 
 def test_the_symmetry_brush_maps_edges():

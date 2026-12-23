@@ -544,14 +544,18 @@ def repeated(project: Project, plan: RepeatPlan) -> Project:
 
 
 class SymmetryBrush(Enum):
-    """Where else a stroke lands: its images under mirrors or turns about the centre of the grid."""
+    """Where else a stroke lands: its images under mirrors or turns about the centre of the grid (amendments 10
+    and 22). The floret lands it in all eight eighths: mirrored left to right, top to bottom and across both
+    diagonals, which makes the turns too."""
 
     OFF = "off"
     MIRROR_LEFT_RIGHT = "mirror_left_right"
     MIRROR_TOP_BOTTOM = "mirror_top_bottom"
     BOTH_MIRRORS = "both_mirrors"
+    BOTH_DIAGONALS = "both_diagonals"
     HALF_TURN = "half_turn"
     QUARTER_TURNS = "quarter_turns"
+    FLORET = "floret"
 
     @property
     def label(self) -> str:
@@ -560,18 +564,39 @@ class SymmetryBrush(Enum):
             "mirror_left_right": "Mirror left-right",
             "mirror_top_bottom": "Mirror top-bottom",
             "both_mirrors": "Both mirrors",
+            "both_diagonals": "Both diagonals",
             "half_turn": "Half turn",
             "quarter_turns": "Quarter turns",
+            "floret": "Floret (all eight)",
         }[self.value]
 
+    @property
+    def needs_square(self) -> bool:
+        """Quarter turns and the diagonal mirrors map the grid onto itself only when it is square."""
+        return self in (SymmetryBrush.QUARTER_TURNS, SymmetryBrush.BOTH_DIAGONALS, SymmetryBrush.FLORET)
+
     def available(self, width: int, height: int) -> bool:
-        """Quarter turns map the grid onto itself only when it is square."""
-        return self is not SymmetryBrush.QUARTER_TURNS or width == height
+        return not self.needs_square or width == height
+
+    def mirror_lines(self, width: int, height: int) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+        """The brush's mirror lines across the grid, each as its two ends in cells (a hole is at whole numbers): the
+        middle column's and row's, and the diagonals corner to corner. Turns have none."""
+        down = ((width / 2, 0.0), (width / 2, float(height)))
+        across = ((0.0, height / 2), (float(width), height / 2))
+        backslash = ((0.0, 0.0), (float(width), float(height)))
+        slash = ((float(width), 0.0), (0.0, float(height)))
+        return {
+            SymmetryBrush.MIRROR_LEFT_RIGHT: [down],
+            SymmetryBrush.MIRROR_TOP_BOTTOM: [across],
+            SymmetryBrush.BOTH_MIRRORS: [down, across],
+            SymmetryBrush.BOTH_DIAGONALS: [backslash, slash],
+            SymmetryBrush.FLORET: [down, across, backslash, slash],
+        }.get(self, [])
 
     def _maps(self, width: int, height: int) -> list[Callable[[int, int], tuple[int, int]]]:
         """The maps on doubled coordinates (a hole ``(x, y)`` is ``(2x, 2y)``, a cell's centre ``(2x+1, 2y+1)``)."""
         if not self.available(width, height):
-            raise ModelError(f"quarter turns need a square grid, not {width}x{height}")
+            raise ModelError(f"the {self.label.lower()} brush needs a square grid, not {width}x{height}")
         w, h = 2 * width, 2 * height
 
         def identity(x: int, y: int) -> tuple[int, int]:
@@ -592,13 +617,23 @@ class SymmetryBrush(Enum):
         def three_quarters(x: int, y: int) -> tuple[int, int]:
             return (y, w - x)
 
+        def along_backslash(x: int, y: int) -> tuple[int, int]:  # the mirror corner to corner along "\"
+            return (y, x)
+
+        def along_slash(x: int, y: int) -> tuple[int, int]:  # the mirror corner to corner along "/"
+            return (h - y, w - x)
+
         return {
             SymmetryBrush.OFF: [identity],
             SymmetryBrush.MIRROR_LEFT_RIGHT: [identity, left_right],
             SymmetryBrush.MIRROR_TOP_BOTTOM: [identity, top_bottom],
             SymmetryBrush.BOTH_MIRRORS: [identity, left_right, top_bottom, half],
+            SymmetryBrush.BOTH_DIAGONALS: [identity, along_backslash, along_slash, half],
             SymmetryBrush.HALF_TURN: [identity, half],
             SymmetryBrush.QUARTER_TURNS: [identity, quarter, half, three_quarters],
+            SymmetryBrush.FLORET: [
+                identity, left_right, top_bottom, half, along_backslash, along_slash, quarter, three_quarters,
+            ],
         }[self]
 
     def cells(self, cells: Iterable[CellKey], width: int, height: int) -> list[CellKey]:
@@ -612,7 +647,8 @@ class SymmetryBrush(Enum):
         return list(out)
 
     def hole_pairs(self, pairs: Iterable[HolePair], width: int, height: int) -> list[HolePair]:
-        """``pairs`` (one-step edges or diagonals) and their images, each once; a mirror turns ``/`` into ``\\``."""
+        """``pairs`` (one-step edges or diagonals) and their images, each once. A straight mirror or a quarter turn
+        turns ``/`` into ``\\``; a diagonal mirror or the half turn keeps it."""
         maps = self._maps(width, height)
         out: dict[HolePair, None] = {}
         for pair in pairs:
