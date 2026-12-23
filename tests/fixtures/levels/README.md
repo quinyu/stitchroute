@@ -2,7 +2,7 @@
 
 The user's own designs, added at the user's word for later use, further testing and reference (SPEC amendment
 21): twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the
-zodiac, three others and six florets, and three Hungarian Gyergyói patterns, imported from the user's pictures
+zodiac, three others and six florets, and four Hungarian Gyergyói patterns, imported from the user's pictures
 (amendment 23). `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
@@ -90,3 +90,4 @@ is routed as drawn.
 | gyergyoi 01 | 160 x 41 | 2506 | no | a band: tulips, a checkered rosette and a bird, over a full row across the bottom and a border of 6 columns a period below it; 43 threads |
 | gyergyoi 02 | 142 x 82 | 4856, Anchor 28 | no | two animals facing each other across a tree, like mirror images but not exactly; a border of 7 rows above them, another below, and a border band at the bottom; 93 threads |
 | gyergyoi 03 | 101 x 69 | 2244, DMC 30 | no | two peacocks facing each other across a tree, over a border; mirrored left to right about the middle column but for the lattice in the peacocks' tails (185 crosses), which on the right is one column off the left's mirror image; 35 threads |
+| gyergyoi 04 | 142 x 91 | 4910 | no | two horses on either side of a plant, under a border band of 24 rows that repeats every 22 columns; the band is mirrored about column 71 (but for one cross), the horses and the plant are not quite (434 crosses off); 55 threads |

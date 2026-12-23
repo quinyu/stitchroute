@@ -64,6 +64,7 @@ COSTS = {
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
+    "gyergyoi_04": {"black": 10750},
 }
 
 
