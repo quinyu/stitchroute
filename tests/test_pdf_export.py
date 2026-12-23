@@ -1,9 +1,14 @@
 """PDF export (SPEC 8 and 11): page plan, statistics, drawing and the export-pdf command."""
 
 import dataclasses
+import hashlib
 import io
 import math
+import os
+import subprocess
 import sys
+import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -481,6 +486,37 @@ def test_the_pdf_is_byte_for_byte_reproducible(name):
     second = render_pdf(project, route, step_table=True, enlarged=True)
     assert first == second
     assert first.startswith(b"%PDF-")
+
+
+TESTS = Path(__file__).resolve().parent
+
+#: Routes a project and prints the SHA-256 of its PDF, every option on.
+PDF_DIGEST = textwrap.dedent(
+    """
+    import hashlib, sys
+    from stitchroute.core import serialization
+    from stitchroute.export.pdf import render_pdf
+    from stitchroute.routing import route_project
+    project = serialization.load(sys.argv[1])
+    print(hashlib.sha256(render_pdf(project, route_project(project), step_table=True, enlarged=True)).hexdigest())
+    """
+)
+
+
+def test_the_pdf_is_the_same_whatever_the_hash_seed():
+    """Python hashes strings with a seed of its own in each process, so a set of strings iterated anywhere between
+    the project and the PDF would pass the test above, both renders in one process, and still change the file from
+    one run to the next. Three processes, each with another seed, and this one, make the same PDF."""
+    path = TESTS / "fixtures" / "green_apple.json"
+    digests = set()
+    for seed in ("0", "1", "12345"):
+        env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONPATH=str(TESTS.parent / "src"))
+        run = subprocess.run([sys.executable, "-c", PDF_DIGEST, str(path)], env=env, capture_output=True, text=True,
+                             check=True)
+        digests.add(run.stdout.strip())
+    project, route = fixture("green_apple")
+    digests.add(hashlib.sha256(render_pdf(project, route, step_table=True, enlarged=True)).hexdigest())
+    assert len(digests) == 1 and len(digests.pop()) == 64
 
 
 def test_the_pdf_from_a_route_file_matches_the_pdf_from_the_route(demo, tmp_path):

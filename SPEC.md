@@ -1243,7 +1243,8 @@ Step table: 64 steps a page; step number, stitch number within its thread (front
 stitches marked diagonal or edge), colour, holes, cost and flags. In the CLI it is the `--step-table` option; the checkbox of section 8 comes with the GUI.
 
 Determinism: ReportLab's invariant mode (fixed dates and document id) and only the standard fonts, so the same
-project and route give the same bytes. Characters outside Windows-1252 are shown as `?`.
+project and route give the same bytes, rendered twice in one process and in processes with different hash seeds (so
+that no order of a set of strings reaches the file). Characters outside Windows-1252 are shown as `?`.
 
 Dependencies: ReportLab is the optional extra `stitchroute[pdf]`, imported only by `export-pdf` and
 `stitchroute.export.pdf`; the core, the router and the other commands do not load it. The tests read the pages back
