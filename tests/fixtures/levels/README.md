@@ -1,8 +1,9 @@
 # The user's levels
 
 The user's own designs, added at the user's word for later use, further testing and reference (SPEC amendment
-21): twelve runners, each kept as an open repeat in its smallest form, and twenty-one motifs: the twelve signs of the
-zodiac, three others and six florets. `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
+21): twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the
+zodiac, three others and six florets, and one Hungarian Gyergyói pattern, imported from the user's picture
+(amendment 23). `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
 the default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code,
@@ -70,3 +71,14 @@ block it pairs again; the half turn and the diagonal mirrors keep them, so it co
 | 20 | 37 x 37 | black 117, red 636 | all eight ways | a floret of crosses alone, no lines; a red cross through the middle, black at its centre, splits it into four quarters, each of red rosettes about a small black cross |
 | 21 | 35 x 35 | black 124, red 613 | all eight ways | a floret of crosses alone, no lines; four red rings, each about a single red cross, with black diamonds between them and half diamonds at the sides, among red squares of 3 by 3 |
 | 22 | 38 x 38 | black 372, red 528 | all eight ways | a floret of crosses alone, no lines, and the first of even side, so its centre is a hole; a red cross two wide through the middle, checkered black and red at its centre, stepped hooks of red and black in the corners, and a red border along the middle of each side, broken by black at its centre |
+
+## Gyergyói
+
+Hungarian patterns called Gyergyói, from pictures the user supplied at one pixel a cross, made into
+projects with `import-picture --crop` (amendment 23): the white paper left empty, the black DMC 310. The pictures
+themselves are not kept here. Each is named after its picture's number; it keeps no open repeat, so it is routed
+as drawn.
+
+| Pattern | Canvas | Crosses | Mirrored | Notes |
+|---|---|---|---|---|
+| gyergyoi 01 | 160 x 41 | 2506 | no | a band: tulips, a checkered rosette and a bird, over a full row across the bottom and a border of 6 columns a period below it; 43 threads |

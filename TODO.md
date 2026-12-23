@@ -105,7 +105,8 @@ its choices listed in amendment 7.
   offered unit by unit and out and back where they cost less every period.
   The user's twelve runners (in compact form) and twenty-one motifs, the
   twelve signs of the zodiac and six florets among them, kept as test fixtures in
-  `tests/fixtures/levels`.
+  `tests/fixtures/levels`, with a Gyergyói pattern imported from a picture
+  (amendment 23).
 - [ ] Amendment 21, not yet: small closed pieces beside the strands are
   lanes of their own with a thread break every period; joining them to the
   strands might cost less, with fewer lane ends at the end pieces.

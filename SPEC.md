@@ -2057,6 +2057,9 @@ cross"; "add a GIF, BMP or PNG importer to the code, if you do not wish to do it
   difference from the picture's colour.
 - Editor: File > Import picture… (Ctrl+I) starts a new, unsaved project from a picture, named after the file, as
   File > New does; the status bar says what was made, and Edit > Crop to pattern drops the margins.
+- The user's first Gyergyói picture, imported with `--crop` as "gyergyoi 01" (160 x 41, 2506 black crosses, no
+  symmetry), is kept among the user's levels (amendment 21), at the user's word, and held to the cost it had when it
+  was added; the picture itself is not kept in the repository.
 - Not yet: run-length compressed BMP; JPEG, whose smoothing makes many colours; pictures drawn several pixels a
   cross or with grid lines; half stitches and backstitches, which a picture of cells does not have.
 - Tests: PNG of every filter, at 16 and 2 bits, in palette colours and grey with alpha, interlaced, and damaged; GIF
