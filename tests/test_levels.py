@@ -1,6 +1,6 @@
 """The user's own levels (SPEC amendment 21): runners kept as open repeats in their smallest form, and motifs, the
 twelve signs of the zodiac among them. Each routes validly, every stitch once, at no more than it did when it was
-added; each runner is drawn in its smallest form; the mirrored motifs, a floret among them, are found mirrored;
+added; each runner is drawn in its smallest form; the mirrored motifs, two florets among them, are found mirrored;
 mirror lanes lay black on one runner at the least it could cost.
 
 The levels are described in ``fixtures/levels/README.md``.
@@ -54,6 +54,7 @@ COSTS = {
     "Igy_himezzunk_15": {"black": 356, "red": 778},
     "Igy_himezzunk_16": {"black": 227, "red": 1476},
     "Igy_himezzunk_17": {"black": 638, "red": 1793},
+    "Igy_himezzunk_18": {"black": 416, "red": 1260},
     "Pisces": {"black": 518},
 }
 
@@ -99,6 +100,7 @@ def test_each_level_routes_validly_at_no_more_than_it_did(name):
         ("Libra", {GeneratorKind.MIRROR_V}),
         ("Igy_himezzunk_2", {GeneratorKind.MIRROR_H}),
         ("Igy_himezzunk_17", set(GeneratorKind) - {GeneratorKind.TRANSLATE}),  # a floret: all eight ways
+        ("Igy_himezzunk_18", set(GeneratorKind) - {GeneratorKind.TRANSLATE}),  # another
         ("Scorpio", set()),  # mirrored but for its tail
         ("Leo", set()),
     ],
