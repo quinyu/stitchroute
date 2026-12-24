@@ -4,8 +4,8 @@ The user's own designs, added at the user's word for later use, further testing 
 twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the zodiac,
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
-of eleven of its pages, and one pattern from a book titled Russian Rushnik, read off a chart. `tests/test_levels.py`
-routes each one and holds it to the cost it had when it was added.
+of eleven of its pages, one pattern from a book titled Russian Rushnik, read off a chart, and the Jabberwock, read off
+another. `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
 the default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code,
@@ -309,3 +309,23 @@ chart has; it is too coarse to show single crosses, and does not reach the towel
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Russian Rushnik 1 | 30 x 75 | black 300, red 646 | no | three bands parted by two red lines: black crowns over red blocks set between them, a crown every 4 columns; a red eight-pointed star in a black diamond, black bars at its corners and red sprigs at its sides; and two red diamonds edged in black about black and red centres, small diamonds above them and black forks at their foot, the field and the diamonds every 30 columns; the cell (29, 12), empty on the chart, red at the user's word; mirrored left to right about x = 15 but for the 44 crosses of its first column, which only the copy before it would pair; the router copies parts of its route along the top band and the red lines; mirror copies of 304 crosses; 31 threads |
+
+## Jabberwock
+
+A chart the user sent as "the Бармаглот" (the Jabberwock), not knowing what it is meant to show, named Jabberwock at
+the user's word. The user supplied the chart alone, 620 x 605 pixels, drawn 5 pixels a cell over a grey grid, red on
+white. Each cell was read as red or empty by the mean colour of its inner 4 x 4 pixels, none of them in doubt: every
+empty cell's darkest channel is 199 or more, every red cell's green 34 or less and its red above its green by 130 or
+more. It seems to show two wings, a fan of feathers or fingers with a sword hilt and guard across from it, a sprig of
+small crosses between them and slanting limbs below, filled with lattices: white pluses every 6 columns and 4 rows,
+every other row of them shifted by 3, in the body and the fan; white columns with bars across every 4 columns and 2
+rows down the middle; white squares of 2 x 2 every 3 cells in the wings' feathers. Before anything was made, its one
+odd place was called out: a red cross at (72, 99), counting from 0 at the top left of the cropped grid, in a white
+column of the middle stripe, white on every other row from y = 59 to 103; it is white, at the user's word. The sprig's
+steps along its stem, 6 cells diagonally three times and then 5 twice, were left as drawn. The pattern was then
+written as a picture at one pixel a cross and made into a project with `import-picture --crop`; red is DMC 321, as for
+Narodni vyshyvky. It is the largest of the levels in one colour, 5698 crosses, and is not mirrored.
+
+| Pattern | Canvas | Crosses | Mirrored | Notes |
+|---|---|---|---|---|
+| Jabberwock | 120 x 117 | red 5698 | no | two wings of slanting feathers, white squares in their upper parts and white pluses in their lower; a fan of fingers or feathers at the right; at the left what looks like a sword's hilt and guard, mirrored about its middle row; a sprig of small crosses on a diagonal stem between the wings and the fan; slanting limbs below; the body and the fan filled with white pluses, a striped column between them; the cross (72, 99), red on the chart, white at the user's word; 26 threads |

@@ -1,9 +1,9 @@
-"""The user's own levels (SPEC amendment 21): runners kept as open repeats in their smallest form, motifs, the
-twelve signs of the zodiac among them, Hungarian Gyergyói patterns imported from the user's pictures (amendment 23),
-Ukrainian patterns read off redrawn charts of eleven pages of a book of 1930, and one pattern read off a chart from
-a book titled Russian Rushnik. Each routes validly, every stitch once, at no more than it did when it was added;
-each runner is drawn in its smallest form; the mirrored motifs, six florets among them, are found mirrored; mirror
-lanes lay black on one runner at the least it could cost.
+"""The user's own levels (SPEC amendment 21): runners kept as open repeats in their smallest form, motifs, the twelve
+signs of the zodiac among them, Hungarian Gyergyói patterns imported from the user's pictures (amendment 23),
+Ukrainian patterns read off redrawn charts of eleven pages of a book of 1930, one pattern read off a chart from a
+book titled Russian Rushnik, and the Jabberwock, read off another chart. Each routes validly, every stitch once, at
+no more than it did when it was added; each runner is drawn in its smallest form; the mirrored motifs, six florets
+among them, are found mirrored; mirror lanes lay black on one runner at the least it could cost.
 
 The levels are described in ``fixtures/levels/README.md``.
 """
@@ -179,6 +179,7 @@ COSTS = {
     "Narodni_vyshyvky_116": {"black": 759, "red": 461},
     "Pisces": {"black": 518},
     "Russian_Rushnik_1": {"black": 876, "red": 1625},
+    "Jabberwock": {"red": 11790},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
