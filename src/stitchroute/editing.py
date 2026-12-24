@@ -12,6 +12,7 @@ recolours the one in place, keeping an ornament's id. New ornaments get the smal
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
@@ -133,7 +134,8 @@ def crop_box(project: Project, top: int, bottom: int, left: int, right: int) -> 
     """The grid after cropping to the pattern with this padding (in cells): ``(x0, y0, width, height)``.
 
     ``(x0, y0)`` is the old cell that becomes ``(0, 0)``. Padding wider than the empty margin there grows the grid on
-    that side (``x0`` or ``y0`` below 0). An open repeat's part is kept whole, blank cells in it included.
+    that side (``x0`` or ``y0`` below 0). An open repeat's part, and the room its copies fill, is kept whole, blank
+    cells in it included.
     """
     extent = pattern_extent(project)
     if extent is None:
@@ -143,7 +145,8 @@ def crop_box(project: Project, top: int, bottom: int, left: int, right: int) -> 
             raise ModelError(f"{name} padding must be a whole number of cells, 0 or more, not {value!r}")
     x0, y0, x1, y1 = extent
     for stretch in project.stretches:
-        first, stop = stretch.start // 2, (stretch.end + 1) // 2
+        low, high = stretch.room
+        first, stop = low // 2, (high + 1) // 2
         if stretch.axis is RepeatAxis.ACROSS:
             x0, x1 = min(x0, first), max(x1, stop)
         else:
@@ -152,11 +155,11 @@ def crop_box(project: Project, top: int, bottom: int, left: int, right: int) -> 
     if width > MAX_GRID_SIZE or height > MAX_GRID_SIZE:
         raise ModelError(f"the cropped grid would be {width}x{height}; the limit is {MAX_GRID_SIZE} cells a side")
     for stretch in project.stretches:  # the rule Project.stretches keeps, checked before anything changes
-        size = stretch.length(width, height) + stretch.inserted
+        size = stretch.canvas_length(width, height) + stretch.inserted(stretch.canvas_length(project.width,
+                                                                                            project.height))
         if size > MAX_GRID_SIZE:
             raise ModelError(
-                f"the cropped grid with {stretch.copies} copies of its open repeat would be {size} cells long;"
-                f" at most {MAX_GRID_SIZE}"
+                f"the cropped grid with its open repeat's copies would be {size} cells long; at most {MAX_GRID_SIZE}"
             )
     return (x0 - left, y0 - top, width, height)
 
@@ -172,7 +175,8 @@ def cropped(project: Project, x0: int, y0: int, width: int, height: int) -> Proj
                   route_settings=project.route_settings)
     moved = (moved_repeat(r, x0, y0, width, height) for r in project.repeats)
     new.repeats = list(dict.fromkeys(r for r in moved if r is not None))  # in order, each once
-    new.stretches = [s for s in (moved_stretch(s, x0, y0, width, height) for s in project.stretches) if s is not None]
+    moved = (moved_stretch(s, x0, y0, width, height, project.width, project.height) for s in project.stretches)
+    new.stretches = [s for s in moved if s is not None]
     for cell in project.cells:
         new.set_cell(cell.x - x0, cell.y - y0, cell.colour_id)
     for o in project.ornaments:
@@ -198,15 +202,32 @@ def moved_repeat(repeat: Repeat, x0: int, y0: int, width: int, height: int) -> R
     return Repeat(repeat.axis, repeat.kind, start, end, (first, last), (low, high))
 
 
-def moved_stretch(stretch: Stretch, x0: int, y0: int, width: int, height: int) -> Stretch | None:
-    """An open repeat on a grid cropped so that old cell ``(x0, y0)`` is ``(0, 0)``; ``None`` if its part no longer
-    fits."""
+def moved_stretch(
+    stretch: Stretch, x0: int, y0: int, width: int, height: int, old_width: int | None = None,
+    old_height: int | None = None,
+) -> Stretch | None:
+    """An open repeat on a grid cropped so that old cell ``(x0, y0)`` is ``(0, 0)``; ``None`` if its part, the room
+    its copies fill or its band no longer fits.
+
+    Its band is cut to the new grid. A stitched length (amendment 26) changes with the grid, so that the copies
+    add as many cells as before (``old_width`` and ``old_height`` are the grid's size before, needed for one)."""
     across = stretch.axis is RepeatAxis.ACROSS
-    shift, length = (x0, width) if across else (y0, height)
+    shift, cross, length, other = (x0, y0, width, height) if across else (y0, x0, height, width)
     start, end = stretch.start - 2 * shift, stretch.end - 2 * shift
-    if start < 0 or end > 2 * length:
+    low, high = (v - 2 * shift for v in stretch.room)
+    if low < 0 or high > 2 * length:
         return None
-    return Stretch(stretch.axis, stretch.kind, start, end, stretch.copies)
+    band = None
+    if stretch.band is not None:
+        band = (max(stretch.band[0] - cross, 0), min(stretch.band[1] - cross, other - 1))
+        if band[0] > band[1]:
+            return None
+    extent = None if stretch.extent is None else (low, high)
+    size = None
+    if stretch.length is not None:
+        assert old_width is not None and old_height is not None, "a stitched length needs the grid's size before"
+        size = length + stretch.inserted(stretch.canvas_length(old_width, old_height))
+    return dataclasses.replace(stretch, start=start, end=end, band=band, extent=extent, length=size)
 
 
 # -- repeats ------------------------------------------------------------------------
@@ -1132,7 +1153,13 @@ class EditSession:
             raise ModelError(f"an open repeat {stretch.axis.value} cannot be kept {axis.value}")
         before = self.project.stretches
         after = tuple(s for s in before if s.axis is not axis) + (() if stretch is None else (stretch,))
-        label = "Open repeat" if stretch is not None else "Forget open repeat"
+        self.set_stretches(after, "Open repeat" if stretch is not None else "Forget open repeat")
+
+    def set_stretches(self, stretches: Iterable[Stretch], label: str = "Open repeats") -> None:
+        """Keep ``stretches`` as the project's open repeats, in place of all it had (amendment 26: one for each of
+        several bands): one undo step."""
+        before = self.project.stretches
+        after = tuple(stretches)
         with self.step(label):
             change = self._change(label)
             self.project.stretches = after

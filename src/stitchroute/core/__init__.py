@@ -47,6 +47,7 @@ from .model import (
     RepeatAxis,
     RepeatKind,
     Stretch,
+    StretchAlign,
     orientation_sign,
 )
 from .route import (
@@ -109,6 +110,7 @@ __all__ = [
     "RepeatAxis",
     "RepeatKind",
     "Stretch",
+    "StretchAlign",
     "orientation_sign",
     "Thread",
     "canonical_sorted",

@@ -617,11 +617,37 @@ class MainWindow(QMainWindow):
         if stretch is None:
             self.statusBar().showMessage(f"The open repeat {where} is forgotten; the part stays as drawn.", 6000)
         else:
-            shown = self.stitched
-            self.statusBar().showMessage(
-                f"Open repeat {where}: the part appears {stretch.copies} times; {shown.width} x {shown.height} cells"
-                " as stitched.", 6000)
+            self._report_open_repeat(stretch)
         return True
+
+    def set_open_repeats(self, stretches, forgotten=None) -> bool:
+        """Keep ``stretches`` as all the open repeats, as one undo step (amendment 26: one for each of several
+        bands); ``forgotten`` is the one this forgets, if that is what it does."""
+        stretches = tuple(stretches)
+        before = self.project.stretches
+        label = "Forget open repeat" if forgotten is not None else "Open repeat"
+        if self.session.in_step or not self._edit(self.session.set_stretches, stretches, label):
+            return False
+        if forgotten is not None:
+            what = "The open repeat" if forgotten.band is None else (
+                f"The open repeat of {'rows' if forgotten.axis.value == 'across' else 'columns'}"
+                f" {forgotten.band[0] + 1} to {forgotten.band[1] + 1}")
+            self.statusBar().showMessage(f"{what} is forgotten; the part stays as drawn.", 6000)
+        else:
+            new = [s for s in stretches if s not in before]
+            if new:
+                self._report_open_repeat(new[-1])
+        return True
+
+    def _report_open_repeat(self, stretch) -> None:
+        where = "left and right" if stretch.axis.value == "across" else "up and down"
+        shown = self.stitched
+        if stretch.band is not None:
+            where += f", {'rows' if stretch.axis.value == 'across' else 'columns'} {stretch.band[0] + 1} to"
+            where += f" {stretch.band[1] + 1}"
+        how = f"the part appears {stretch.copies} times" if stretch.copies is not None else "cut where the length falls"
+        self.statusBar().showMessage(
+            f"Open repeat {where}: {how}; {shown.width} x {shown.height} cells as stitched.", 6000)
 
     def kept_repeats_dialog(self) -> None:
         KeptRepeatsDialog(self).exec()

@@ -579,6 +579,18 @@ class Repeat:
 MAX_STRETCH_COPIES = 999
 
 
+class StretchAlign(Enum):
+    """Where an open repeat's copies are cut when they do not fill their room whole (SPEC amendment 26).
+
+    ``START``: the copies run on from the part as drawn, the last one cut. ``END``: they keep their place at the far
+    end, the first one cut. ``CENTRE``: whole periods in the middle, the partial copies at the two ends as equal as
+    the grid allows, so that a band mirrored about its middle stays so."""
+
+    START = "start"
+    CENTRE = "centre"
+    END = "end"
+
+
 @dataclass(frozen=True, slots=True)
 class Stretch:
     """An open repeat (SPEC amendment 17): a part of the pattern that repeats as often as the stitcher likes.
@@ -587,32 +599,70 @@ class Stretch:
     and ends on grid lines, a flipped one may also turn in the middle of a cell. The canvas holds the part once;
     ``copies`` is how many times it appears as drawn when the pattern is stretched, a flipped repeat putting a
     mirrored copy between each two. What is drawn before and after the part are its end (or corner) pieces, which
-    move apart to make room for the copies. The part takes every row (column) of the grid, so a frame stretches
-    both ways with one open repeat in each direction.
+    move apart to make room for the copies. Without a ``band`` the part takes every row (column) of the grid, so a
+    frame stretches both ways with one open repeat in each direction.
+
+    Amendment 26: ``band`` is the first and last row (``ACROSS``) or column (``DOWN``) an open repeat covers, from 0,
+    so that bands side by side can each repeat with their own period; ``extent`` bounds, in half cells around the
+    part, the room its copies fill on the canvas (the part itself if ``None``), its end pieces lying outside it;
+    ``length``, given in place of ``copies``, is how many cells the stitched pattern takes along the axis, the
+    copies filling their room up to it and cut where it falls, as ``align`` says.
     """
 
     axis: RepeatAxis
     kind: RepeatKind
     start: int
     end: int
-    copies: int = 3
+    copies: int | None = 3
+    band: tuple[int, int] | None = None
+    extent: tuple[int, int] | None = None
+    align: StretchAlign = StretchAlign.START
+    length: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.axis, RepeatAxis):
             raise ModelError(f"open repeat axis must be a RepeatAxis, got {self.axis!r}")
         if not isinstance(self.kind, RepeatKind):
             raise ModelError(f"open repeat kind must be a RepeatKind, got {self.kind!r}")
+        if not isinstance(self.align, StretchAlign):
+            raise ModelError(f"open repeat alignment must be a StretchAlign, got {self.align!r}")
         require_int(self.start, "open repeat start")
         require_int(self.end, "open repeat end")
-        require_int(self.copies, "open repeat copies")
         if not 0 <= self.start < self.end:
             raise ModelError(
                 f"an open repeat's part must run from a start to a later end, from 0, not {self.start} to {self.end}"
             )
         if self.kind is RepeatKind.CLEAN and (self.start % 2 or self.end % 2):
             raise ModelError("a clean repeat starts and ends on grid lines (even half-cell positions)")
-        if not 1 <= self.copies <= MAX_STRETCH_COPIES:
-            raise ModelError(f"an open repeat's part appears 1 to {MAX_STRETCH_COPIES} times, not {self.copies}")
+        if (self.copies is None) == (self.length is None):
+            raise ModelError("an open repeat gives either how often its part appears or the stitched length, not both")
+        if self.copies is not None:
+            require_int(self.copies, "open repeat copies")
+            if not 1 <= self.copies <= MAX_STRETCH_COPIES:
+                raise ModelError(f"an open repeat's part appears 1 to {MAX_STRETCH_COPIES} times, not {self.copies}")
+        if self.length is not None:
+            require_int(self.length, "open repeat length")
+            if not 1 <= self.length <= MAX_GRID_SIZE:
+                raise ModelError(f"a stitched length is 1 to {MAX_GRID_SIZE} cells, not {self.length}")
+        if self.band is not None:
+            band = _int_tuple(tuple(self.band) if isinstance(self.band, list) else self.band, 2, "open repeat band")
+            if not 0 <= band[0] <= band[1]:
+                raise ModelError(
+                    f"an open repeat's band must run from a first to a last row or column, from 0, not {band!r}"
+                )
+        if self.extent is not None:
+            extent = _int_tuple(tuple(self.extent) if isinstance(self.extent, list) else self.extent, 2,
+                                "open repeat extent")
+            if not 0 <= extent[0] <= self.start < self.end <= extent[1]:
+                raise ModelError(
+                    f"an open repeat's part ({self.start} to {self.end} half cells) must lie inside the room its"
+                    f" copies fill ({extent[0]} to {extent[1]}), from 0"
+                )
+            if self.kind is RepeatKind.CLEAN and (extent[0] % 2 or extent[1] % 2):
+                raise ModelError("a clean repeat's copies fill room from grid line to grid line")
+            object.__setattr__(self, "extent", extent)
+        if self.band is not None:
+            object.__setattr__(self, "band", tuple(self.band))
 
     @property
     def span(self) -> int:
@@ -625,15 +675,33 @@ class Stretch:
         return self.span if self.kind is RepeatKind.CLEAN else 2 * self.span
 
     @property
-    def inserted(self) -> int:
-        """Cells the copies add along the axis."""
-        return (self.copies - 1) * self.period // 2
+    def room(self) -> tuple[int, int]:
+        """The room the copies fill on the canvas, in half cells: the extent, or the part itself."""
+        return self.extent if self.extent is not None else (self.start, self.end)
 
-    def length(self, width: int, height: int) -> int:
+    def canvas_length(self, width: int, height: int) -> int:
+        """The canvas's cells along the axis."""
         return width if self.axis is RepeatAxis.ACROSS else height
 
+    def stitched_length(self, canvas_length: int) -> int:
+        """The stitched pattern's cells along the axis, on a canvas ``canvas_length`` cells long."""
+        if self.length is not None:
+            return self.length
+        assert self.copies is not None
+        return canvas_length + (self.copies - 1) * self.period // 2
+
+    def inserted(self, canvas_length: int) -> int:
+        """Cells the copies add along the axis, on a canvas ``canvas_length`` cells long."""
+        return self.stitched_length(canvas_length) - canvas_length
+
     def fits(self, width: int, height: int) -> bool:
-        return self.end <= 2 * self.length(width, height)
+        length = self.canvas_length(width, height)
+        other = height if self.axis is RepeatAxis.ACROSS else width
+        return self.room[1] <= 2 * length and (self.band is None or self.band[1] < other)
+
+    def with_length(self, length: int | None = None, copies: int | None = None) -> Stretch:
+        """The same open repeat with another stitched length, or (with ``copies``) as often as that says."""
+        return dataclasses.replace(self, copies=copies, length=None if copies is not None else length)
 
 
 class Project:
@@ -747,26 +815,59 @@ class Project:
 
     @property
     def stretches(self) -> tuple[Stretch, ...]:
-        """Open repeats (amendment 17): at most one in each direction, across first."""
+        """Open repeats (amendment 17): at most one in each direction, across first; or one for each of several
+        bands, one way only (amendment 26), in order."""
         return self._stretches
 
     @stretches.setter
     def stretches(self, value: Iterable[Stretch]) -> None:
+        self._stretches = self.checked_stretches(value)
+
+    def checked_stretches(self, value: Iterable[Stretch]) -> tuple[Stretch, ...]:
+        """``value`` in the order :attr:`stretches` keeps it, or the :class:`ModelError` it would refuse it with;
+        the project is not changed."""
         value = tuple(value)
         for stretch in value:
             if not isinstance(stretch, Stretch):
                 raise ModelError(f"open repeats must be Stretch objects, got {stretch!r}")
             if not stretch.fits(self._width, self._height):
                 raise ModelError(f"open repeat {stretch} does not fit the {self._width}x{self._height} grid")
-            size = stretch.length(self._width, self._height) + stretch.inserted
+            length = stretch.canvas_length(self._width, self._height)
+            size = stretch.stitched_length(length)
             if size > MAX_GRID_SIZE:
+                what = f"{stretch.copies} copies" if stretch.copies is not None else "the open repeat"
+                raise ModelError(f"{what} would make the pattern {size} cells long; at most {MAX_GRID_SIZE}")
+            if size < length:
                 raise ModelError(
-                    f"{stretch.copies} copies would make the pattern {size} cells long; at most {MAX_GRID_SIZE}"
+                    f"a stitched length of {size} cells is shorter than the {length} cells the pattern is drawn on"
                 )
-        axes = [s.axis for s in value]
-        if len(set(axes)) != len(axes):
-            raise ModelError("at most one open repeat in each direction")
-        self._stretches = tuple(sorted(value, key=lambda s: s.axis is not RepeatAxis.ACROSS))
+        for axis in RepeatAxis:
+            along = [s for s in value if s.axis is axis]
+            banded = [s for s in along if s.band is not None]
+            if len(along) > 1 and not banded:
+                raise ModelError("at most one open repeat in each direction")
+            if len(banded) < len(along) and banded:
+                raise ModelError("an open repeat of single bands shares its direction with none of every row or column")
+            if not banded:
+                continue
+            if any(s.axis is not axis for s in value):
+                raise ModelError(
+                    "open repeats of single bands go one way only, with no open repeat the other way (amendment 26)"
+                )
+            spans = sorted(s.band for s in banded)
+            for (_, last), (first, _) in zip(spans, spans[1:]):
+                if first <= last:
+                    raise ModelError("two open repeats cover the same row or column")
+            length = banded[0].canvas_length(self._width, self._height)
+            sizes = {s.stitched_length(length) for s in banded}
+            if len(sizes) > 1:
+                raise ModelError(
+                    f"open repeats the same way must stretch the pattern to one length, not {sorted(sizes)} cells"
+                )
+        def order(s: Stretch) -> tuple[bool, int]:
+            return (s.axis is not RepeatAxis.ACROSS, -1 if s.band is None else s.band[0])
+
+        return tuple(sorted(value, key=order))
 
     def _pattern_changed(self) -> None:
         self._symmetry = None

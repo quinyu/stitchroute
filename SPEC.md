@@ -2196,3 +2196,72 @@ by trying.
   image of its original worked backwards, at no more cost; each colour's own line; a dearer way not kept, an equal
   one kept, of those no dearer the one copying the most kept; blocks a translation copies not mirrored; the same
   route whatever the hash seed.
+
+### Amendment 26: open repeats of single bands, cut where the length falls
+
+Ruling (from the user): "the great change about multiple repeat lengths in the same pattern, composed of distinct
+strips", asked for three takes at the code and the GUI; on Russian Rushnik 1, whose crowns repeat every 4 columns
+over a field that repeats every 30, "That pesky little top row would make this a large length" (one open repeat
+would need a period of 60); and of the photo of the towel: "it has the pattern at both ends of it". Of the takes,
+the user chose the first ("Start per-band repeats"): each band its own part and period, all stretched to one length
+and cut where that falls; where to cut (at either end, or centred, as the towel needs) was proposed with it.
+
+Implementation choices made for amendment 26 (to confirm):
+
+- Model: `Stretch` gains `band` (the first and last row, for an open repeat across, or column, down; `None`: every
+  one, as before), `extent` (the room its copies fill, in half cells around the part; `None`: the part itself, its
+  end pieces outside it, as before), `align` (`StretchAlign`: `start`, the default, as before; `centre`; `end`) and
+  `length` (the stitched cells along the axis), given in place of `copies`, one of the two. `copies` still gives the
+  length as before. A project may keep several open repeats of single bands one way; their bands do not overlap, all
+  of them have a band, there is then no open repeat the other way (frames of bands are for later), and all stretch
+  the pattern to one length, no shorter than the canvas and at most 2000 cells. `Project.checked_stretches` checks a
+  set without keeping it.
+- Stretching: the copies fill the room from its start to its end moved on by the cells added: the part's periodic
+  extension (clean: every span; flipped: mirrored at each end), cut at the room's two ends. `start` keeps the part
+  where it is drawn (the earlier behaviour, exactly, when the room is the part); `end` keeps the copies where they
+  are drawn at the far end; `centre` places the copies' borders, one each period, as evenly as they go about the
+  middle, so that the pieces cut off at the two ends are as long as each other, and a flipped repeat has a mirror
+  line in the middle. Of the placings that do so, the drawn one is kept if it is one; else the one that cuts the
+  fewest crosses at the two ends (a cross inside an end whose neighbour past it, in the copies carried on, is a
+  cross too); then the one with the shorter piece at the start. The part shows where it lands; the canvas cells in
+  the room but outside the part are not used. Ornaments go by their midpoints: those in the part to every copy,
+  those in the room outside the part nowhere, those outside the room with their end piece.
+- Each band stretches by itself, its cells and the lines whose midpoints lie in it (a line along the edge between
+  two bands goes with the first); a row (column) in no band keeps its cells where they are drawn, the cells added
+  after them empty.
+- Routing: each band whose copies fill the part and one period more is a periodic band of its own rows (columns),
+  solved, as in amendment 17, in a sample of that band alone stretched further with the copies where the pattern has
+  them, so that each sample is exactly periodic. Travel in a sample counts the other bands' cells as empty; the
+  lanes are laid in the whole pattern, and the rest is routed by the engine as usual.
+- On Russian Rushnik 1, with the crowns (rows 1 to 8, flipped from the middle of column 2 to the middle of column 4)
+  and the field (rows 9 to 75, flipped from the middle of column 1 to the middle of column 16) both filling the
+  whole width, centred: at 31, 61 and 91 columns every row is mirrored about the middle and the crowns end whole, at
+  the very edge (31, 91) or a gap from it (61), as the drawings the user saw. At 61 columns, 50 threads and a back
+  cost of 4472, against 68 and 4484 without lanes; at 91, 70 and 6666 against 108 and 6545. Narodni vyshyvky 55
+  repeated down, the stars in columns 1 to 31 every 14 rows and the rings beside them every 8: at 70 rows, 23
+  threads against 49 without lanes, in about 17 s.
+- File: schema version 6 adds the four keys, each written only where it is not the default, and `copies` or
+  `length`; a project that uses none is written as version 5, so every file saved before stays byte for byte the
+  same and earlier builds read it. Versions 2 to 6 are read; the new keys are refused in versions before 6.
+- Command line: `route` and `export-pdf` take `--length-across` and `--length-down` (cells), the only way to resize
+  open repeats of single bands (`--copies-*` is refused for them); `validate` lists each open repeat's band,
+  alignment, length and room.
+- Editor: Edit > Open repeat chooses which rows (columns) it covers (every one, or a band from one to another), what
+  the copies fill (only the part, between its end pieces, or the whole width or height, end to end), where copies
+  are cut (at the far end, centred, at the near end) and the size: times the part appears, or the stitched length in
+  cells or in centimetres (on the project's fabric count, shown in the other unit too). It opens on the first open
+  repeat that way and shows the one kept for the rows chosen; keeping a band replaces those it overlaps and
+  stretches the other bands that way to its length, which it says; Forget forgets the one for those rows. While it
+  is open, the part's ends are marked across its band, whose edges are dashed. The canvas washes each band's copies
+  and marks its part (solid), the borders of its copies (dashed) and where a copy is cut (dotted); the tools work on
+  a copy as on the part it repeats, band by band, and the symmetry brush's guides are hidden while anything is
+  stretched.
+- Cropping keeps a band's part and room whole and the cells its copies add, cuts its band to the rows (columns)
+  left, and forgets an open repeat whose band is cropped away.
+- Not yet: a frame with bands each way, a room other than the part or the whole width in the editor, and a centred
+  placing that does not move as crosses are drawn at its ends (the tie it breaks is by the pattern).
+- Tests: the model's checks and project rules; schema 6 and 5; the copies cut at either end or centred, and flipped
+  copies centred about a mirror line at every odd length; the axis map both ways; bands side by side, a row in none,
+  their lines; synthetic bands across and down routed in all three ways with every stitch once, the same route
+  twice; Russian Rushnik 1 at three widths; Narodni vyshyvky 55; cropping; the session; the command line; the
+  dialog.

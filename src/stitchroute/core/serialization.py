@@ -1,4 +1,4 @@
-"""JSON save and load for projects (format ``stitchroute.project``, schema version 5; versions 2 to 4 are read
+"""JSON save and load for projects (format ``stitchroute.project``, schema version 6; versions 2 to 5 are read
 too).
 
 Saving is deterministic: the same project content always gives byte-identical
@@ -20,7 +20,11 @@ thread number; files of versions 2 and 3 have no such key. ``open_repeats``
 direction; files of earlier versions have none and no such key. So does
 ``route_settings.open_repeats`` (schema version 5, amendment 18), how their
 copies are worked: ``unit_by_unit`` if omitted, ``out_and_back`` or
-``stencil_by_stencil`` (amendment 19).
+``stencil_by_stencil`` (amendment 19). Schema version 6 (amendment 26) lets
+an open repeat cover one ``band`` of rows or columns, fill an ``extent``,
+``align`` its copies and give the stitched ``length`` in place of
+``copies``, all optional; a project that uses none of them is written as
+version 5, so that earlier builds still read it.
 
 Routes are written as format ``stitchroute.route``, schema version 3, by
 :func:`dumps_route` and :func:`save_route`, in the same deterministic layout,
@@ -61,6 +65,7 @@ from .model import (
     SegmentKind,
     SegmentRole,
     Stretch,
+    StretchAlign,
     SymmetryInfo,
 )
 from .route import (
@@ -77,9 +82,9 @@ from .route import (
 )
 
 FORMAT_ID = "stitchroute.project"
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 #: Older project schema versions this build still reads.
-READABLE_SCHEMA_VERSIONS = (2, 3, 4, 5)
+READABLE_SCHEMA_VERSIONS = (2, 3, 4, 5, 6)
 
 _TOP_KEYS = (
     "format",
@@ -95,7 +100,9 @@ _TOP_KEYS = (
     "symmetry",
 )
 _REPEAT_KEYS = ("axis", "kind", "start", "end", "band", "extent")
-_OPEN_REPEAT_KEYS = ("axis", "kind", "start", "end", "copies")
+_OPEN_REPEAT_KEYS = ("axis", "kind", "start", "end")
+#: Keys of an open repeat from schema version 6 (amendment 26), each written only where it is not the default.
+_OPEN_REPEAT_LATER = ("band", "extent", "align", "length")
 _SETTINGS_FIELDS = tuple(f.name for f in dataclasses.fields(RouteSettings))
 _SETTINGS_ENUMS: dict[str, type[Enum]] = {
     "over_diagonal": Diagonal,
@@ -115,7 +122,7 @@ def project_to_dict(project: Project) -> dict[str, Any]:
         settings_doc[name] = value.value if isinstance(value, Enum) else value
     return {
         "format": FORMAT_ID,
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": _version_needed(project),
         "name": project.name,
         "width": project.width,
         "height": project.height,
@@ -155,11 +162,37 @@ def project_to_dict(project: Project) -> dict[str, Any]:
             }
             for r in project.repeats
         ],
-        "open_repeats": [
-            {"axis": s.axis.value, "kind": s.kind.value, "start": s.start, "end": s.end, "copies": s.copies}
-            for s in project.stretches
-        ],
+        "open_repeats": [_open_repeat_doc(s) for s in project.stretches],
     }
+
+
+def _uses_version_6(stretch: Stretch) -> bool:
+    return (
+        stretch.band is not None
+        or stretch.extent is not None
+        or stretch.align is not StretchAlign.START
+        or stretch.length is not None
+    )
+
+
+def _version_needed(project: Project) -> int:
+    """The schema version written: 6 only where an open repeat uses its keys, else 5, which earlier builds read."""
+    return SCHEMA_VERSION if any(_uses_version_6(s) for s in project.stretches) else 5
+
+
+def _open_repeat_doc(s: Stretch) -> dict[str, Any]:
+    doc: dict[str, Any] = {"axis": s.axis.value, "kind": s.kind.value, "start": s.start, "end": s.end}
+    if s.copies is not None:
+        doc["copies"] = s.copies
+    if s.band is not None:
+        doc["band"] = list(s.band)
+    if s.extent is not None:
+        doc["extent"] = list(s.extent)
+    if s.align is not StretchAlign.START:
+        doc["align"] = s.align.value
+    if s.length is not None:
+        doc["length"] = s.length
+    return doc
 
 
 def dumps(project: Project) -> str:
@@ -655,16 +688,28 @@ def project_from_dict(data: Any) -> Project:
     stretches = []
     for i, item in enumerate(r.as_list(data.get("open_repeats", []), "$.open_repeats")):
         path = f"$.open_repeats[{i}]"
-        if not r.obj(item, path, _OPEN_REPEAT_KEYS):
+        later = version is not None and version >= 6
+        if not later:
+            if not r.obj(item, path, _OPEN_REPEAT_KEYS + ("copies",)):
+                continue
+        elif not r.obj(item, path, _OPEN_REPEAT_KEYS, ("copies",) + _OPEN_REPEAT_LATER):
+            continue
+        elif ("copies" in item) == ("length" in item):
+            r.problem(path, "expected one of 'copies' and 'length'")
             continue
         axis = r.as_enum(RepeatAxis, item["axis"], f"{path}.axis")
         kind = r.as_enum(RepeatKind, item["kind"], f"{path}.kind")
         start, end = r.as_int(item["start"], f"{path}.start"), r.as_int(item["end"], f"{path}.end")
-        copies = r.as_int(item["copies"], f"{path}.copies")
-        if None in (axis, kind, start, end, copies):
+        copies = r.as_int(item["copies"], f"{path}.copies") if "copies" in item else None
+        length = r.as_int(item["length"], f"{path}.length") if "length" in item else None
+        band = r.as_pair(item["band"], f"{path}.band") if "band" in item else None
+        extent = r.as_pair(item["extent"], f"{path}.extent") if "extent" in item else None
+        align = r.as_enum(StretchAlign, item["align"], f"{path}.align") if "align" in item else StretchAlign.START
+        given = [("copies", copies), ("length", length), ("band", band), ("extent", extent), ("align", align)]
+        if None in (axis, kind, start, end, align) or any(v is None for k, v in given if k in item):
             continue
         try:
-            stretches.append(Stretch(axis, kind, start, end, copies))
+            stretches.append(Stretch(axis, kind, start, end, copies, band, extent, align, length))
         except ModelError as exc:
             r.problem(path, str(exc))
     try:

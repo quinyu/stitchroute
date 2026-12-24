@@ -77,9 +77,9 @@ An open repeat (amendment 17, project schema 5) keeps a band's or frame's
 repeating part once, between its end or corner pieces, and says how many
 times it appears. The pattern is stretched out for routing
 (`stitchroute.stretch`), and each colour's crosses along the copies are
-worked unit by unit (amendment 18): the same route in every unit, each
-unit's end joined to the next unit's start, preferably one row off and never
-on another back step, so the band can go on for as long as wanted. A flipped
+worked unit by unit (amendment 18): the same route in every unit, each unit's
+end joined to the next unit's start, preferably one row off and never on
+another back step, so the band can go on for as long as wanted. A flipped
 repeat can also be worked stencil by stencil (amendment 19): half a unit,
 from one mirror line to the next, each stencil the one before it mirrored and
 worked backwards, turning on a cross on the mirror line where that costs
@@ -90,12 +90,17 @@ cheaper with the length decided first. Where a colour along a band is the
 same upside down (mirrored, glided half a period, or turned half round),
 mirror lanes (amendment 21) work out one half and lay the other as its image,
 out along the top and back along the bottom; unit by unit and out and back
-take them where they cost less. On the command line, `route` and
-`export-pdf` stretch such a project, with `--copies-across` and
-`--copies-down` to change the number of copies. In the editor, Edit > Open
-repeat sets the part and how often it appears; the canvas shows the pattern
-as stitched, the copies diluted with white, and the tools work on a copy as
-on the part it repeats.
+take them where they cost less. On the command line, `route` and `export-pdf`
+stretch such a project, with `--copies-across` and `--copies-down` to change
+the number of copies, or `--length-across` and `--length-down` to set the
+stitched length in cells. In the editor, Edit > Open repeat sets the part and
+how often it appears, or the stitched length in cells or centimetres; the
+canvas shows the pattern as stitched, the copies diluted with white, and the
+tools work on a copy as on the part it repeats. Open repeats of single bands
+(amendment 26, project schema 6) give bands of rows, or strips of columns,
+side by side each their own part and period, all stretched to one length and
+cut where it falls: at the far end, at the near end or as much at both, so
+that a towel's border, say, ends alike at both sides.
 
 Milestone 7 replays the route one atomic needle step at a time (View >
 Replay, Ctrl+R): play and pause at 1 to 500 steps a second, the previous or
@@ -156,7 +161,7 @@ src/stitchroute/
     route.py         Thread (ordered items), BacksideMove, CostBreakdown, NeedleStep, Route, Diagnostic
     invariants.py    validate_route / check_route
     determinism.py   pick_best / ranked by (integer cost, canonical key); hole_key, port_key
-    serialization.py JSON save/load, format "stitchroute.project", schema 5 (reads 2 to 4);
+    serialization.py JSON save/load, format "stitchroute.project", schema 6 (reads 2 to 5);
                      route JSON, format "stitchroute.route", schema 3 (with a symmetry report), read back strictly
     samples.py       demo pattern
   routing/         routing engine
@@ -185,7 +190,7 @@ src/stitchroute/
   picture_import.py a chart drawn one pixel a cross as a project: background, nearest DMC threads
   editing.py       headless edit session: undo steps, fill shapes, symmetry brush,
                    cropping, repeats
-  stretch.py       open repeats stretched out: the stitched pattern, axis maps, bands for routing
+  stretch.py       open repeats stretched out, band by band: the stitched pattern, axis maps, bands for routing
   replay.py        headless replay: positions, the needle, jumps, nearest step, step words
   flosses.py       thread catalogues and conversions: order, search, favourites (at most 32), nearest
   colour_match.py  sRGB to CIELAB, CIEDE2000, colours typed as #rrggbb, RGB or HSV
@@ -198,7 +203,7 @@ src/stitchroute/
     route_panel.py   settings, compute, summary, threads, warnings; the routing job
     dialogs.py       new project, colour, properties, crop, PDF options
     repeat_dialog.py repeats, previewed on the canvas
-    open_repeat_dialog.py an open repeat's part and its number of copies
+    open_repeat_dialog.py an open repeat's part, band, copies or stitched length
     replay_panel.py  replay controls, views and the step table
     replay_model.py  the step table's rows
     floss_picker.py  DMC or Anchor flosses to pick from: nearest to a colour, then favourites

@@ -12,7 +12,9 @@
     could not be read or written or wrong command line. A project with open
     repeats is routed stretched out (SPEC amendment 17), each part appearing
     as often as the project says or as ``--copies-across`` and
-    ``--copies-down`` say.
+    ``--copies-down`` say, or to as many cells as ``--length-across`` and
+    ``--length-down`` say (amendment 26; the only way for open repeats of
+    single bands).
 
 ``python -m stitchroute.cli export-pdf project.json route.json -o out.pdf``
     Validate the project, read the route file, check that the route is a
@@ -21,8 +23,8 @@
     written, 1 invalid project, invalid route file or a route that does not
     fit the project, 2 a file could not be read or written, ReportLab is not
     installed, or wrong command line. A project with open repeats is charted
-    stretched out, with the same ``--copies-across`` and ``--copies-down`` as
-    the route was made with.
+    stretched out, with the same ``--copies-*`` and ``--length-*`` as the
+    route was made with.
 
 ``python -m stitchroute.cli import-picture chart.gif -o chart.stitchroute.json``
     Make a project of a chart drawn one pixel a cross (GIF, PNG or BMP,
@@ -44,7 +46,7 @@ from collections.abc import Sequence
 from stitchroute.core import serialization
 from stitchroute.core.errors import ModelError, ProjectFormatError, RouteFormatError, RoutingError
 from stitchroute.core.invariants import validate_route
-from stitchroute.core.model import DEFAULT_FABRIC_COUNT, Project, RepeatAxis
+from stitchroute.core.model import DEFAULT_FABRIC_COUNT, MAX_GRID_SIZE, Project, RepeatAxis, StretchAlign
 from stitchroute.core.route import Severity
 from stitchroute.picture_import import BACKGROUND_AUTO, import_picture_file
 from stitchroute.pictures import PictureError
@@ -60,7 +62,15 @@ def _summary(project: Project) -> str:
         f" {len(project.ornaments)} ornaments, over-diagonal {over.value} ({over.glyph})"
     )
     for s in project.stretches:
-        text += f", open repeat {s.axis.value} ({s.kind.value}, {s.copies} times)"
+        rows = "rows" if s.axis is RepeatAxis.ACROSS else "columns"
+        band = "" if s.band is None else f" {rows} {s.band[0]}-{s.band[1]}"
+        how = [s.kind.value]
+        if s.align is not StretchAlign.START:
+            how.append(s.align.value)
+        how.append(f"{s.copies} times" if s.copies is not None else f"{s.length} cells long")
+        if s.extent is not None:
+            how.append(f"filling half cells {s.extent[0]} to {s.extent[1]}")
+        text += f", open repeat {s.axis.value}{band} ({', '.join(how)})"
     return text
 
 
@@ -71,18 +81,48 @@ def _stretched(project: Project, args: argparse.Namespace, path: str) -> Stretch
         for axis, n in ((RepeatAxis.ACROSS, args.copies_across), (RepeatAxis.DOWN, args.copies_down))
         if n is not None
     }
+    lengths = {
+        axis: n
+        for axis, n in ((RepeatAxis.ACROSS, args.length_across), (RepeatAxis.DOWN, args.length_down))
+        if n is not None
+    }
+    for option, given in (("copies", copies), ("length", lengths)):
+        for axis in given:
+            if not any(s.axis is axis for s in project.stretches):
+                print(
+                    f"{path}: has no open repeat {axis.value}; --{option}-{axis.value} does not apply", file=sys.stderr
+                )
+                return 1
     for axis in copies:
-        if not any(s.axis is axis for s in project.stretches):
-            print(f"{path}: has no open repeat {axis.value}; --copies-{axis.value} does not apply", file=sys.stderr)
+        if axis in lengths:
+            print(f"{path}: give --copies-{axis.value} or --length-{axis.value}, not both", file=sys.stderr)
+            return 1
+        if any(s.axis is axis and s.band is not None for s in project.stretches):
+            print(
+                f"{path}: its open repeats {axis.value} are of single bands, which take --length-{axis.value}, not"
+                f" --copies-{axis.value}",
+                file=sys.stderr,
+            )
             return 1
     try:
-        result = stretched(project, copies=copies)
+        _check_lengths(project, lengths)
+        result = stretched(project, copies=copies, lengths=lengths)
     except ModelError as exc:
         print(f"{path}: cannot stretch the open repeats: {exc}", file=sys.stderr)
         return 1
     if project.stretches:
         print(f"{path}: open repeats stretched out to {result.project.width}x{result.project.height} cells")
     return result
+
+
+def _check_lengths(project: Project, lengths: dict[RepeatAxis, int]) -> None:
+    """Refuse a stitched length that the project's rules would refuse (shorter than the canvas, or too long)."""
+    for axis, length in lengths.items():
+        canvas = project.width if axis is RepeatAxis.ACROSS else project.height
+        if not canvas <= length <= MAX_GRID_SIZE:
+            raise ModelError(
+                f"a stitched length {axis.value} is {canvas} to {MAX_GRID_SIZE} cells on this canvas, not {length}"
+            )
 
 
 def _load(path: str) -> Project | int:
@@ -296,6 +336,16 @@ def _copies(text: str) -> int:
     return value
 
 
+def _length(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a whole number: {text!r}") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"a stitched length is at least one cell, not {value}")
+    return value
+
+
 def _copies_options(parser: argparse.ArgumentParser) -> None:
     for axis in ("across", "down"):
         parser.add_argument(
@@ -303,6 +353,14 @@ def _copies_options(parser: argparse.ArgumentParser) -> None:
             type=_copies,
             metavar="N",
             help=f"how many times the open repeat {axis} shows its part (default: as saved in the project)",
+        )
+    for axis in ("across", "down"):
+        parser.add_argument(
+            f"--length-{axis}",
+            type=_length,
+            metavar="CELLS",
+            help=f"how many cells the stitched pattern takes {axis}, its open repeats cut where that falls"
+            " (default: as saved in the project)",
         )
 
 

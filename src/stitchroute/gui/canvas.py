@@ -60,7 +60,7 @@ from stitchroute.editing import (
 )
 from stitchroute.export.stats import move_class
 from stitchroute.replay import BackTurn, Replay, Side
-from stitchroute.stretch import Stretched, unstretched
+from stitchroute.stretch import AxisMap, Stretched, unstretched
 
 from .symbols import symbol_colour, symbol_path, tint
 
@@ -82,6 +82,20 @@ MIN_CELL_PX = 2.0
 MAX_CELL_PX = 80.0
 ZOOM_STEP = 1.25
 MARGIN_PX = 12
+
+
+def open_repeat_maps(view: Stretched) -> list[tuple[AxisMap, bool, int, int]]:
+    """Each open repeat shown: its map, whether it runs across, and the rows (columns) ``[first, stop)`` it covers."""
+    p = view.project
+    if view.strips:
+        across = view.strip_axis is RepeatAxis.ACROSS
+        return [(s.map, across, s.first, s.last + 1) for s in view.strips]
+    found = []
+    if view.across.stretch is not None:
+        found.append((view.across, True, 0, p.height))
+    if view.down.stretch is not None:
+        found.append((view.down, False, 0, p.width))
+    return found
 
 
 class Tool(Enum):
@@ -157,7 +171,9 @@ class PatternCanvas(QAbstractScrollArea):
         self.repeat_pick: tuple[RepeatAxis, int] | None = None
         self._pick_anchor: int | None = None
         #: While set, an open repeat's part is being set up along this axis, between these positions (half cells).
-        self.part_marks: tuple[RepeatAxis, int, int] | None = None
+        #: An open repeat's part being set up: its axis, two ends in half cells, and its band (first and last row or
+        #: column) if it has one.
+        self.part_marks: tuple | None = None
         self._size: tuple[int, int] | None = None  # the shown pattern's size the scroll bars are set for
         #: While set, the canvas shows this replay at ``replay_position`` from ``replay_side`` and does not edit.
         self.replay: Replay | None = None
@@ -219,7 +235,7 @@ class PatternCanvas(QAbstractScrollArea):
         self.repeat_pick = pick
         self.refresh()
 
-    def set_part_marks(self, marks: tuple[RepeatAxis, int, int] | None) -> None:
+    def set_part_marks(self, marks: tuple | None) -> None:
         """Mark an open repeat's part being set up (the canvas then shows the pattern as drawn), or stop."""
         self.part_marks = marks
         self.refresh()
@@ -596,7 +612,7 @@ class PatternCanvas(QAbstractScrollArea):
         """The cells of the pattern drawn that an edit of these cells shown changes: those they show or repeat,
         and their images under the symmetry brush."""
         view, p = self.display, self.project
-        drawn = list(dict.fromkeys(view.source_cell(x, y) for x, y in cells))
+        drawn = [c for c in dict.fromkeys(view.source_cell(x, y) for x, y in cells) if c is not None]
         return self.brush.cells(drawn, p.width, p.height)
 
     def _drawn_pair(self, pair: HolePair | None) -> HolePair | None:
@@ -650,8 +666,12 @@ class PatternCanvas(QAbstractScrollArea):
             if cell is None:
                 return
             if tool is Tool.FLOOD:
-                region = flood_cells(p, self.display.source_cell(*cell))
-                self._fill([self.display.display_cell(x, y) for x, y in region], erase)
+                start = self.display.source_cell(*cell)
+                if start is None:
+                    return
+                region = flood_cells(p, start)
+                shown = (self.display.display_cell(x, y) for x, y in region)
+                self._fill([c for c in shown if c is not None], erase)
                 return
             cells = line_cells(self._last_cell, cell) if self._last_cell is not None else [cell]
             self._last_cell = cell
@@ -681,10 +701,11 @@ class PatternCanvas(QAbstractScrollArea):
         view = self.display
         p = view.project
         parts = [f"column {x + 1}, row {y + 1}"]
-        if view.is_copy(x, y):
-            sx, sy = view.source_cell(x, y)
-            drawn = view.display_cell(sx, sy)
-            parts[0] += f" (a copy of column {drawn[0] + 1}, row {drawn[1] + 1})"
+        source = view.source_cell(x, y)
+        if view.is_copy(x, y) and source is not None:
+            drawn = view.display_cell(*source)
+            if drawn is not None:
+                parts[0] += f" (a copy of column {drawn[0] + 1}, row {drawn[1] + 1})"
         cross = p.cell_at(x, y)
         if cross is not None:
             parts.append(f"full cross {p.colour(cross.colour_id).name}")
@@ -767,14 +788,11 @@ class PatternCanvas(QAbstractScrollArea):
     def _wash_copies(self, painter: QPainter) -> None:
         """Dilute the cells an open repeat's copies add with white, each cell once where two open repeats cross."""
         view = self.display
-        p = view.project
         path = QPainterPath()
         path.setFillRule(Qt.FillRule.WindingFill)
-        across, down = view.across.copy_cells(), view.down.copy_cells()
-        if across is not None:
-            path.addRect(self.grid_rect(across[0], 0, across[1], p.height))
-        if down is not None:
-            path.addRect(self.grid_rect(0, down[0], p.width, down[1]))
+        for amap, across, first, stop in open_repeat_maps(view):
+            for a, b in amap.copy_ranges():
+                path.addRect(self.grid_rect(a, first, b, stop) if across else self.grid_rect(first, a, stop, b))
         if not path.isEmpty():
             painter.fillPath(path.simplified(), COPY_WASH)
 
@@ -923,7 +941,8 @@ class PatternCanvas(QAbstractScrollArea):
         width = max(1.5, self.cell_px * 0.07)
         for repeat in self.project.repeats:
             across = repeat.axis is RepeatAxis.ACROSS
-            along, other = (view.across, view.down) if across else (view.down, view.across)
+            maps = view.maps(repeat.band[0], repeat.band[0])  # the band's own map where open repeats of bands differ
+            along, other = maps if across else (maps[1], maps[0])
             c0, c1 = other.placed(2 * repeat.band[0]) / 2, other.placed(2 * repeat.band[1] + 2) / 2
             for t in repeat.borders():
                 a = along.placed(t) / 2
@@ -934,20 +953,18 @@ class PatternCanvas(QAbstractScrollArea):
                 painter.drawLine(QLineF(self.to_view(x0, y0), self.to_view(x1, y1)))
 
     def _draw_open_repeats(self, painter: QPainter) -> None:
-        """Mark each open repeat: solid lines at its part's two ends, dashed where its copies meet."""
+        """Mark each open repeat: solid lines at its part's two ends, dashed where its copies meet, dotted where a
+        copy is cut (amendment 26), each across its own band."""
         view = self.display
-        p = view.project
         width = max(1.5, self.cell_px * 0.07)
-        for amap, across in ((view.across, True), (view.down, False)):
-            if amap.stretch is None:
-                continue
-            ends = (amap.stretch.start, amap.stretch.end)
-            for t in amap.borders():
+        for amap, across, first, stop in open_repeat_maps(view):
+            ends = amap.part_ends()
+            styles = [(t, Qt.PenStyle.SolidLine if t in ends else Qt.PenStyle.DashLine) for t in amap.borders()]
+            styles += [(t, Qt.PenStyle.DotLine) for t in amap.cuts()]
+            for t, style in styles:
                 a = t / 2
-                x0, y0, x1, y1 = (a, 0, a, p.height) if across else (0, a, p.width, a)
-                part = t in ends
-                painter.setPen(QPen(KEPT_REPEAT, width if part else width * 0.7,
-                                    Qt.PenStyle.SolidLine if part else Qt.PenStyle.DashLine))
+                x0, y0, x1, y1 = (a, first, a, stop) if across else (first, a, stop, a)
+                painter.setPen(QPen(KEPT_REPEAT, width if style is Qt.PenStyle.SolidLine else width * 0.7, style))
                 painter.drawLine(QLineF(self.to_view(x0, y0), self.to_view(x1, y1)))
 
     def brush_guides(self) -> list[QLineF]:
@@ -955,7 +972,7 @@ class PatternCanvas(QAbstractScrollArea):
         centre; none while the pattern is shown with an open repeat's copies, as the brush works on the grid drawn
         and the grid shown is another."""
         view = self.display
-        if self.brush is SymmetryBrush.OFF or view.across.stretch is not None or view.down.stretch is not None:
+        if self.brush is SymmetryBrush.OFF or view.is_stretched:
             return []
         p = self.project
         lines = [QLineF(x0, y0, x1, y1) for (x0, y0), (x1, y1) in self.brush.mirror_lines(p.width, p.height)]
@@ -979,16 +996,25 @@ class PatternCanvas(QAbstractScrollArea):
                 painter.drawLine(QLineF(a, b))
 
     def _draw_part_marks(self, painter: QPainter) -> None:
-        """Mark the two ends of the part of an open repeat being set up."""
-        axis, start, end = self.part_marks
+        """Mark the two ends of the part of an open repeat being set up, across its band of rows (columns) if it
+        has one, whose edges are dashed."""
+        axis, start, end, *rest = self.part_marks
         p = self.shown
         across = axis is RepeatAxis.ACROSS
-        painter.setPen(QPen(HIGHLIGHT, max(2.0, self.cell_px * 0.1)))
+        length, other = (p.width, p.height) if across else (p.height, p.width)
+        first, stop = (rest[0][0], rest[0][1] + 1) if rest else (0, other)
+        width = max(2.0, self.cell_px * 0.1)
+        painter.setPen(QPen(HIGHLIGHT, width))
         reach = 0.4
         for t in (start, end):
             a = t / 2
-            x0, y0, x1, y1 = (a, -reach, a, p.height + reach) if across else (-reach, a, p.width + reach, a)
+            x0, y0, x1, y1 = (a, first - reach, a, stop + reach) if across else (first - reach, a, stop + reach, a)
             painter.drawLine(QLineF(self.to_view(x0, y0), self.to_view(x1, y1)))
+        if (first, stop) != (0, other):
+            painter.setPen(QPen(HIGHLIGHT, max(1.0, width / 2), Qt.PenStyle.DashLine))
+            for c in (first, stop):
+                x0, y0, x1, y1 = (0, c, length, c) if across else (c, 0, c, length)
+                painter.drawLine(QLineF(self.to_view(x0, y0), self.to_view(x1, y1)))
 
     def _lines(self) -> dict[str, list[QLineF]]:
         """The replay's lines in grid units, by colour id (front stitches) and travel class, made once per replay."""

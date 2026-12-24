@@ -22,7 +22,15 @@ from stitchroute.core import serialization  # noqa: E402
 from stitchroute.core.errors import RoutingError  # noqa: E402
 from stitchroute.core.geometry import Diagonal, Hole, HolePair  # noqa: E402
 from stitchroute.core.invariants import validate_route  # noqa: E402
-from stitchroute.core.model import SYMBOL_SHAPES, Colour, OpenRepeatRouting, OrnamentKind, Project, Stretch  # noqa: E402
+from stitchroute.core.model import (  # noqa: E402
+    SYMBOL_SHAPES,
+    Colour,
+    OpenRepeatRouting,
+    OrnamentKind,
+    Project,
+    Stretch,
+    StretchAlign,
+)
 from stitchroute.editing import RepeatAxis, RepeatKind, SymmetryBrush  # noqa: E402
 from stitchroute.gui import route_panel  # noqa: E402
 from stitchroute.gui.canvas import Tool  # noqa: E402
@@ -801,6 +809,65 @@ def test_the_open_repeat_dialog_marks_the_part_and_keeps_it(window):
     w.undo_action.trigger()
     w.undo_action.trigger()
     assert w.project.stretches == (PART,) and w.canvas.shown.width == 12
+
+
+def test_the_open_repeat_dialog_keeps_bands_of_rows_at_one_length(window):
+    w = window
+    p = Project(6, 4, name="Bands", colours=[RED, BLUE])
+    for y, row in enumerate(("RBRBRB", "RBRBRB", "RRBRRB", "RRBRRB")):
+        for x, ch in enumerate(row):
+            p.set_cell(x, y, "red" if ch == "R" else "blue")
+    w.set_project(p)
+    w.canvas.set_zoom(30)
+    d = w.show_open_repeat_dialog()
+    d.cover_box.setCurrentIndex(1)
+    d.first_spin.setValue(1)
+    d.last_spin.setValue(2)
+    d.set_positions(0, 4)
+    d.fill_box.setCurrentIndex(1)
+    d.align_box.setCurrentIndex(d.align_box.findData(StretchAlign.CENTRE))
+    d.size_box.setCurrentIndex(d.size_box.findData("cells"))
+    d.length_spin.setValue(11)
+    assert w.canvas.part_marks == (RepeatAxis.ACROSS, 0, 4, (0, 1))
+    assert d.summary.text() == (
+        "The part (rows 1 to 2) is 2 cells long. Repeated, it takes 11 cells: 5 periods of 2 cells and 1 more; the"
+        " pattern is 11 cells wide as stitched."
+    )
+    assert d.size_text.text() == "= 2.0 cm on 14-count fabric"
+    d.keep_button.click()
+    first = Stretch(RepeatAxis.ACROSS, RepeatKind.CLEAN, 0, 4, None, (0, 1), (0, 12), StretchAlign.CENTRE, 11)
+    assert w.project.stretches == (first,) and w.canvas.shown.width == 11
+    assert w.statusBar().currentMessage().startswith("Open repeat left and right, rows 1 to 2: cut where the length")
+
+    d = w.show_open_repeat_dialog()  # opens on the first band
+    assert d.band == (0, 1) and d.kept() == first and d.forget_button.isEnabled() and not d.keep_button.isEnabled()
+    d.first_spin.setValue(3)
+    d.last_spin.setValue(4)
+    assert d.kept() is None and not d.forget_button.isEnabled()
+    d.set_positions(0, 6)
+    d.size_box.setCurrentIndex(d.size_box.findData("cm"))
+    d.cm_spin.setValue(2.5)
+    assert d.length_spin.value() == 14 and d.size_text.text() == "= 14 cells on 14-count fabric"
+    assert d.summary.text().endswith("The other bands across are stretched to 14 cells too.")
+    d.keep_button.click()
+    second = Stretch(RepeatAxis.ACROSS, RepeatKind.CLEAN, 0, 6, None, (2, 3), (0, 12), StretchAlign.CENTRE, 14)
+    assert w.project.stretches == (first.with_length(14), second) and w.canvas.shown.width == 14
+    assert crosses(w)[(1, 0)] == "blue"
+    click_cell(w, 13, 0)  # a copy of column 2 in the first band
+    assert crosses(w)[(1, 0)] == "red"
+    w.undo_action.trigger()
+
+    d = w.show_open_repeat_dialog()
+    d.cover_box.setCurrentIndex(0)  # every row: would replace both bands
+    assert d.kept() is None
+    d.cover_box.setCurrentIndex(1)
+    d.first_spin.setValue(3)
+    d.last_spin.setValue(4)
+    d.forget_button.click()
+    assert w.project.stretches == (first.with_length(14),)
+    assert w.statusBar().currentMessage() == "The open repeat of rows 3 to 4 is forgotten; the part stays as drawn."
+    w.undo_action.trigger()
+    assert w.project.stretches == (first.with_length(14), second)
 
 
 def test_the_route_the_replay_and_the_pdf_follow_the_stitched_pattern(qtbot, window, tmp_path):

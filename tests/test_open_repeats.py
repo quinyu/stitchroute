@@ -120,8 +120,8 @@ def test_an_open_repeat_is_checked():
     with pytest.raises(ModelError, match="appears 1 to 999 times"):
         Stretch(DOWN, CLEAN, 0, 2, 0)
     s = Stretch(ACROSS, FLIPPED, 1, 5)
-    assert (s.copies, s.span, s.period, s.inserted) == (3, 4, 8, 8)
-    assert Stretch(ACROSS, CLEAN, 2, 8, 4).inserted == 9
+    assert (s.copies, s.span, s.period, s.inserted(3)) == (3, 4, 8, 8)
+    assert Stretch(ACROSS, CLEAN, 2, 8, 4).inserted(4) == 9
 
 
 def test_a_project_keeps_one_open_repeat_each_way_and_only_ones_that_fit():
@@ -161,7 +161,7 @@ def test_the_axis_map_follows_the_editors_repeats():
     clean = AxisMap(Stretch(ACROSS, CLEAN, 2, 6, 3), 5)  # part: columns 1-2; after it: columns 3-4
     assert clean.size == 9 and clean.added == 8
     assert [clean.cell_source(i) for i in range(9)] == [0, 1, 2, 1, 2, 1, 2, 3, 4]
-    assert [clean.copy_at(2 * i + 1) for i in range(9)] == [None, None, None, 1, 1, 2, 2, None, None]
+    assert [clean.is_copy(i) for i in range(9)] == [False] * 3 + [True] * 4 + [False] * 2
     assert [clean.display_cell(i) for i in range(5)] == [0, 1, 2, 7, 8]
     assert clean.band() == (1, 7)
     flipped = AxisMap(Stretch(DOWN, FLIPPED, 2, 6, 2), 4)
@@ -243,7 +243,7 @@ def test_every_cell_and_line_shown_maps_back_to_what_it_repeats():
     p.add_ornament(Ornament("o2", OrnamentKind.DIAGONAL, "black", Hole(2, 1), Hole(3, 2)))
     p.add_ornament(Ornament("o3", OrnamentKind.DIAGONAL, "black", Hole(3, 1), Hole(4, 2)))
     st = stretched(p, bands=False)
-    assert st.bands == () and st.across.copy_cells() == (3, 7) and st.down.copy_cells() is None
+    assert st.bands == () and st.across.copy_ranges() == [(3, 7)] and st.down.copy_ranges() == []
     assert st.across.borders() == [2, 6, 10, 14]  # the part's two ends, then where its copies meet
     for y in range(st.project.height):
         for x in range(st.project.width):

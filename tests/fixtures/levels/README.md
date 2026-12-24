@@ -162,9 +162,10 @@ beside 18), 108's edges (4 beside 16) and 112's ladder (2 beside 22) divide thei
 chart draws it, none as an open repeat: one open repeat takes every column, so 10's strips would line up only every
 1716 rows, 16's every 60, 25's every 120, 34's every 114, 38's and 42's every 84, 44's, 49's and 56's every 48, 47's
 every 70, 55's and 63's every 56, 62's every 240, 64's every 420, 65's every 60, 66's every 360, 104's every 84, 106's
-every 36 and 107's every 84 columns (an open repeat for each strip is for later). Most are mirrored left to right, a
-few exactly, and the router works some of their blocks as their mirror images (amendment 25); where a pattern or a
-strip of one repeats exactly at least twice within what is drawn, it also copies the route along the period.
+every 36 and 107's every 84 columns (open repeats of single bands, amendment 26, can now give each strip its own; the
+files keep the charts as drawn). Most are mirrored left to right, a few exactly, and the router works some of their
+blocks as their mirror images (amendment 25); where a pattern or a strip of one repeats exactly at least twice within
+what is drawn, it also copies the route along the period.
 
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
@@ -299,10 +300,11 @@ Narodni vyshyvky. It is made of bands of rows, one above another, parted by red 
 lengths: a top band of black crowns over red blocks set between them, every 4 columns, and below it a field of stars
 and a band of diamonds, every 30; the chart seems to draw one period of these two, from one of their mirror lines, x =
 0, past the other, x = 15. So one open repeat across it would repeat only every 60 columns ("That pesky little top row
-would make this a large length"), and it is kept as drawn, not as an open repeat (an open repeat for each band is for
-later). The user also sent a photograph of the cloth itself, which is not kept: the pattern is stitched across both
-ends of a towel, with lace below it, and it has two diamonds to each star, as the chart has; it is too coarse to show
-single crosses, and does not reach the towel's sides, where the bands end.
+would make this a large length"), and it is kept as drawn, not as an open repeat (amendment 26 gives each band an open
+repeat of its own: the tests stretch it so, centred, to 31, 61 and 91 columns, every row then mirrored about the
+middle and the crowns whole at both ends). The user also sent a photograph of the cloth itself, which is not kept: the
+pattern is stitched across both ends of a towel, with lace below it, and it has two diamonds to each star, as the
+chart has; it is too coarse to show single crosses, and does not reach the towel's sides, where the bands end.
 
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
