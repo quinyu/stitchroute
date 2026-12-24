@@ -473,6 +473,34 @@ step with the repeat as the book has it: (53, 12), (54, 12), (52, 13) and (53, 1
 empty. The doubtful cells, pattern 12's (40, 52) and (82, 52) and pattern 13's (54, 6), are white, as the book and the
 repeats have them.
 
+Page 4's redrawn chart, 785 x 479 pixels, was read the same way. Three bands stand on it, one under another: red
+stripes between blue borders (15); blue branches with red leaves and berries, and under them a strip of red and blue
+pairs (16); and a wide blue zigzag with red sprigs and blue stems in the triangles above and below it, among blue
+curls (17). The book's red prints 1 to 4 pixels left of its blue, and in pattern 17 also 2 pixels above it, under half
+a cell; in pattern 15 it spreads about 1.5 pixels into the white on either side, so that its stripes look wider than
+they are, and the redrawn chart is right. The odd places were called out first and settled as suggested, at the user's
+word. In pattern 15 the top two blue lines, y = 0 and 3, end a column short of the other two on both charts; (152, 0)
+and (152, 3) are blue, so that all four end together. In pattern 16 the redrawn chart has a red cross at (21, 7) that
+the book lacks, and so has each of its five copies every 24 columns; (21, 7), (45, 7), (69, 7), (93, 7), (117, 7) and
+(141, 7) are empty. In pattern 17 the middle part under the zigzag's peak, a trapezoid on rows 5 to 28 from x = 74 − y
+to x = y + 78, is drawn turned over left to right on both charts, as the user saw; it is turned back about x = 76,
+which changes 386 cells, so that the band is turned upside down every 40 columns and repeats every 80. The red cross
+at (45, 20), which none of the figure's other copies has, is removed.
+
+The book draws 25 blue curls, small spirals of line, in the white of pattern 17; the redrawn chart traces them through
+cells, and those 81 cells, the only doubtful ones on the page, are white. At the user's word the curls are kept as
+lines in the blue, about as curvy as the book draws them, in one shape pooled from all of them that repeats with the
+band. Turned upside down every 40 columns, each curl is a copy of one of seven in the band's first 40 columns. On the
+book's page, its crosses masked, each copy was turned or mirrored to a common orientation, as its spiral's sense and
+opening show, aligned to an eighth of a cell, and all 25 were averaged. A path of single steps along cell edges and
+cell diagonals was fitted to the averaged curl's centreline by least squares, with a price on each step: an octagonal
+loop 3 cells across, opening into a tip of two steps that turns inward, 9 steps in all. Each of the seven curls is
+that path turned or mirrored as its copies are, at the whole cell where most of it lies on the book's ink, even the
+one that the book draws smaller; where the book's outer arm ends against a cross, in three of them, the path ends a
+step short, against it, and two get the tails of two steps that the book draws them with. Every copy is the exact
+image of its curl under the band's turn, so the curls repeat with the band, and one copy that the book leaves out, its
+holes at x = 145 to 148, y = 16 to 19, is added. No line crosses or runs along a cross, and no cell has two diagonals.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Risunki 1 | 65 x 40 | blue 493, red 57 | no | a corner of a key border along the top and down the left, red bars in the keys and a red square in the corner; the top arm repeats every 26 columns, and the left arm is the top turned about the corner's diagonal, cut after two keys, its lowest key as the redrawn chart has it, at the user's word; 10 threads |
@@ -489,3 +517,6 @@ repeats have them.
 | Risunki 12 | 103 x 62 | red 979, blue 858, green 161 | no | a corner of a border along the bottom and up the left: red arches about blue T-shapes and green bars, every 21 columns, a blue hammer and sickle in a red frame in the corner square, and a blue edge with green dashes outside; the upright half made the bottom half's mirror image about the corner's diagonal, at the user's word, the hammer and sickle as drawn; 94 threads |
 | Risunki 13 | 77 x 22 | blue 304, red 182, green 174 | no | red flowers between blue bell-like shapes and green stems, every 34 columns, between blue edges with green zigzags that repeat every 10; the ends as drawn; the router copies routes along both repeats; 27 threads |
 | Risunki 14 | 55 x 17 | red 182, green 114, blue 99 | no | red flowers with blue centres between green swirls, every 38 columns, each second flower and swirl the first's mirror image top to bottom, between blue dotted edges that repeat every 4; the flowers' extra crosses removed and a stem put in step, at the user's word; the router copies routes along the repeats; 23 threads |
+| Risunki 15 | 153 x 17 | blue 764, red 612 | no | red stripes two crosses wide slanting down to the right every 4 columns, joined at the top and the bottom in turn, between blue borders of two lines with two rows of dots between them; the top lines lengthened by a column, at the user's word; repeats every 8 columns; the router works the bottom border as the top's mirror image; 4 threads |
+| Risunki 16 | 151 x 25 | blue 952, red 600 | no | blue branches with red leaves and berries, every 24 columns, between blue lines, and under them a strip of red and blue pairs every 8; a red cross the book lacks removed from each repeat, at the user's word; repeats every 24 columns, and the router copies its route along the repeats; 86 threads |
+| Risunki 17 | 152 x 29 | blue 1422, red 577 | no | a wide blue zigzag with red sprigs and blue stems in the triangles above and below it, turned upside down every 40 columns, so that it repeats every 80; the middle part, drawn turned over, turned back and a stray red cross removed, at the user's word; 26 blue curls in lines, 108 diagonal and 131 straight, of one shape pooled from the book's and repeating with the band, one the book leaves out added; 63 threads |
