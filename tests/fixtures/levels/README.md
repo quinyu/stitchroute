@@ -425,6 +425,27 @@ the pattern is 39 rows tall, not 38, and its left arm is the bottom arm turned a
 that bar. Each pattern was then written as a picture at one pixel a cross and made into a project with `import-picture
 --crop`.
 
+Page 2's redrawn chart, 870 x 514 pixels, was read the same way. It holds three bands across the whole of the book's
+grid, 170 columns: blue bellflowers on a winding red stem with green leaves (7); red roses and a blue pansy among
+green leaves between two blue lines, chequered on their inner sides, which belong to it, at the user's word (8); and
+bunches of blue grapes under red arches with green leaves (9). The column either side of the grid, empty on the
+redrawn chart, is margin, where the book's colours only spill over. The book's red and green print 2 to 4 pixels below
+its blue, under half a cell, and at most 2 pixels across; each lies within about a quarter of a cell of the printed
+grid, and the redrawn chart has every colour in the right cells against the others, no colour or part of one a row or
+column off. Its few slips of colour were corrected, as the user asked, where the book and the repeats agree: in
+pattern 7 the right bellflower's green cap, drawn red at (162 to 165, 2), is green, and the red at (166, 3) goes;
+(147, 14), blue where the red stem meets the flower, is red; (137, 15) is red and (2, 16) green. The other odd places
+were called out first and settled as suggested, at the user's word. In pattern 7 the middle bellflower's white slit
+lies a cell left of the other two's and (90, 10) is blue where they have white, and the right one has a white cross at
+(158, 8) where they have blue, on both charts; both are made like the left one. In pattern 8, where the redrawn chart
+departs from both the book and the other rose, it follows the book: the right rose's top notch, (124, 7), (125, 7) and
+(124, 8), and (7, 26) are red, (55, 28) and (169, 33) green, and (55, 17), (3, 24), (2, 31) and (4, 31) empty; the 14
+leaf cells in which the two roses still differ, on both charts, are kept as drawn. In the pansy, drawn once, the user
+ruled (83, 28) blue and the green crosses at (66, 22) and (72, 33) removed, as the book has them. In pattern 9 the
+first leaf and the red line under it, x = 0 to 22, stand a cell right of where the repeat of 49 puts them, on both
+charts, the red curl beside them in step; they are put in step, the edge cutting off the leaf's first column; and the
+first and third bunches lose the grape crosses the others lack, at (31, 16), (31, 17) and (131, 8).
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Risunki 1 | 65 x 40 | blue 493, red 57 | no | a corner of a key border along the top and down the left, red bars in the keys and a red square in the corner; the top arm repeats every 26 columns, and the left arm is the top turned about the corner's diagonal, cut after two keys, its lowest key as the redrawn chart has it, at the user's word; 10 threads |
@@ -433,3 +454,6 @@ that bar. Each pattern was then written as a picture at one pixel a cross and ma
 | Risunki 4 | 27 x 57 | red 532, blue 367, yellow 100 | no | an upright band between red lines: red and blue figures about a pinwheel of blue and yellow triangles, a unit every 26 rows, and between units a blue bar with yellow triangles above it and red below, or the other way round, in turn, so that the band repeats every 52 rows; mirrored left to right about x = 13 but for the pinwheel, whose blue and yellow trade places (40 crosses a side); cut through a unit at both ends; the router copies the blue's route every 26 rows and works some of the red's blocks as their mirror images; 37 threads |
 | Risunki 5 | 43 x 39 | blue 333, red 124 | no | a corner of a key border along the bottom and up the left, red squares in the keys; the bottom arm repeats every 18 columns, and the left arm is the bottom turned about the corner's diagonal, ended by a closing bar; its top key, a row short on both charts, made like the others, at the user's word; 11 threads |
 | Risunki 6 | 93 x 24 | blue 291, green 220, red 116 | no | a vine between two blue lines: a blue zigzag stem with red berries on green leaves above and below it in turn, every 16 columns; the first three repeats put in step, at the user's word, the left end as drawn; the router copies the blue's and the green's route every 16 columns; 32 threads |
+| Risunki 7 | 170 x 20 | blue 450, green 398, red 337 | no | blue bellflowers with green caps hanging from a red stem that winds in arches and curls into loops, with green leaves, every 60 columns; the right bellflower's cap and a few cells corrected, and the middle and right bellflowers made like the left, at the user's word; repeats every 60 columns exactly, and the router copies its route along the repeat; 36 threads |
+| Risunki 8 | 170 x 41 | green 1316, blue 1104, red 1021 | no | red roses with red buds, a blue pansy and a small blue flower among green leaves and stems, between two blue lines chequered on their inner sides; the roses repeat every 107 columns, the pansy is drawn once, and the two roses' leaves differ in 14 cells, as both charts draw them; the cells the redrawn chart misread corrected after the book, the pansy's at the user's word; the router works two blocks of the blue lines as the mirror images of the other line's; 50 threads |
+| Risunki 9 | 170 x 20 | green 829, red 540, blue 399 | no | bunches of blue grapes under red arches, green vine leaves between the arches and small red curls at their feet, every 49 columns; the first leaf put in step and three grape crosses removed, at the user's word; repeats every 49 columns exactly, and the router copies its route along the repeat; 22 threads |
