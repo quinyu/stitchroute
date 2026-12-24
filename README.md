@@ -207,7 +207,7 @@ src/stitchroute/
   cli.py           python -m stitchroute.cli validate | route | export-pdf | import-picture
 tests/
   fixtures/        text-grid fixtures and the project JSON generated from them
-    levels/        the user's own levels: twelve runners as open repeats, twenty-one motifs, four Gyergyói and forty-one Ukrainian patterns (see its README)
+    levels/        the user's own levels: twelve runners as open repeats, twenty-one motifs, four Gyergyói and fifty-one Ukrainian patterns (see its README)
 tools/
   text_fixtures.py        text grid -> project JSON (checks size and alphabet, uses the serializer)
   make_three_cherries.py  regenerates tests/fixtures/three_cherries.json
