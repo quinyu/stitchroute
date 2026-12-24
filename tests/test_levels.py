@@ -1,6 +1,6 @@
 """The user's own levels (SPEC amendment 21): runners kept as open repeats in their smallest form, motifs, the
 twelve signs of the zodiac among them, Hungarian Gyergyói patterns imported from the user's pictures
-(amendment 23), and Ukrainian patterns read off redrawn charts of seven pages of a book of 1930. Each routes validly, every stitch once, at no more than it did when it was
+(amendment 23), and Ukrainian patterns read off redrawn charts of eight pages of a book of 1930. Each routes validly, every stitch once, at no more than it did when it was
 added; each runner is drawn in its smallest form; the mirrored motifs, six florets among them, are found mirrored;
 mirror lanes lay black on one runner at the least it could cost.
 
@@ -119,6 +119,15 @@ COSTS = {
     "Narodni_vyshyvky_57": {"black": 1492, "red": 2047},
     "Narodni_vyshyvky_58": {"black": 821, "red": 740},
     "Narodni_vyshyvky_59": {"black": 1173, "red": 1907},
+    "Narodni_vyshyvky_60": {"black": 1328, "red": 945},
+    "Narodni_vyshyvky_61": {"black": 1311, "red": 537},
+    "Narodni_vyshyvky_62": {"black": 1943, "red": 1295},
+    "Narodni_vyshyvky_63": {"black": 903, "red": 606},
+    "Narodni_vyshyvky_64": {"black": 2667, "red": 1669},
+    "Narodni_vyshyvky_65": {"black": 644, "red": 774},
+    "Narodni_vyshyvky_66": {"black": 2776, "red": 2361},
+    "Narodni_vyshyvky_67": {"black": 539, "red": 313},
+    "Narodni_vyshyvky_68": {"black": 789, "red": 1248},
     "Pisces": {"black": 518},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},

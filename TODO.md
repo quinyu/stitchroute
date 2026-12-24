@@ -106,8 +106,8 @@ its choices listed in amendment 7.
   The user's twelve runners (in compact form) and twenty-one motifs, the
   twelve signs of the zodiac and six florets among them, kept as test fixtures in
   `tests/fixtures/levels`, with four Gyergyói patterns imported from
-  pictures (amendment 23) and fifty-nine Ukrainian ones read off redrawn
-  charts of seven pages of a book of 1930 (Narodni vyshyvky).
+  pictures (amendment 23) and sixty-eight Ukrainian ones read off redrawn
+  charts of eight pages of a book of 1930 (Narodni vyshyvky).
 - [ ] Amendment 21, not yet: small closed pieces beside the strands are
   lanes of their own with a thread break every period; joining them to the
   strands might cost less, with fewer lane ends at the end pieces.
@@ -227,9 +227,13 @@ Deferred in `SPEC.md` or the briefs, with no milestone yet:
   a field of about 42; Narodni vyshyvky 42's left border every 6 rows
   beside a field of 28, 44's and 49's strips every 6 beside fields of 16,
   and 47's every 5 beside one of 14; Narodni vyshyvky 55's strip every 8
-  rows beside a field of 14, and 56's every 6 beside one of about 16.
+  rows beside a field of 14, and 56's every 6 beside one of about 16;
+  Narodni vyshyvky 62's braid every 5 rows beside a field of 48, 63's
+  strip every 8 beside one of 14, 64's borders every 10 and 6 beside one
+  of 28, 65's diamonds every 12 beside tulips every 10, touching them,
+  and 66's braid every 18 beside a field of 40.
 - Half-drop repeats: a field that repeats along two slanting shifts at
-  once, as Narodni vyshyvky 2, 12, 17 and 54 do (54's every 25 rows down
+  once, as Narodni vyshyvky 2, 12, 17, 54 and 66 do (54's every 25 rows down
   and 25 columns across, so every 50 rows straight down, in 56 rows).
   Detection takes one shift at a time and asks it to repeat every cross
   (the two-period rule), which neither slanting shift does on its own, and
