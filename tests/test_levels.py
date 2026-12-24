@@ -1,6 +1,6 @@
 """The user's own levels (SPEC amendment 21): runners kept as open repeats in their smallest form, motifs, the
 twelve signs of the zodiac among them, Hungarian Gyergyói patterns imported from the user's pictures
-(amendment 23), and Ukrainian patterns read off redrawn charts of eight pages of a book of 1930. Each routes validly, every stitch once, at no more than it did when it was
+(amendment 23), and Ukrainian patterns read off redrawn charts of nine pages of a book of 1930. Each routes validly, every stitch once, at no more than it did when it was
 added; each runner is drawn in its smallest form; the mirrored motifs, six florets among them, are found mirrored;
 mirror lanes lay black on one runner at the least it could cost.
 
@@ -128,6 +128,30 @@ COSTS = {
     "Narodni_vyshyvky_66": {"black": 2776, "red": 2361},
     "Narodni_vyshyvky_67": {"black": 539, "red": 313},
     "Narodni_vyshyvky_68": {"black": 789, "red": 1248},
+    "Narodni_vyshyvky_69": {"red": 552},
+    "Narodni_vyshyvky_70": {"red": 509},
+    "Narodni_vyshyvky_71": {"red": 519},
+    "Narodni_vyshyvky_72": {"red": 454},
+    "Narodni_vyshyvky_73": {"red": 543},
+    "Narodni_vyshyvky_74": {"red": 470},
+    "Narodni_vyshyvky_75": {"red": 680},
+    "Narodni_vyshyvky_76": {"red": 502},
+    "Narodni_vyshyvky_77": {"red": 323},
+    "Narodni_vyshyvky_78": {"red": 510},
+    "Narodni_vyshyvky_79": {"red": 493},
+    "Narodni_vyshyvky_80": {"red": 511},
+    "Narodni_vyshyvky_81": {"red": 710},
+    "Narodni_vyshyvky_82": {"red": 503},
+    "Narodni_vyshyvky_83": {"red": 432},
+    "Narodni_vyshyvky_84": {"red": 486},
+    "Narodni_vyshyvky_85": {"red": 445},
+    "Narodni_vyshyvky_86": {"red": 459},
+    "Narodni_vyshyvky_87": {"red": 506},
+    "Narodni_vyshyvky_88": {"red": 471},
+    "Narodni_vyshyvky_89": {"red": 534},
+    "Narodni_vyshyvky_90": {"red": 520},
+    "Narodni_vyshyvky_91": {"red": 509},
+    "Narodni_vyshyvky_92": {"red": 428},
     "Pisces": {"black": 518},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
