@@ -3,8 +3,8 @@
 The user's own designs, added at the user's word for later use, further testing and reference (SPEC amendment 21):
 twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the zodiac,
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
-thirty-three Ukrainian patterns from a book of 1930, read off redrawn charts of four of its pages.
-`tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
+forty-one Ukrainian patterns from a book of 1930, read off redrawn charts of five of its pages. `tests/test_levels.py`
+routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
 the default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code,
@@ -99,28 +99,30 @@ drawn.
 ## Narodni vyshyvky
 
 Ukrainian patterns from the book Народні вишивки (Narodni vyshyvky, "Folk embroideries"), published by Rusalka in Lviv
-in 1930: 1 to 7, 8 to 15, 16 to 23 and 24 to 33 from four of its pages, each signed "Рисував Ф. Гриневич" (drawn by F.
-Hrynevych). For each page the user supplied a redrawn chart, drawn about 9.5 pixels a cell over a printed grid, which
-`import-picture` does not read, and the book's original scan, to tell the colours apart where the redrawn chart leaves
-them in doubt. Each cell of the redrawn chart was read as black, red or empty; the thin lines across some empty cells
-are the chart's layout lines, not stitches, as the user said. The red of the second to fourth charts is dark, so a
-stitched cell there was taken as red or black by the hue of its pixels, not their brightness. Five cells read nearly
-even, and all five were taken as black: one in the zigzag of black crosses down the red stripe of 15's right border,
-as the zigzag runs, and two in 20's star panel, one in a stem of 23 and one in the red of 31, as their mirror images
-are. One of the two hollow red squares down the middle of 25 has a black centre on the book's page and the other none;
-the user took the black for a mistake, and both are left blank, as the redrawn chart has them. Each pattern was then
-written as a picture at one pixel a cross and made into a project with `import-picture --crop`, black first. Black is
-DMC 310 and red DMC 321, at the user's word. The patterns are numbered in each chart's order, the top row left to
-right, then the bottom row; the numbers are not the book's. The patterns stand five or more columns apart, and six
-have strips one column apart that are part of them: the red fringe beside 3, beyond a second black line, as the book's
-page shows, and, at the user's word, 10's clover leaves and butterfly, 16's tulips and diamonds, the narrow strip
-beside 20's stars, 25's flowers beside its diamonds and 30's flowers beside its lattice. Of these, 10's, 16's and 25's
-strips repeat at different lengths, 33 rows and 52 (as the user counted), 12 and 10, and 10 and about 24, while both
-of 30's repeat about every 24 rows. Each is kept as the chart draws it, none as an open repeat: one open repeat takes
-every column, so 10's strips would line up only every 1716 rows, 16's every 60 and 25's every 120 (an open repeat for
-each strip is for later). Most are mirrored left to right, a few exactly, and the router works some of their blocks as
-their mirror images (amendment 25); where a pattern or a strip of one repeats exactly at least twice within what is
-drawn, it also copies the route along the period.
+in 1930: 1 to 7, 8 to 15, 16 to 23, 24 to 33 and 34 to 41 from five of its pages, each signed "Рисував Ф. Гриневич"
+(drawn by F. Hrynevych). For each page the user supplied a redrawn chart, drawn about 9.5 pixels a cell over a printed
+grid, which `import-picture` does not read, and the book's original scan, to tell the colours apart where the redrawn
+chart leaves them in doubt. Each cell of the redrawn chart was read as black, red or empty; the thin lines across some
+empty cells are the chart's layout lines, not stitches, as the user said. The red of the second to fifth charts is
+dark, so a stitched cell there was taken as red or black by the hue of its pixels, not their brightness. Five cells
+read nearly even, and all five were taken as black: one in the zigzag of black crosses down the red stripe of 15's
+right border, as the zigzag runs, and two in 20's star panel, one in a stem of 23 and one in the red of 31, as their
+mirror images are. One of the two hollow red squares down the middle of 25 has a black centre on the book's page and
+the other none; the user took the black for a mistake, and both are left blank, as the redrawn chart has them. Each
+pattern was then written as a picture at one pixel a cross and made into a project with `import-picture --crop`, black
+first. Black is DMC 310 and red DMC 321, at the user's word. The patterns are numbered in each chart's order, the top
+row left to right, then the bottom row; the numbers are not the book's. The patterns stand five or more columns apart,
+and eight have strips beside their fields that are part of them: the red fringe beside 3, beyond a second black line,
+as the book's page shows, and, at the user's word, 10's clover leaves and butterfly, 16's tulips and diamonds, the
+narrow strip beside 20's stars, 25's flowers beside its diamonds, 30's flowers beside its lattice, 34's two borders of
+red sprigs and 38's strip of red squares, the last touching its field. Of these, 10's, 16's, 25's, 34's and 38's
+strips repeat at different lengths from what they stand beside, 33 rows and 52 (as the user counted), 12 and 10, 10
+and about 24, 6 and about 38, and 4 and about 42, while both of 30's repeat about every 24 rows; 41's meander border,
+every 8 rows, fits its field's 16. Each is kept as the chart draws it, none as an open repeat: one open repeat takes
+every column, so 10's strips would line up only every 1716 rows, 16's every 60, 25's every 120, 34's every 114 and
+38's every 84 (an open repeat for each strip is for later). Most are mirrored left to right, a few exactly, and the
+router works some of their blocks as their mirror images (amendment 25); where a pattern or a strip of one repeats
+exactly at least twice within what is drawn, it also copies the route along the period.
 
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
@@ -157,3 +159,11 @@ drawn, it also copies the route along the period.
 | Narodni vyshyvky 31 | 25 x 56 | black 319, red 588 | no | red snowflakes about black rings in a lattice of red, and a black line down each side; mirrored left to right but for 3 crosses; repeats every 22 rows but for 4 cells, and the router copies parts of its route along them; mirror copies of 32 crosses; 15 threads |
 | Narodni vyshyvky 32 | 14 x 56 | black 260, red 376 | left to right | a red band set with small black squares in white frames, a red cross between each four, and black edges; repeats every 12 rows exactly, and the router copies its route along them; mirror copies of 17 crosses; 21 threads |
 | Narodni vyshyvky 33 | 15 x 56 | black 303, red 203 | left to right | red flowers crossed by black, black corner pieces about them, one every 12 rows, between black lines with toothed brackets; repeats every 12 rows but for 1 cell, and the router copies its route along them; 15 threads |
+| Narodni vyshyvky 34 | 49 x 56 | black 593, red 656 | left to right | a red star about a red and black ring, black snowflakes about it, and red and black corner pieces above and below, between black lines, with a border of red sprigs outside each line, every 6 rows; the field repeats about every 38 rows (4 cells off), and the router copies the borders' route every 6 rows; mirror copies of 247 crosses, the black; 46 threads |
+| Narodni vyshyvky 35 | 37 x 56 | black 610, red 439 | left to right | red flowers of eight petals about black snowflakes in a lattice of small black crosses, red and black figures at the sides, and a black line down each side; repeats every 32 rows exactly (24 rows drawn twice); mirror copies of 441 crosses; 35 threads |
+| Narodni vyshyvky 36 | 27 x 56 | black 488, red 389 | left to right | red and black rosettes in a lattice of black diagonals, red figures at the sides, and a black line down each side; repeats every 20 rows exactly (36 rows drawn twice), and the router copies its route along them; 37 threads |
+| Narodni vyshyvky 37 | 30 x 56 | black 503, red 419 | no | a black stem zigzagging down with black and red sprigs branching from it, red flowers on the right, and a red and a black line down the left side only; repeats every 12 rows but for 2 cells in its last rows, and the router copies its route along them; its black is one thread; 13 threads |
+| Narodni vyshyvky 38 | 49 x 56 | black 688, red 975 | no | a large star of black and red leaves at the centre, red hooks and small black crosses about it, a strip of hollow red squares down the left, every 4 rows, touching the field, and a red line down the right; the field mirrored left to right but for 58 crosses and repeating about every 42 rows (8 cells off); mirror copies of 573 crosses; 58 threads |
+| Narodni vyshyvky 39 | 37 x 56 | black 762, red 686 | left to right | an eight-sided frame of red and black about a red square, diamonds of black and red lattice above and below, red crosses, and a black line down each side; repeats every 32 rows exactly (24 rows drawn twice); mirror copies of 435 crosses, the red top to bottom; 46 threads |
+| Narodni vyshyvky 40 | 27 x 56 | black 539, red 522 | left to right | red stars of eight petals about black and white centres, red leaves, black brackets at the sides, and a black line down each side; repeats every 24 rows but for 3 cells in its last rows, and the router copies parts of its route along them; mirror copies of 245 crosses, the red; 27 threads |
+| Narodni vyshyvky 41 | 30 x 56 | black 596, red 357 | no | black-framed red diamonds with red centres, red sprigs and black figures between them, and down the left a meander of black squares between a red and a black line, every 8 rows; repeats every 16 rows exactly, and the router copies its route along them; 24 threads |
