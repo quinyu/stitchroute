@@ -4,13 +4,14 @@ The user's own designs, added at the user's word for later use, further testing 
 twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the zodiac,
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
-of eleven of its pages, five patterns from a book titled Russian Rushnik and the Jabberwock, each read off a chart.
-`tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
+of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock and patterns from a book of
+1938, Risunki, each read off a chart. `tests/test_levels.py` routes each one and holds it to the cost it had when it
+was added.
 
-All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
-the default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code,
-Virgo's colour change costs 3 (it has one colour, so that changes nothing), gyergyoi 02 is pink-red, Anchor 28,
-and gyergyoi 03 blue, DMC 30 (see below).
+All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
+default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code, Virgo's
+colour change costs 3 (it has one colour, so that changes nothing), gyergyoi 02 is pink-red, Anchor 28, gyergyoi 03
+blue, DMC 30, and Russian Rushnik 5 and the Risunki patterns have colours of their own (see below).
 
 ## Runners
 
@@ -384,3 +385,51 @@ Narodni vyshyvky. It is the largest of the levels in one colour, 5698 crosses, a
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Jabberwock | 120 x 117 | red 5698 | no | two wings of slanting feathers, white squares in their upper parts and white pluses in their lower; a fan of fingers or feathers at the right; at the left what looks like a sword's hilt and guard, mirrored about its middle row; a sprig of small crosses on a diagonal stem between the wings and the fan; slanting limbs below; the body and the fan filled with white pluses, a striped column between them; the cross (72, 99), red on the chart, white at the user's word; 26 threads |
+
+## Risunki
+
+Patterns from a book of 1938, "Рисунки для вышивок" (Designs for embroidery), issue 1, named Risunki at the user's
+word and numbered in chart order from its first page inside, the cover's rose border not among them. As for Narodni
+vyshyvky, the user sends each page twice, the book's page and a redrawn chart of it, and the cells are read off the
+redrawn chart, the book's page settling doubtful ones. The book is printed in four colours whose plates are out of
+register in places, its green and red overprinting a dark brown where they meet. The flosses are the user's choice, to
+be kept for the rest of the book as far as possible: blue #6085b8, DMC 334 Baby Blue – Medium, Anchor 977; red
+#bd1136, DMC 321, Anchor 47, as for the other books; green #36b26b, DMC 912 Emerald Green – Light, Anchor 209; and
+yellow #fdd769, DMC 743 Yellow – Medium, Anchor 302.
+
+Page 1's redrawn chart is 875 x 494 pixels, drawn 5 pixels a cell, in blue, red, green and yellow on white. Each cell
+was read by the mean colour of its inner 4 x 4 pixels as the nearest of white, blue (#486498), red (#b9190f), green
+(#588c50) and yellow (#f0c828), and as in doubt where none was within 60 of it. Six patterns stand on the page,
+numbered by their top edges and then from the left: a corner of a key border at the top left, a band of squares at the
+top right, a band of flowers, an upright band at the right, a corner of another key border at the bottom left and a
+band of a vine. Before anything was made their odd places were called out, and each was settled as suggested, at the
+user's word; coordinates count from 0 at the top left of each pattern. In pattern 1 the book's page draws the left
+arm's lowest key about a row shorter, ending the arm at y = 38; the redrawn chart's, kept, ends it at y = 39, so that
+the left arm is the top arm turned about the corner's diagonal. In pattern 2 the book's page has a white square of 2 x
+2 cells on rows 8 and 9 every 8 columns, at x = 4, 12 and so on to 92; the redrawn chart leaves out every other one,
+and those at x = 12, 28, 44, 60, 76 and 92 are white, as the book has them. In pattern 3 the first repeat, x = 0 to
+23, has its stem, leaves and lower flower a cell left and a row up of where the repeat of 24 puts them; they are put
+in step, as the third repeat has them, and the stem's cross at (24, 17), missing where the first repeat meets the
+second, is filled; the last upper leaf, a cell right and a row down and over the stem at (84, 12), is put in step too.
+Both ends are kept as drawn, without the parts of flowers the edges would cut. In pattern 6 the first two repeats, x =
+0 to 31, stand a cell left and a row up of the rest, the third changing over midway; they are put in step with the
+repeat of 16, the left end kept as drawn, without the part of a leaf the edge would cut, its first berry keeping the
+red cross drawn in that leaf's place, at (4, 6). Pattern 4's blue is the least clear colour on the redrawn chart,
+nearer green there than elsewhere, and ten of its cells were in doubt; as the band's repeat and its mirror about x =
+13 have them, (10, 1), (10, 27), (10, 53), (21, 19) and (20, 20) are blue, the last two read as green, and (16, 6),
+(17, 7), (11, 13), (15, 31) and (17, 33) are empty. Where the book's green and red overprint, the redrawn chart reads
+each cell the same way in every repeat. One more odd place, found after the others were settled: in pattern 5 both
+charts draw the left arm's top key a row shorter than its others, its red square 3 rows tall, not 4; at the user's
+word it is made like the others by repeating its middle row, y = 4, under the closing bar at the top as drawn, so that
+the pattern is 39 rows tall, not 38, and its left arm is the bottom arm turned about the corner's diagonal but for
+that bar. Each pattern was then written as a picture at one pixel a cross and made into a project with `import-picture
+--crop`.
+
+| Pattern | Canvas | Crosses | Mirrored | Notes |
+|---|---|---|---|---|
+| Risunki 1 | 65 x 40 | blue 493, red 57 | no | a corner of a key border along the top and down the left, red bars in the keys and a red square in the corner; the top arm repeats every 26 columns, and the left arm is the top turned about the corner's diagonal, cut after two keys, its lowest key as the redrawn chart has it, at the user's word; 10 threads |
+| Risunki 2 | 97 x 18 | blue 1018, red 50 | no | a blue band between solid borders two rows deep, drawn in squares of 2 x 2 cells: white squares about two rows of red squares, 8 columns out of step, and a white square on rows 8 and 9 every 8 columns, as the book's page has them, at the user's word; repeats every 16 columns, mirrored about a line every 8, and the router copies its route along the repeat; 27 threads |
+| Risunki 3 | 93 x 28 | blue 377, red 175, green 105 | no | red flowers above and below a winding blue stem in turn, every 24 columns, with green leaves, between two blue lines; the first repeat and the last upper leaf put in step, at the user's word, both ends as drawn; the router copies the red's and the green's route every 24 columns; 30 threads |
+| Risunki 4 | 27 x 57 | red 532, blue 367, yellow 100 | no | an upright band between red lines: red and blue figures about a pinwheel of blue and yellow triangles, a unit every 26 rows, and between units a blue bar with yellow triangles above it and red below, or the other way round, in turn, so that the band repeats every 52 rows; mirrored left to right about x = 13 but for the pinwheel, whose blue and yellow trade places (40 crosses a side); cut through a unit at both ends; the router copies the blue's route every 26 rows and works some of the red's blocks as their mirror images; 37 threads |
+| Risunki 5 | 43 x 39 | blue 333, red 124 | no | a corner of a key border along the bottom and up the left, red squares in the keys; the bottom arm repeats every 18 columns, and the left arm is the bottom turned about the corner's diagonal, ended by a closing bar; its top key, a row short on both charts, made like the others, at the user's word; 11 threads |
+| Risunki 6 | 93 x 24 | blue 291, green 220, red 116 | no | a vine between two blue lines: a blue zigzag stem with red berries on green leaves above and below it in turn, every 16 columns; the first three repeats put in step, at the user's word, the left end as drawn; the router copies the blue's and the green's route every 16 columns; 32 threads |

@@ -1,9 +1,10 @@
 """The user's own levels (SPEC amendment 21): runners kept as open repeats in their smallest form, motifs, the twelve
 signs of the zodiac among them, Hungarian Gyergyói patterns imported from the user's pictures (amendment 23),
 Ukrainian patterns read off redrawn charts of eleven pages of a book of 1930, five patterns from a book titled
-Russian Rushnik and the Jabberwock, each read off a chart. Each routes validly, every stitch once, at no more than
-it did when it was added; each runner is drawn in its smallest form; the mirrored motifs, six florets among them,
-are found mirrored; mirror lanes lay black on one runner at the least it could cost.
+Russian Rushnik, the Jabberwock and patterns from a book of 1938, Risunki, each read off a chart. Each routes
+validly, every stitch once, at no more than it did when it was added; each runner is drawn in its smallest form; the
+mirrored motifs, six florets among them, are found mirrored; mirror lanes lay black on one runner at the least it
+could cost.
 
 The levels are described in ``fixtures/levels/README.md``.
 """
@@ -184,6 +185,12 @@ COSTS = {
     "Russian_Rushnik_4": {"red": 3037},
     "Russian_Rushnik_5": {"red": 3806, "electric-blue-dark": 1530, "shell-pink-very-dark": 496},
     "Jabberwock": {"red": 11790},
+    "Risunki_1": {"baby-blue-medium": 1013, "red": 177},
+    "Risunki_2": {"baby-blue-medium": 2166, "red": 217},
+    "Risunki_3": {"baby-blue-medium": 937, "red": 465, "emerald-green-light": 385},
+    "Risunki_4": {"red": 1189, "baby-blue-medium": 1145, "yellow-medium": 290},
+    "Risunki_5": {"baby-blue-medium": 688, "red": 329},
+    "Risunki_6": {"baby-blue-medium": 731, "emerald-green-light": 637, "red": 370},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
