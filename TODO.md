@@ -106,9 +106,9 @@ its choices listed in amendment 7.
   The user's twelve runners (in compact form) and twenty-one motifs, the
   twelve signs of the zodiac and six florets among them, kept as test fixtures in
   `tests/fixtures/levels`, with four Gyergyói patterns imported from
-  pictures (amendment 23) and ninety-two Ukrainian ones read off redrawn
-  charts of nine pages of a book of 1930 (Narodni vyshyvky), twenty-four
-  of them letters.
+  pictures (amendment 23) and one hundred and eight Ukrainian ones read
+  off redrawn charts of ten pages of a book of 1930 (Narodni vyshyvky),
+  thirty-five of them letters.
 - [ ] Amendment 21, not yet: small closed pieces beside the strands are
   lanes of their own with a thread break every period; joining them to the
   strands might cost less, with fewer lane ends at the end pieces.
@@ -232,7 +232,9 @@ Deferred in `SPEC.md` or the briefs, with no milestone yet:
   Narodni vyshyvky 62's braid every 5 rows beside a field of 48, 63's
   strip every 8 beside one of 14, 64's borders every 10 and 6 beside one
   of 28, 65's diamonds every 12 beside tulips every 10, touching them,
-  and 66's braid every 18 beside a field of 40.
+  and 66's braid every 18 beside a field of 40; Narodni vyshyvky 104's
+  and 107's toothed edges every 4 beside fields of 21, and 106's every 4
+  beside one of 18.
 - Half-drop repeats: a field that repeats along two slanting shifts at
   once, as Narodni vyshyvky 2, 12, 17, 54 and 66 do (54's every 25 rows down
   and 25 columns across, so every 50 rows straight down, in 56 rows).
