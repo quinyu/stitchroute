@@ -1,9 +1,10 @@
 # The user's levels
 
-The user's own designs, added at the user's word for later use, further testing and reference (SPEC amendment
-21): twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the
-zodiac, three others and six florets, and four Hungarian Gyergyói patterns, imported from the user's pictures
-(amendment 23). `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
+The user's own designs, added at the user's word for later use, further testing and reference (SPEC amendment 21):
+twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the zodiac,
+three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
+seven Ukrainian patterns from a book of 1930, read off a redrawn chart. `tests/test_levels.py` routes each one and
+holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
 the default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code,
@@ -47,7 +48,8 @@ colour maps onto itself across the band's middle line, which mirror lanes use.
 
 Crosses are all black but in motifs 2 and 17 to 22. "Mirrored" is how the crosses (and lines) map onto themselves, and
 the router finds the same. A straight mirror or a quarter turn turns the diagonals over, so the router solves each
-block it pairs again; the half turn and the diagonal mirrors keep them, so it copies each block they pair.
+block it pairs again, or, where that costs no more, works it as its partner's route mirrored and worked backwards
+(amendment 25); the half turn and the diagonal mirrors keep them, so it copies each block they pair.
 
 | Motif | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
@@ -93,3 +95,27 @@ drawn.
 | gyergyoi 02 | 142 x 82 | 4856, Anchor 28 | no | two animals facing each other across a tree, like mirror images but not exactly; a border of 7 rows above them, another below, and a border band at the bottom; 93 threads |
 | gyergyoi 03 | 101 x 69 | 2244, DMC 30 | no | two peacocks facing each other across a tree, over a border; mirrored left to right about the middle column but for the lattice in the peacocks' tails (185 crosses), which on the right is one column off the left's mirror image; 35 threads |
 | gyergyoi 04 | 142 x 91 | 4910 | no | two horses on either side of a plant, under a border band of 24 rows that repeats every 22 columns; the band is mirrored about column 71 (but for one cross), the horses and the plant are not quite (434 crosses off); 55 threads |
+
+## Narodni vyshyvky
+
+Ukrainian patterns from the book Народні вишивки (Narodni vyshyvky, "Folk embroideries"), published by Rusalka in Lviv
+in 1930; the page that holds these seven is signed "Рисував Ф. Гриневич" (drawn by F. Hrynevych). The user supplied a
+redrawn chart of the page, drawn about 9.5 pixels a cell over a printed grid, which `import-picture` does not read.
+Each cell was read as black, red or empty by its colour; the thin lines across some empty cells are the chart's layout
+lines, not stitches, as the user said. Each pattern was then written as a picture at one pixel a cross and made into a
+project with `import-picture --crop`, black first. Black is DMC 310 and red DMC 321, at the user's word. The patterns
+are numbered in the chart's order, the top row left to right, then the bottom row; the numbers are not the book's. The
+red fringe beside the third, beyond a second black line one column away, is part of it, as the book's page shows (the
+patterns themselves are five columns apart). Each is a band down a black line on either side, drawn as the chart has
+it: none repeats exactly within what is drawn, so none keeps an open repeat. Each is mirrored left to right but for a
+few crosses, and the router works some of its blocks as their mirror images (amendment 25).
+
+| Pattern | Canvas | Crosses | Mirrored | Notes |
+|---|---|---|---|---|
+| Narodni vyshyvky 1 | 45 x 56 | black 1019, red 698 | no | eight-pointed black stars amid red and black petals and small black squares, between borders of black dotted with single empty cells; mirrored left to right but for 17 crosses; mirror copies of 90 crosses; 39 threads |
+| Narodni vyshyvky 2 | 39 x 56 | black 566, red 929 | no | red medallions about black crosses, small black squares and black stars; mirrored left to right but for 10 crosses (its two black squares in the middle are the same square, not mirror images); mirror copies of 261 crosses; 31 threads |
+| Narodni vyshyvky 3 | 64 x 56 | black 421, red 1216 | no | a diagonal lattice of red hooks and black bars about a black and red eight-pointed star, red diamonds about black centres, and a red fringe of teeth on the right; mirrored left to right, but for 4 crosses and the fringe; its last 8 rows are its first 8 again, 48 rows on, but for 2 cells; mirror copies of 340 crosses; 47 threads |
+| Narodni vyshyvky 4 | 49 x 56 | black 386, red 1049 | no | large red hooked figures, a black eight-pointed star at the top, small black crosses and squares; mirrored left to right but for 6 crosses; mirror copies of 477 crosses; 38 threads |
+| Narodni vyshyvky 5 | 31 x 56 | black 401, red 594 | no | a red lattice with diamonds outlined in black about red centres, and small black crosses; mirrored left to right but for 2 crosses; repeats every 26 rows (30 rows drawn twice) but for 4 cells; mirror copies of 171 crosses; 22 threads |
+| Narodni vyshyvky 6 | 53 x 56 | black 309, red 1204 | no | a large diamond of red spiral hooks about a black star, black squares at its corners; mirrored left to right but for 6 crosses; its last 8 rows are its first 8 again, 48 rows on, but for 3 cells; mirror copies of 184 crosses, the black top to bottom; 38 threads |
+| Narodni vyshyvky 7 | 10 x 57 | black 237, red 84 | no | a narrow strip: red and black rosettes between black crosses, about a red cross in the middle; mirrored both ways but for one cross, the left line being one row longer than the right; the strip between the lines is copied by its half turn (20 blocks); 10 threads |

@@ -2068,6 +2068,13 @@ to the code, if you do not wish to do it one by one".
   nearest Anchor thread, in place of the nearest DMC thread, 603; as the colour dialog does, its DMC equivalent,
   3832, is its DMC code. Gyergyoi 03's blue is the thread the importer chose, DMC 30, the nearest of either brand by
   far.
+- Seven Ukrainian patterns from the book "Narodni vyshyvky" (Rusalka, Lviv, 1930), "Narodni vyshyvky 1" to "7", are
+  kept among the user's levels too, at the user's word ("Now let's do the seven patterns from the chart"; "These are
+  Ukrainian patterns, from this book"). The user's picture was a redrawn chart, about 9.5 pixels a cell over a grid,
+  which the importer does not read: each cell was read as black, red or empty by its colour (the thin lines across
+  some empty cells are layout lines, "not black back stitches"), and each pattern written as a picture at one pixel
+  a cross and imported with `--crop`. Black is DMC 310 and red DMC 321 ("The black is the usual 310, so is the 321
+  Red"). The tool that read the chart is not kept.
 - Not yet: run-length compressed BMP; JPEG, whose smoothing makes many colours; pictures drawn several pixels a
   cross or with grid lines; half stitches and backstitches, which a picture of cells does not have.
 - Tests: PNG of every filter, at 16 and 2 bits, in palette colours and grey with alpha, interlaced, and damaged; GIF
