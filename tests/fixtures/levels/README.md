@@ -446,6 +446,33 @@ first leaf and the red line under it, x = 0 to 22, stand a cell right of where t
 charts, the red curl beside them in step; they are put in step, the edge cutting off the leaf's first column; and the
 first and third bunches lose the grape crosses the others lack, at (31, 16), (31, 17) and (131, 8).
 
+Page 3's redrawn chart, 840 x 524 pixels, was read the same way. Five patterns stand on it, numbered by their top
+edges and then from the left: a band of sickles and hammers at the top left (10); a corner at the top right, with
+hammer-and-sickle medallions along its top and down its right (11); a corner at the left, with a hammer and sickle in
+its corner square (12); a band of red flowers in the middle (13); and a band of red flowers and green swirls at the
+bottom right (14). The book's red prints up to 2 pixels right of its blue and 2 to 4 pixels below it, its green up to
+2 pixels off, under half a cell; where red runs beside a blue line it partly overprints it and looks dark, as along
+pattern 10's fringes and pattern 12's bottom red line, where the redrawn chart is right. The odd places were called
+out first and settled as suggested, at the user's word. In pattern 10 the first unit's blue cross at (10, 10), which
+the other three units lack on both charts, is removed. In pattern 11, where the hammer's handle crosses the sickle,
+the redrawn chart swaps the two colours in the top arm's third medallion and the right arm's upper one; as the book
+and the other medallions have them, (69, 9) and (88, 28) are blue and (68, 10) and (87, 29) red. A cell of the
+sickle's lower curve, blue in medallions 1 and 3 and empty in the others in the book itself, is blue in all five: (30,
+20) and (77, 67) are blue. The right arm's cross lacks a cherry's stem that the top arm's has, on both charts; (75,
+51) and (76, 51) are red. Where the red frame lines meet, the book's solid red corner is followed: (92, 3) and (94,
+5), empty, and (94, 3), drawn blue, are red. The first medallion's circle, cut off by the arm's left end, is made like
+the others at its top left: (0, 8) is empty and (1, 9) blue. The inner zigzag's last cross, (66, 69), green on the
+redrawn chart and blue in the book, stays green as the repeat has it, and the sprig in the inner corner, not
+mirror-symmetric on either chart, is kept as drawn. In pattern 12 the upright half lacks, on both charts, the
+scalloped red line inside the frame and two crosses in each arch that the bottom half has; it is made the bottom
+half's mirror image about the corner's diagonal, which adds 30 red crosses and moves one, (19, 34), a row up, the
+hammer and sickle in the corner square left as drawn; and the bottom arm's last column gets the red cross at (102, 53)
+that the repeat has and both charts lack. In pattern 14 each flower's extra red cross on its left, on the redrawn
+chart only, is removed, at (4, 7), (23, 9) and (42, 7), and the right-hand swirl's red stem is put a column right, in
+step with the repeat as the book has it: (53, 12), (54, 12), (52, 13) and (53, 13) are red, (52, 12) and (51, 13)
+empty. The doubtful cells, pattern 12's (40, 52) and (82, 52) and pattern 13's (54, 6), are white, as the book and the
+repeats have them.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Risunki 1 | 65 x 40 | blue 493, red 57 | no | a corner of a key border along the top and down the left, red bars in the keys and a red square in the corner; the top arm repeats every 26 columns, and the left arm is the top turned about the corner's diagonal, cut after two keys, its lowest key as the redrawn chart has it, at the user's word; 10 threads |
@@ -457,3 +484,8 @@ first and third bunches lose the grape crosses the others lack, at (31, 16), (31
 | Risunki 7 | 170 x 20 | blue 450, green 398, red 337 | no | blue bellflowers with green caps hanging from a red stem that winds in arches and curls into loops, with green leaves, every 60 columns; the right bellflower's cap and a few cells corrected, and the middle and right bellflowers made like the left, at the user's word; repeats every 60 columns exactly, and the router copies its route along the repeat; 36 threads |
 | Risunki 8 | 170 x 41 | green 1316, blue 1104, red 1021 | no | red roses with red buds, a blue pansy and a small blue flower among green leaves and stems, between two blue lines chequered on their inner sides; the roses repeat every 107 columns, the pansy is drawn once, and the two roses' leaves differ in 14 cells, as both charts draw them; the cells the redrawn chart misread corrected after the book, the pansy's at the user's word; the router works two blocks of the blue lines as the mirror images of the other line's; 50 threads |
 | Risunki 9 | 170 x 20 | green 829, red 540, blue 399 | no | bunches of blue grapes under red arches, green vine leaves between the arches and small red curls at their feet, every 49 columns; the first leaf put in step and three grape crosses removed, at the user's word; repeats every 49 columns exactly, and the router copies its route along the repeat; 22 threads |
+| Risunki 10 | 60 x 26 | blue 575, red 128 | no | blue sickles and hammers between blue and red zigzags, inside blue lines with blue and red fringes; repeats every 16 columns, the first unit's extra blue cross removed, at the user's word; the router copies its route along the repeat; 21 threads |
+| Risunki 11 | 98 x 70 | red 743, blue 645, green 120 | no | a corner of a border along the top and down the right: blue sickles with red hammers in five medallions, mirrored in turn, with a red tulip and two blue crosses with red cherries between them, a square in the corner, red frame lines and blue triangles outside and a green and blue zigzag inside; the right arm is the top arm turned about the corner's diagonal, the top arm running on with the tulip and one more medallion; corrected where the medallions and crosses differ and at the frame's corner, at the user's word, the sprig in the inner corner as drawn; 88 threads |
+| Risunki 12 | 103 x 62 | red 979, blue 858, green 161 | no | a corner of a border along the bottom and up the left: red arches about blue T-shapes and green bars, every 21 columns, a blue hammer and sickle in a red frame in the corner square, and a blue edge with green dashes outside; the upright half made the bottom half's mirror image about the corner's diagonal, at the user's word, the hammer and sickle as drawn; 94 threads |
+| Risunki 13 | 77 x 22 | blue 304, red 182, green 174 | no | red flowers between blue bell-like shapes and green stems, every 34 columns, between blue edges with green zigzags that repeat every 10; the ends as drawn; the router copies routes along both repeats; 27 threads |
+| Risunki 14 | 55 x 17 | red 182, green 114, blue 99 | no | red flowers with blue centres between green swirls, every 38 columns, each second flower and swirl the first's mirror image top to bottom, between blue dotted edges that repeat every 4; the flowers' extra crosses removed and a stem put in step, at the user's word; the router copies routes along the repeats; 23 threads |
