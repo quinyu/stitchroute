@@ -106,8 +106,8 @@ its choices listed in amendment 7.
   The user's twelve runners (in compact form) and twenty-one motifs, the
   twelve signs of the zodiac and six florets among them, kept as test fixtures in
   `tests/fixtures/levels`, with four Gyergyói patterns imported from
-  pictures (amendment 23) and twenty-three Ukrainian ones read off redrawn
-  charts of three pages of a book of 1930 (Narodni vyshyvky).
+  pictures (amendment 23) and thirty-three Ukrainian ones read off redrawn
+  charts of four pages of a book of 1930 (Narodni vyshyvky).
 - [ ] Amendment 21, not yet: small closed pieces beside the strands are
   lanes of their own with a thread break every period; joining them to the
   strands might cost less, with fewer lane ends at the end pieces.
@@ -221,7 +221,8 @@ Deferred in `SPEC.md` or the briefs, with no milestone yet:
   butterfly every 52, so one open repeat across it would repeat only
   every 1716 rows (the user: "We will look at strip repeats later");
   Narodni vyshyvky 16's tulips repeat every 12 rows and its diamonds
-  every 10, together every 60.
+  every 10, together every 60; Narodni vyshyvky 25's flowers repeat every
+  10 rows and its diamonds about every 24.
 - Replay (amendment 24): keeping the replay's options (speed, view, back,
   the last stitch in the middle) between sessions, as the favourites are.
 
