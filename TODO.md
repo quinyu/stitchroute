@@ -228,6 +228,13 @@ Deferred in `SPEC.md` or the briefs, with no milestone yet:
   beside a field of 28, 44's and 49's strips every 6 beside fields of 16,
   and 47's every 5 beside one of 14; Narodni vyshyvky 55's strip every 8
   rows beside a field of 14, and 56's every 6 beside one of about 16.
+- Half-drop repeats: a field that repeats along two slanting shifts at
+  once, as Narodni vyshyvky 2, 12, 17 and 54 do (54's every 25 rows down
+  and 25 columns across, so every 50 rows straight down, in 56 rows).
+  Detection takes one shift at a time and asks it to repeat every cross
+  (the two-period rule), which neither slanting shift does on its own, and
+  their straight repeat is drawn less than twice, so the router copies
+  none of it; nor would it with the few cells that break each shift.
 - Replay (amendment 24): keeping the replay's options (speed, view, back,
   the last stitch in the middle) between sessions, as the favourites are.
 
