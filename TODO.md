@@ -106,8 +106,8 @@ its choices listed in amendment 7.
   The user's twelve runners (in compact form) and twenty-one motifs, the
   twelve signs of the zodiac and six florets among them, kept as test fixtures in
   `tests/fixtures/levels`, with four Gyergyói patterns imported from
-  pictures (amendment 23) and fifty-one Ukrainian ones read off redrawn
-  charts of six pages of a book of 1930 (Narodni vyshyvky).
+  pictures (amendment 23) and fifty-nine Ukrainian ones read off redrawn
+  charts of seven pages of a book of 1930 (Narodni vyshyvky).
 - [ ] Amendment 21, not yet: small closed pieces beside the strands are
   lanes of their own with a thread break every period; joining them to the
   strands might cost less, with fewer lane ends at the end pieces.
@@ -226,7 +226,8 @@ Deferred in `SPEC.md` or the briefs, with no milestone yet:
   every 6 rows about a field of about 38, and 38's squares every 4 beside
   a field of about 42; Narodni vyshyvky 42's left border every 6 rows
   beside a field of 28, 44's and 49's strips every 6 beside fields of 16,
-  and 47's every 5 beside one of 14.
+  and 47's every 5 beside one of 14; Narodni vyshyvky 55's strip every 8
+  rows beside a field of 14, and 56's every 6 beside one of about 16.
 - Replay (amendment 24): keeping the replay's options (speed, view, back,
   the last stitch in the middle) between sessions, as the favourites are.
 
