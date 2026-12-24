@@ -4,7 +4,7 @@ The user's own designs, added at the user's word for later use, further testing 
 twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the zodiac,
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
-of eleven of its pages, four patterns from a book titled Russian Rushnik and the Jabberwock, each read off a chart.
+of eleven of its pages, five patterns from a book titled Russian Rushnik and the Jabberwock, each read off a chart.
 `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
@@ -343,12 +343,27 @@ column: so, as for pattern 1, the chart draws one period, 32 columns, from a mir
 drawn is not mirrored, column 0 having no partner. Up and down, each band and each period of the field is mirrored
 about its middle row. It was made into a project as patterns 1 to 3 were; red is DMC 321.
 
+Pattern 5's chart is 606 x 510 pixels, drawn 6 pixels a cell over a grid, in three colours on white: a red, a darker
+red and a blue. Each cell was read by the mean colour of its inner 5 x 5 pixels, none of them in doubt: every empty
+cell's darkest channel is 230 or more, the reds' red 190 to 208 and the darker reds' 128 to 143, both above their
+green by 70 or more, and the blues' blue above their red by 150 or more. The chart's red, #c84053, is pinker than the
+book's others; red is DMC 321 as for them. Before anything was made, the darker red was chosen, at the user's word, to
+go with 321: DMC 221, Shell Pink - Very Dark, which differs from 321 by 13.2 (CIEDE2000), as near as any candidate to
+the chart's own 13.9 between its red and darker red; and the blue is DMC 995, Electric Blue - Dark, the nearest to the
+chart's #0a6eac, by 5.4. A rooster between two hens that face it, the darker red drawing their feathers, eyes and
+beaks, stands on a border of blue scrolls and red hearts in three units, mirrored about x = 48. Its odd places were
+called out first: at the user's word, a blue dot at the border's right end, at (94, 74), is moved to (93, 74), the
+mirror image of the one at (3, 74), so the border is mirrored exactly; and the hens, which are near mirror images
+about x = 47.5, half a column from the border's line, but differ in 44 cells of breast, beak, tail, legs and wing
+lines, drawn freehand, are kept as drawn.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Russian Rushnik 1 | 30 x 75 | black 300, red 646 | no | three bands parted by two red lines: black crowns over red blocks set between them, a crown every 4 columns; a red eight-pointed star in a black diamond, black bars at its corners and red sprigs at its sides; and two red diamonds edged in black about black and red centres, small diamonds above them and black forks at their foot, the field and the diamonds every 30 columns; the cell (29, 12), empty on the chart, red at the user's word; mirrored left to right about x = 15 but for the 44 crosses of its first column, which only the copy before it would pair; the router copies parts of its route along the top band and the red lines; mirror copies of 304 crosses; 31 threads |
 | Russian Rushnik 2 | 120 x 147 | red 6050 | no | a town of towers, a flag on the tallest, a dome patterned on one side and houses below, with a four-petalled flower on a branch at each side, whole at the top left and the right and cut by the edges below the one and above the other; two lines; a tulip on a stem of two lines between two beasts that face it; a dotted border the stem runs through; the beasts and the border mirrored about x = 60, the tulip about x = 61, and its tip and the lower line's first cell as drawn, at the user's word; 75 threads |
 | Russian Rushnik 3 | 191 x 99 | red 7641 | both ways | a towel's ends: two square panels side by side, each of four solid squares about nested squares and mapped onto itself all eight ways, in a chain border, parted by a band of rings and lattices; the band's bottom junction with the border and its centre made mirrored as suggested, three cells, at the user's word; 148 threads |
 | Russian Rushnik 4 | 32 x 80 | red 1100 | no | three bands of rings between double lines, a ring every 8 columns, parting two fields of stars, two periods of 16 rows above and one below; one period across, 32 columns, drawn from a mirror line, the field repeating every 32 columns and the rings every 8; 26 threads |
+| Russian Rushnik 5 | 97 x 81 | red 1589, darker red (DMC 221) 133, blue (DMC 995) 519 | no | a rooster between two hens that face it, on a border of blue scrolls and red hearts in three units; the border mirrored about x = 48, its one stray dot moved at the user's word, the hens near mirror images, drawn freehand, kept as drawn; 78 threads |
 
 ## Jabberwock
 
