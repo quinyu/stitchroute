@@ -106,9 +106,10 @@ its choices listed in amendment 7.
   The user's twelve runners (in compact form) and twenty-one motifs, the
   twelve signs of the zodiac and six florets among them, kept as test fixtures in
   `tests/fixtures/levels`, with four Gyergyói patterns imported from
-  pictures (amendment 23) and one hundred and sixteen Ukrainian ones
-  read off redrawn charts of eleven pages of a book of 1930 (Narodni
-  vyshyvky), thirty-five of them letters.
+  pictures (amendment 23), one hundred and sixteen Ukrainian ones read
+  off redrawn charts of eleven pages of a book of 1930 (Narodni
+  vyshyvky), thirty-five of them letters, and one from a book titled
+  Russian Rushnik, read off a chart.
 - [ ] Amendment 21, not yet: small closed pieces beside the strands are
   lanes of their own with a thread break every period; joining them to the
   strands might cost less, with fewer lane ends at the end pieces.
@@ -216,25 +217,35 @@ Deferred in `SPEC.md` or the briefs, with no milestone yet:
   blocks along a kept repeat; repeat generators for blocks that reach outside
   the repeat.
 - Replay (amendment 14): exporting the replay as frames or a video.
-- Open repeats (amendment 17) for a strip of columns, each strip with its
-  own period, all stretched to one length and each cut where that falls:
-  Narodni vyshyvky 10's clover leaves repeat every 33 rows and its
-  butterfly every 52, so one open repeat across it would repeat only
-  every 1716 rows (the user: "We will look at strip repeats later");
-  Narodni vyshyvky 16's tulips repeat every 12 rows and its diamonds
-  every 10, together every 60; Narodni vyshyvky 25's flowers repeat every
-  10 rows and its diamonds about every 24; Narodni vyshyvky 34's borders
-  every 6 rows about a field of about 38, and 38's squares every 4 beside
-  a field of about 42; Narodni vyshyvky 42's left border every 6 rows
+- Open repeats (amendment 17) for a strip of columns or a band of rows, each
+  with its own period, all stretched to one length and each cut where that
+  falls, or centred on it: Narodni vyshyvky 10's clover leaves repeat every
+  33 rows and its butterfly every 52, so one open repeat across it would
+  repeat only every 1716 rows (the user: "We will look at strip repeats
+  later"); Narodni vyshyvky 16's tulips repeat every 12 rows and its
+  diamonds every 10, together every 60; Narodni vyshyvky 25's flowers repeat
+  every 10 rows and its diamonds about every 24; Narodni vyshyvky 34's
+  borders every 6 rows about a field of about 38, and 38's squares every 4
+  beside a field of about 42; Narodni vyshyvky 42's left border every 6 rows
   beside a field of 28, 44's and 49's strips every 6 beside fields of 16,
   and 47's every 5 beside one of 14; Narodni vyshyvky 55's strip every 8
   rows beside a field of 14, and 56's every 6 beside one of about 16;
-  Narodni vyshyvky 62's braid every 5 rows beside a field of 48, 63's
-  strip every 8 beside one of 14, 64's borders every 10 and 6 beside one
-  of 28, 65's diamonds every 12 beside tulips every 10, touching them,
-  and 66's braid every 18 beside a field of 40; Narodni vyshyvky 104's
-  and 107's toothed edges every 4 beside fields of 21, and 106's every 4
-  beside one of 18.
+  Narodni vyshyvky 62's braid every 5 rows beside a field of 48, 63's strip
+  every 8 beside one of 14, 64's borders every 10 and 6 beside one of 28,
+  65's diamonds every 12 beside tulips every 10, touching them, and 66's
+  braid every 18 beside a field of 40; Narodni vyshyvky 104's and 107's
+  toothed edges every 4 beside fields of 21, and 106's every 4 beside one of
+  18; and Russian Rushnik 1's top band, crowns over blocks, repeats every 4
+  columns over a field and a band of diamonds that repeat every 30, so one
+  open repeat across it would repeat only every 60 (the user: "That pesky
+  little top row would make this a large length"); with each band cut where
+  the stitched length falls and the top band centred on it, its crowns end
+  whole at every number of copies, as drawings of it stretched to 61 and 91
+  columns showed. The user's photograph of the cloth shows it stitched
+  across a towel ("it has the pattern at both ends of it"), so its length is
+  the towel's width, not a number of copies, and the field may be cut at its
+  ends too: a length set in centimetres or cells, with every band centred on
+  it, may suit such pieces.
 - Half-drop repeats: a field that repeats along two slanting shifts at
   once, as Narodni vyshyvky 2, 12, 17, 54 and 66 do (54's every 25 rows down
   and 25 columns across, so every 50 rows straight down, in 56 rows).

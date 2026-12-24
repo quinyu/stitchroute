@@ -2103,6 +2103,15 @@ to the code, if you do not wish to do it one by one".
   seventh, "two of them with strips out of step", 55's and 56's. All are kept as drawn, since an open repeat takes
   every column, and open repeats for single strips are for later ("We will look at strip repeats later"). The tool
   that read the charts is not kept.
+- One pattern from a book titled "Russian Rushnik", "Russian Rushnik 1", is kept among the user's levels too, at the
+  user's word, named after the book (its patterns get names that "base file names on that"; "Red, add it"). The
+  user's picture was a chart drawn 5 pixels a cell over a grid, with no scan of the book's page: each cell was read
+  as black, red or empty, and the pattern written as a picture at one pixel a cross and imported with `--crop`,
+  black DMC 310 and red DMC 321, as for Narodni vyshyvky. Its one odd place, an empty cell at (29, 12) whose mirror
+  image and whose place in the lower half of its field are red, was called out first and is red, at the user's word.
+  Its bands of rows repeat across at different lengths, a top band every 4 columns, its field and a band of diamonds
+  every 30, so all of them every 60 ("That pesky little top row would make this a large length"); it is kept as
+  drawn, since an open repeat takes every row, and open repeats for single bands are for later.
 - Not yet: run-length compressed BMP; JPEG, whose smoothing makes many colours; pictures drawn several pixels a
   cross or with grid lines; half stitches and backstitches, which a picture of cells does not have.
 - Tests: PNG of every filter, at 16 and 2 bits, in palette colours and grey with alpha, interlaced, and damaged; GIF

@@ -4,7 +4,8 @@ The user's own designs, added at the user's word for later use, further testing 
 twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the zodiac,
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
-of eleven of its pages. `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
+of eleven of its pages, and one pattern from a book titled Russian Rushnik, read off a chart. `tests/test_levels.py`
+routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
 the default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code,
@@ -283,3 +284,26 @@ strip of one repeats exactly at least twice within what is drawn, it also copies
 | Narodni vyshyvky 114 | 41 x 56 | black 754, red 590 | left to right | black bars across with arrowheads, every 36 rows, and between them red petals with black spots about black four-pointed stars with long arms; repeats every 36 rows exactly and is mirrored exactly once a red cross the book and the redrawn chart draw against both is taken out and a stray mark of two black crosses above its top edge left out, at the user's word; mirror copies of 560 crosses; 33 threads |
 | Narodni vyshyvky 115 | 49 x 56 | black 838, red 929 | no | a medallion in a square: a black and red star at its heart, red petals with black spots about it, small black stars and red diamonds, and down each side, past an empty column, a black line; the red crosses the redrawn chart leaves out and the book has, and those the book leaves out where its mirror and its repeat have them, added at the user's word; mirrored left to right but for 2 crosses, at the top corners, the left made black at the user's word; mirror copies of 819 crosses; 82 threads |
 | Narodni vyshyvky 116 | 17 x 56 | black 316, red 208 | left to right | a narrow band: red flowers of four petals with black hearts in turn with black stars, between black lines; repeats every 14 rows exactly, as the book has it to its foot, the redrawn chart's rows 35 to 55, which leave the repeat, set as the book has them at the user's word; the router copies parts of its route along the repeat; mirror copies of 56 crosses, the black; 18 threads |
+
+## Russian Rushnik
+
+A pattern from a book titled Russian Rushnik; its patterns are named after that title, at the user's word. The user
+supplied one chart, 170 x 395 pixels, drawn 5 pixels a cell over a grid, with no scan of the book's page. Each cell
+was read as black, red or empty by the mean colour of its inner 4 x 4 pixels, none of them in doubt: every empty
+cell's darkest channel is 218 or more, every black cell's brightest 64 or less, and every red cell's red is above its
+green by 88 or more. Before anything was made, its one odd place was called out: a cell at (29, 12), counting from 0
+at the top left, is empty on the chart where its mirror image, (1, 12), and the same place in the lower half of the
+field, (29, 42), are red; it is red, at the user's word. The pattern was then written as a picture at one pixel a
+cross and made into a project with `import-picture --crop`, black first; black is DMC 310 and red DMC 321, as for
+Narodni vyshyvky. It is made of bands of rows, one above another, parted by red lines, that repeat across at different
+lengths: a top band of black crowns over red blocks set between them, every 4 columns, and below it a field of stars
+and a band of diamonds, every 30; the chart seems to draw one period of these two, from one of their mirror lines, x =
+0, past the other, x = 15. So one open repeat across it would repeat only every 60 columns ("That pesky little top row
+would make this a large length"), and it is kept as drawn, not as an open repeat (an open repeat for each band is for
+later). The user also sent a photograph of the cloth itself, which is not kept: the pattern is stitched across both
+ends of a towel, with lace below it, and it has two diamonds to each star, as the chart has; it is too coarse to show
+single crosses, and does not reach the towel's sides, where the bands end.
+
+| Pattern | Canvas | Crosses | Mirrored | Notes |
+|---|---|---|---|---|
+| Russian Rushnik 1 | 30 x 75 | black 300, red 646 | no | three bands parted by two red lines: black crowns over red blocks set between them, a crown every 4 columns; a red eight-pointed star in a black diamond, black bars at its corners and red sprigs at its sides; and two red diamonds edged in black about black and red centres, small diamonds above them and black forks at their foot, the field and the diamonds every 30 columns; the cell (29, 12), empty on the chart, red at the user's word; mirrored left to right about x = 15 but for the 44 crosses of its first column, which only the copy before it would pair; the router copies parts of its route along the top band and the red lines; mirror copies of 304 crosses; 31 threads |
