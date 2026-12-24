@@ -4,7 +4,7 @@ The user's own designs, added at the user's word for later use, further testing 
 twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the zodiac,
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
-of eleven of its pages, two patterns from a book titled Russian Rushnik and the Jabberwock, each read off a chart.
+of eleven of its pages, three patterns from a book titled Russian Rushnik and the Jabberwock, each read off a chart.
 `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
@@ -319,10 +319,25 @@ is parted from it by a white diagonal on the left; the tulip's tip, two columns 
 lines, forks at y = 105 to x = 59 and 62; and the lower line runs from x = 0, a cell further left than the upper line
 and the border, which run from x = 1; all end at x = 119. It was made into a project as pattern 1 was; red is DMC 321.
 
+Pattern 3's chart, of a towel's ends, is 975 x 515 pixels, drawn the same way, red on white, its red a little darker
+than pattern 2's; each cell was read as red or empty the same way, none of them in doubt: every empty cell's darkest
+channel is 217 or more, every red cell's green 59 or less and its red above its green by 82 or more. Two square panels
+of 81 x 81 cells, each with four solid squares about a square of nested squares, stand side by side in a chain border
+9 cells wide, parted by a band 11 cells wide of rings and lattices every 8 rows about a centre of its own. Each panel
+maps onto itself all eight ways about its centre, the right panel is the left moved 92 columns, and the border's sides
+are its top turned about the corner, all exactly. Before anything was made, its two odd places were called out, and
+both are made as suggested, at the user's word: where the band meets the border at the bottom, (94, 93) and (96, 93)
+are red, so that the junction has the bar of three cells at x = 94 to 96 that the one at the top and the border's own
+junctions over each panel's centre have; and at the band's centre (97, 49) is red, so that its middle row is a bar of
+five cells, x = 93 to 97, mirroring (93, 49). The whole is then mirrored exactly both ways about (95, 49). It was made
+into a project as patterns 1 and 2 were; red is DMC 321, as for them. Mirrored, its route is copied by its symmetry
+and costs more than the near-mirror route the pattern as drawn had: 19,687 with 148 threads, against 19,284 with 117.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Russian Rushnik 1 | 30 x 75 | black 300, red 646 | no | three bands parted by two red lines: black crowns over red blocks set between them, a crown every 4 columns; a red eight-pointed star in a black diamond, black bars at its corners and red sprigs at its sides; and two red diamonds edged in black about black and red centres, small diamonds above them and black forks at their foot, the field and the diamonds every 30 columns; the cell (29, 12), empty on the chart, red at the user's word; mirrored left to right about x = 15 but for the 44 crosses of its first column, which only the copy before it would pair; the router copies parts of its route along the top band and the red lines; mirror copies of 304 crosses; 31 threads |
 | Russian Rushnik 2 | 120 x 147 | red 6050 | no | a town of towers, a flag on the tallest, a dome patterned on one side and houses below, with a four-petalled flower on a branch at each side, whole at the top left and the right and cut by the edges below the one and above the other; two lines; a tulip on a stem of two lines between two beasts that face it; a dotted border the stem runs through; the beasts and the border mirrored about x = 60, the tulip about x = 61, and its tip and the lower line's first cell as drawn, at the user's word; 75 threads |
+| Russian Rushnik 3 | 191 x 99 | red 7641 | both ways | a towel's ends: two square panels side by side, each of four solid squares about nested squares and mapped onto itself all eight ways, in a chain border, parted by a band of rings and lattices; the band's bottom junction with the border and its centre made mirrored as suggested, three cells, at the user's word; 148 threads |
 
 ## Jabberwock
 

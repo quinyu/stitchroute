@@ -1,6 +1,6 @@
 """The user's own levels (SPEC amendment 21): runners kept as open repeats in their smallest form, motifs, the twelve
 signs of the zodiac among them, Hungarian Gyergyói patterns imported from the user's pictures (amendment 23),
-Ukrainian patterns read off redrawn charts of eleven pages of a book of 1930, two patterns from a book titled
+Ukrainian patterns read off redrawn charts of eleven pages of a book of 1930, three patterns from a book titled
 Russian Rushnik and the Jabberwock, each read off a chart. Each routes validly, every stitch once, at no more than
 it did when it was added; each runner is drawn in its smallest form; the mirrored motifs, six florets among them,
 are found mirrored; mirror lanes lay black on one runner at the least it could cost.
@@ -180,6 +180,7 @@ COSTS = {
     "Pisces": {"black": 518},
     "Russian_Rushnik_1": {"black": 876, "red": 1625},
     "Russian_Rushnik_2": {"red": 13354},
+    "Russian_Rushnik_3": {"red": 19687},
     "Jabberwock": {"red": 11790},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
