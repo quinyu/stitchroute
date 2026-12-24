@@ -4,8 +4,8 @@ The user's own designs, added at the user's word for later use, further testing 
 twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the zodiac,
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
-of eleven of its pages, one pattern from a book titled Russian Rushnik, read off a chart, and the Jabberwock, read off
-another. `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
+of eleven of its pages, two patterns from a book titled Russian Rushnik and the Jabberwock, each read off a chart.
+`tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
 the default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code,
@@ -288,27 +288,41 @@ what is drawn, it also copies the route along the period.
 
 ## Russian Rushnik
 
-A pattern from a book titled Russian Rushnik; its patterns are named after that title, at the user's word. The user
-supplied one chart, 170 x 395 pixels, drawn 5 pixels a cell over a grid, with no scan of the book's page. Each cell
-was read as black, red or empty by the mean colour of its inner 4 x 4 pixels, none of them in doubt: every empty
-cell's darkest channel is 218 or more, every black cell's brightest 64 or less, and every red cell's red is above its
-green by 88 or more. Before anything was made, its one odd place was called out: a cell at (29, 12), counting from 0
-at the top left, is empty on the chart where its mirror image, (1, 12), and the same place in the lower half of the
-field, (29, 42), are red; it is red, at the user's word. The pattern was then written as a picture at one pixel a
-cross and made into a project with `import-picture --crop`, black first; black is DMC 310 and red DMC 321, as for
-Narodni vyshyvky. It is made of bands of rows, one above another, parted by red lines, that repeat across at different
-lengths: a top band of black crowns over red blocks set between them, every 4 columns, and below it a field of stars
-and a band of diamonds, every 30; the chart seems to draw one period of these two, from one of their mirror lines, x =
-0, past the other, x = 15. So one open repeat across it would repeat only every 60 columns ("That pesky little top row
-would make this a large length"), and it is kept as drawn, not as an open repeat (amendment 26 gives each band an open
-repeat of its own: the tests stretch it so, centred, to 31, 61 and 91 columns, every row then mirrored about the
-middle and the crowns whole at both ends). The user also sent a photograph of the cloth itself, which is not kept: the
-pattern is stitched across both ends of a towel, with lace below it, and it has two diamonds to each star, as the
-chart has; it is too coarse to show single crosses, and does not reach the towel's sides, where the bands end.
+Patterns from a book titled Russian Rushnik, named after that title at the user's word, each read off a chart the user
+supplied. Pattern 1's chart is 170 x 395 pixels, drawn 5 pixels a cell over a grid, with no scan of the book's page.
+Each cell was read as black, red or empty by the mean colour of its inner 4 x 4 pixels, none of them in doubt: every
+empty cell's darkest channel is 218 or more, every black cell's brightest 64 or less, and every red cell's red is
+above its green by 88 or more. Before anything was made, its one odd place was called out: a cell at (29, 12),
+counting from 0 at the top left, is empty on the chart where its mirror image, (1, 12), and the same place in the
+lower half of the field, (29, 42), are red; it is red, at the user's word. The pattern was then written as a picture
+at one pixel a cross and made into a project with `import-picture --crop`, black first; black is DMC 310 and red DMC
+321, as for Narodni vyshyvky. It is made of bands of rows, one above another, parted by red lines, that repeat across
+at different lengths: a top band of black crowns over red blocks set between them, every 4 columns, and below it a
+field of stars and a band of diamonds, every 30; the chart seems to draw one period of these two, from one of their
+mirror lines, x = 0, past the other, x = 15. So one open repeat across it would repeat only every 60 columns ("That
+pesky little top row would make this a large length"), and it is kept as drawn, not as an open repeat (amendment 26
+gives each band an open repeat of its own: the tests stretch it so, centred, to 31, 61 and 91 columns, every row then
+mirrored about the middle and the crowns whole at both ends). The user also sent a photograph of the cloth itself,
+which is not kept: the pattern is stitched across both ends of a towel, with lace below it, and it has two diamonds to
+each star, as the chart has; it is too coarse to show single crosses, and does not reach the towel's sides, where the
+bands end.
+
+Pattern 2's chart is 620 x 755 pixels, drawn the same way, red on white; each cell was read as red or empty the same
+way, none of them in doubt: every empty cell's darkest channel is 207 or more, every red cell's green 58 or less and
+its red above its green by 107 or more. It shows a town of towers and houses with a four-petalled flower on a branch
+at each side, above two lines, and below them a tulip between two beasts over a dotted border, the tulip's stem
+running down through it. The flowers are mirrored exactly both ways; the town is drawn freehand, its buildings
+overlapping, and where a part is mirrored, it is mirrored exactly. Before anything was made, its odd places were
+called out, and all are kept as drawn at the user's word: the beasts and the border are mirrored about x = 60, the
+tulip and its stem of two lines about x = 61, so the tulip's lower leaf touches the beast's foreleg on the right and
+is parted from it by a white diagonal on the left; the tulip's tip, two columns wide at x = 60 and 61 between the
+lines, forks at y = 105 to x = 59 and 62; and the lower line runs from x = 0, a cell further left than the upper line
+and the border, which run from x = 1; all end at x = 119. It was made into a project as pattern 1 was; red is DMC 321.
 
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Russian Rushnik 1 | 30 x 75 | black 300, red 646 | no | three bands parted by two red lines: black crowns over red blocks set between them, a crown every 4 columns; a red eight-pointed star in a black diamond, black bars at its corners and red sprigs at its sides; and two red diamonds edged in black about black and red centres, small diamonds above them and black forks at their foot, the field and the diamonds every 30 columns; the cell (29, 12), empty on the chart, red at the user's word; mirrored left to right about x = 15 but for the 44 crosses of its first column, which only the copy before it would pair; the router copies parts of its route along the top band and the red lines; mirror copies of 304 crosses; 31 threads |
+| Russian Rushnik 2 | 120 x 147 | red 6050 | no | a town of towers, a flag on the tallest, a dome patterned on one side and houses below, with a four-petalled flower on a branch at each side, whole at the top left and the right and cut by the edges below the one and above the other; two lines; a tulip on a stem of two lines between two beasts that face it; a dotted border the stem runs through; the beasts and the border mirrored about x = 60, the tulip about x = 61, and its tip and the lower line's first cell as drawn, at the user's word; 75 threads |
 
 ## Jabberwock
 
