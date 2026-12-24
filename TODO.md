@@ -106,9 +106,9 @@ its choices listed in amendment 7.
   The user's twelve runners (in compact form) and twenty-one motifs, the
   twelve signs of the zodiac and six florets among them, kept as test fixtures in
   `tests/fixtures/levels`, with four Gyergyói patterns imported from
-  pictures (amendment 23) and one hundred and eight Ukrainian ones read
-  off redrawn charts of ten pages of a book of 1930 (Narodni vyshyvky),
-  thirty-five of them letters.
+  pictures (amendment 23) and one hundred and sixteen Ukrainian ones
+  read off redrawn charts of eleven pages of a book of 1930 (Narodni
+  vyshyvky), thirty-five of them letters.
 - [ ] Amendment 21, not yet: small closed pieces beside the strands are
   lanes of their own with a thread break every period; joining them to the
   strands might cost less, with fewer lane ends at the end pieces.

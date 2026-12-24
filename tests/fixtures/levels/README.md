@@ -3,8 +3,8 @@
 The user's own designs, added at the user's word for later use, further testing and reference (SPEC amendment 21):
 twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the zodiac,
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
-one hundred and eight Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
-of ten of its pages. `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
+one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
+of eleven of its pages. `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with
 the default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code,
@@ -99,60 +99,71 @@ drawn.
 ## Narodni vyshyvky
 
 Ukrainian patterns from the book Народні вишивки (Narodni vyshyvky, "Folk embroideries"), published by Rusalka in Lviv
-in 1930: 1 to 7, 8 to 15, 16 to 23, 24 to 33, 34 to 41, 42 to 51, 52 to 59, 60 to 68, the letters 69 to 92, and the
-letters 93 to 103 with 104 to 108 from ten of its pages, each signed "Рисував Ф. Гриневич" (drawn by F. Hrynevych).
-For each page the user supplied a redrawn chart, drawn about 9.4 to 9.5 pixels a cell over a printed grid, which
-`import-picture` does not read, and the book's original scan, to tell the colours apart where the redrawn chart leaves
-them in doubt. Each cell of the redrawn chart was read as black, red or empty; the thin lines across some empty cells
-are the chart's layout lines, not stitches, as the user said. The red of the second to eighth charts is dark, so a
-stitched cell there was taken as red or black by the hue of its pixels, not their brightness. Twelve cells read nearly
-even, and all twelve were taken as black: one in the zigzag of black crosses down the red stripe of 15's right border,
-as the zigzag runs; two in 20's star panel, one in a stem of 23, one in the red of 31, two in 48, two in 59 and one in
-66, as their mirror images are; and two more in 48, the eyes of two of its red leaves, drawn black over red, as the
-eyes of all its other leaves are. One of the two hollow red squares down the middle of 25 has a black centre on the
-book's page and the other none; the user took the black for a mistake, and both are left blank, as the redrawn chart
-has them. One cell of 66, read red by its hue, holds mostly black ink, as black crosses beside red ones do, and was
-taken as black, as its mirror image and its repeat are. On the eighth page the original's red is printed well above
-its place, as the user warned; no cell there was settled by it. On the tenth the original lies in register, so a grid
-was fitted to it and every cell compared with the redrawn chart's, and where the two differ the user decided: in 107
-the redrawn chart puts an extra black cross at its second X, in each of two rows, pushing two red crosses a cell
-along, and leaves out the two red crosses of its last column, and in 106 it leaves out two red crosses near the top,
-all set as the book has them; 103 (Й) has one cross fewer in its leaf, as the book has it; and three single cells the
-original shows red, in 104, 105 and 107, stay empty, as drawn, the last as its repeat has it. Each pattern was then
-written as a picture at one pixel a cross and made into a project with `import-picture --crop`, black first (the
-letters are red only). Black is DMC 310 and red DMC 321, at the user's word. The patterns are numbered in each chart's
-order, the top row left to right, then the bottom row; on the sixth and eighth pages, whose patterns are not set in
-two rows, by where each starts, its top edge first, then its left edge, as the user agreed from a drawing of the page
-with each pattern framed and numbered. The numbers are not the book's. 43, 51, 60 and 68 are bands drawn across the
-page, and are kept so. The ninth page holds twenty-four letters of a fancy alphabet, drawn sideways: at the user's
-word they are turned a quarter clockwise, upright, and numbered 69 to 92 in the page's order, which is the alphabet's
-from А to Ч, but for І before И (Ґ, Є, Ї, Й and the letters after Ч are not on it). The tenth page is drawn sideways
-too and turned the same way, whole, as the artist's signature reads upright only so: its eleven letters, the rest of
-the alphabet, are numbered 93 to 103 in the page's order, Ш, Щ, Ъ, Ы, a letter not identified (a stem down the right
-with a bowl joined to its lower left, like Ь turned over), Ѣ, Ю, Э, Я, Ѳ and Й, and its five other patterns 104 to
-108, by where each starts, as the user agreed from a drawing of the turned page; 104 and 106, drawn across the printed
-page, so run down, and 107 and 108 across. Each letter stands between the same ornaments above and below, which differ
-only where its strokes run into them, in Д's feet and Ц's tail, in Т's foot, whose lower spike is one cross long, and
-in one cross fewer in М's two ornaments and О's lower one, and on the tenth page in Щ's tail, in Й's leaf, which
-stands for its breve, and in one cross fewer in Ѳ's upper ornament, all as drawn. The patterns stand five or more
-cells apart, and many have strips beside their fields that are part of them: the red fringe beside 3, beyond a second
-black line, as the book's page shows, and, at the user's word, 10's clover leaves and butterfly, 16's tulips and
-diamonds, the narrow strip beside 20's stars, 25's flowers beside its diamonds, 30's flowers beside its lattice, 34's
-two borders of red sprigs, 38's strip of red squares, 41's meander, 42's two borders, the strips down the right of 44,
-47, 48, 49, 55 and 56, the braids down the left of 62 and 66, 63's strip of crosses, 64's two borders, 65's diamonds
-beside its tulips and the toothed edges of 104, 106, 107 and 108; those of 38, 41, 44, 47, 49 and 65 touch what they
-stand beside. Some repeat at other lengths than what they stand beside: 10's 33 rows and 52 (as the user counted),
-16's 12 and 10, 25's 10 and about 24, 34's 6 beside about 38, 38's 4 beside about 42, 42's left border 6 beside 28,
-44's and 49's 6 beside 16, 47's 5 beside 14, 55's 8 beside 14, 56's 6 beside about 16, 62's 5 beside 48, 63's 8 beside
-14, 64's 10 and 6 beside 28, 65's 12 beside 10, 66's 18 beside 40, 104's and 107's 4 beside 21 and 106's 4 beside 18.
-Others fit: both of 30's repeat about every 24 rows, and 41's border (8 beside 16), 42's right border (4 beside 28),
-48's strip (6 beside 18) and 108's edges (4 beside 16) divide their fields' lengths. Each is kept as the chart draws
-it, none as an open repeat: one open repeat takes every column, so 10's strips would line up only every 1716 rows,
-16's every 60, 25's every 120, 34's every 114, 38's and 42's every 84, 44's, 49's and 56's every 48, 47's every 70,
-55's and 63's every 56, 62's every 240, 64's every 420, 65's every 60, 66's every 360, 104's every 84, 106's every 36
-and 107's every 84 columns (an open repeat for each strip is for later). Most are mirrored left to right, a few
-exactly, and the router works some of their blocks as their mirror images (amendment 25); where a pattern or a strip
-of one repeats exactly at least twice within what is drawn, it also copies the route along the period.
+in 1930: 1 to 7, 8 to 15, 16 to 23, 24 to 33, 34 to 41, 42 to 51, 52 to 59, 60 to 68, the letters 69 to 92, the
+letters 93 to 103 with 104 to 108, and 109 to 116 from eleven of its pages, each signed "Рисував Ф. Гриневич" (drawn
+by F. Hrynevych). For each page the user supplied a redrawn chart, drawn about 9.4 to 9.5 pixels a cell over a printed
+grid, which `import-picture` does not read, and the book's original scan, to tell the colours apart where the redrawn
+chart leaves them in doubt. Each cell of the redrawn chart was read as black, red or empty; the thin lines across some
+empty cells are the chart's layout lines, not stitches, as the user said. The red of the second to eighth charts is
+dark, so a stitched cell there was taken as red or black by the hue of its pixels, not their brightness. Twelve cells
+read nearly even, and all twelve were taken as black: one in the zigzag of black crosses down the red stripe of 15's
+right border, as the zigzag runs; two in 20's star panel, one in a stem of 23, one in the red of 31, two in 48, two in
+59 and one in 66, as their mirror images are; and two more in 48, the eyes of two of its red leaves, drawn black over
+red, as the eyes of all its other leaves are. One of the two hollow red squares down the middle of 25 has a black
+centre on the book's page and the other none; the user took the black for a mistake, and both are left blank, as the
+redrawn chart has them. One cell of 66, read red by its hue, holds mostly black ink, as black crosses beside red ones
+do, and was taken as black, as its mirror image and its repeat are. On the eighth page the original's red is printed
+well above its place, as the user warned; no cell there was settled by it. On the tenth the original lies in register,
+so a grid was fitted to it and every cell compared with the redrawn chart's, and where the two differ the user
+decided: in 107 the redrawn chart puts an extra black cross at its second X, in each of two rows, pushing two red
+crosses a cell along, and leaves out the two red crosses of its last column, and in 106 it leaves out two red crosses
+near the top, all set as the book has them; 103 (Й) has one cross fewer in its leaf, as the book has it; and three
+single cells the original shows red, in 104, 105 and 107, stay empty, as drawn, the last as its repeat has it. The
+eleventh lies in register too and was compared the same way, and at the user's word every odd place, in either, was
+called out before anything was made: 116's redrawn rows below its third black bar leave the 14-row repeat that the
+book keeps to its foot, and are set as the book has them ("The transcribed 116 is faulty"); the redrawn chart's extra
+black crosses in 111 and 113 are taken out and the red crosses it leaves out of 110 and 115 added, as the book has
+them; where the book itself breaks a repeat or a mirror, and the redrawn chart with it, the cells are set as the
+repeat or the mirror has them, among them 111's bottom left corner, redrawn like its other three, the black at the
+foot of 111's middle and the corners of the half star at 113's foot; a stray mark of two black crosses above 114's top
+edge is left out; and two cells of 110 the book shows red against its mirror, with a third the redrawn chart draws
+red, are kept red, and an empty cell at 115's top left corner, red at its other three, is made black, all at the
+user's word. Five cells of that redrawn chart read nearly even: three were taken as black, as their mirror images or
+repeats are, and two of 110 as the book has them. Each pattern was then written as a picture at one pixel a cross and
+made into a project with `import-picture --crop`, black first (the letters are red only). Black is DMC 310 and red DMC
+321, at the user's word. The patterns are numbered in each chart's order, the top row left to right, then the bottom
+row; on the sixth and eighth pages, whose patterns are not set in two rows, by where each starts, its top edge first,
+then its left edge, as the user agreed from a drawing of the page with each pattern framed and numbered. The numbers
+are not the book's. 43, 51, 60 and 68 are bands drawn across the page, and are kept so. The ninth page holds
+twenty-four letters of a fancy alphabet, drawn sideways: at the user's word they are turned a quarter clockwise,
+upright, and numbered 69 to 92 in the page's order, which is the alphabet's from А to Ч, but for І before И (Ґ, Є, Ї,
+Й and the letters after Ч are not on it). The tenth page is drawn sideways too and turned the same way, whole, as the
+artist's signature reads upright only so: its eleven letters, the rest of the alphabet, are numbered 93 to 103 in the
+page's order, Ш, Щ, Ъ, Ы, a letter not identified (a stem down the right with a bowl joined to its lower left, like Ь
+turned over), Ѣ, Ю, Э, Я, Ѳ and Й, and its five other patterns 104 to 108, by where each starts, as the user agreed
+from a drawing of the turned page; 104 and 106, drawn across the printed page, so run down, and 107 and 108 across.
+Each letter stands between the same ornaments above and below, which differ only where its strokes run into them, in
+Д's feet and Ц's tail, in Т's foot, whose lower spike is one cross long, and in one cross fewer in М's two ornaments
+and О's lower one, and on the tenth page in Щ's tail, in Й's leaf, which stands for its breve, and in one cross fewer
+in Ѳ's upper ornament, all as drawn. The patterns stand five or more cells apart, and many have strips beside their
+fields that are part of them: the red fringe beside 3, beyond a second black line, as the book's page shows, and, at
+the user's word, 10's clover leaves and butterfly, 16's tulips and diamonds, the narrow strip beside 20's stars, 25's
+flowers beside its diamonds, 30's flowers beside its lattice, 34's two borders of red sprigs, 38's strip of red
+squares, 41's meander, 42's two borders, the strips down the right of 44, 47, 48, 49, 55 and 56, the braids down the
+left of 62 and 66, 63's strip of crosses, 64's two borders, 65's diamonds beside its tulips, the toothed edges of 104,
+106, 107 and 108 and the ladder down 112's left; those of 38, 41, 44, 47, 49, 65 and 112 touch what they stand beside.
+Some repeat at other lengths than what they stand beside: 10's 33 rows and 52 (as the user counted), 16's 12 and 10,
+25's 10 and about 24, 34's 6 beside about 38, 38's 4 beside about 42, 42's left border 6 beside 28, 44's and 49's 6
+beside 16, 47's 5 beside 14, 55's 8 beside 14, 56's 6 beside about 16, 62's 5 beside 48, 63's 8 beside 14, 64's 10 and
+6 beside 28, 65's 12 beside 10, 66's 18 beside 40, 104's and 107's 4 beside 21 and 106's 4 beside 18. Others fit: both
+of 30's repeat about every 24 rows, and 41's border (8 beside 16), 42's right border (4 beside 28), 48's strip (6
+beside 18), 108's edges (4 beside 16) and 112's ladder (2 beside 22) divide their fields' lengths. Each is kept as the
+chart draws it, none as an open repeat: one open repeat takes every column, so 10's strips would line up only every
+1716 rows, 16's every 60, 25's every 120, 34's every 114, 38's and 42's every 84, 44's, 49's and 56's every 48, 47's
+every 70, 55's and 63's every 56, 62's every 240, 64's every 420, 65's every 60, 66's every 360, 104's every 84, 106's
+every 36 and 107's every 84 columns (an open repeat for each strip is for later). Most are mirrored left to right, a
+few exactly, and the router works some of their blocks as their mirror images (amendment 25); where a pattern or a
+strip of one repeats exactly at least twice within what is drawn, it also copies the route along the period.
 
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
@@ -264,3 +275,11 @@ of one repeats exactly at least twice within what is drawn, it also copies the r
 | Narodni vyshyvky 106 | 25 x 45 | black 360, red 306 | left to right | drawn across the printed page, so down the turned one: red diamonds with black centres in turn with red figures with black hooks at their sides, and down each side, past an empty column, a toothed black edge, a tooth every 4 rows; the field repeats every 18 rows exactly, with the two red crosses near its top that the book has and the redrawn chart leaves out, added at the user's word, so field and edges line up every 36 rows; the router copies parts of its route along the field; mirror copies of 66 crosses, the black top to bottom; 25 threads |
 | Narodni vyshyvky 107 | 55 x 27 | black 432, red 411 | top to bottom | a band across the turned page: large X's of red bands edged with black crosses, between each two a diamond with a red cross in it, red and black triangles against the edges, and along each edge, past an empty row, a toothed black line, a tooth every 4 columns; the field repeats every 21 columns exactly once set as the book has it, at the user's word (an extra black cross the redrawn chart puts at the second X, in each of two rows, taken out, and the two red crosses of the last column added), so field and edges line up only every 84 columns; the router copies parts of its route along both; 20 threads |
 | Narodni vyshyvky 108 | 55 x 27 | black 570, red 417 | top to bottom | a band across the turned page: red diamonds checkered with black, black hourglass figures with red centres between them, red and black triangles against the edges, and along each edge, past an empty row, a toothed black line, a tooth every 4 columns; repeats every 16 columns exactly, and the router copies its route along them; 31 threads |
+| Narodni vyshyvky 109 | 33 x 56 | black 582, red 544 | left to right | two black four-pointed stars dotted with white, each on a black bar across, among red petals and white crosses, and down each side, past an empty column, a black line; repeats every 28 rows exactly and is mirrored exactly, once two cells the book and the redrawn chart leave empty, in its top bar and at its left, are black, at the user's word; the router copies parts of its route along the repeat; mirror copies of 186 crosses, the black; 36 threads |
+| Narodni vyshyvky 110 | 35 x 56 | black 443, red 902 | no | red diamonds edged with white bands that cross in X's, a black star in the red of each, half diamonds at the sides; repeats every 30 rows exactly, with the four red crosses beside the bands' crossings that the book has and the redrawn chart leaves out; mirrored left to right but for 6 crosses, three pairs in a short diagonal, red on one side and black on the other, as the book has them, at the user's word; mirror copies of 498 crosses; 53 threads |
+| Narodni vyshyvky 111 | 49 x 56 | black 685, red 911 | left to right | large X's of red bands, black bars across their crossings with black arrowheads and diamonds, and between them white fields with small black and red figures; repeats every 44 rows exactly and is mirrored exactly once set at the user's word: the redrawn chart's extra black cross near the bottom right corner taken out and its red at a bar's end made black, and where the book breaks the repeat too, three red crosses added to the top left corner, the bottom left corner redrawn like the other three and the black at the foot of the middle added; mirror copies of 535 crosses; 48 threads |
+| Narodni vyshyvky 112 | 26 x 56 | black 388, red 275 | no | red tulip sprigs on curved stems from black stalks with black arrowheads, toward the right, and down the left a black ladder; repeats every 22 rows exactly, and the router copies parts of its route along them; 24 threads |
+| Narodni vyshyvky 113 | 35 x 56 | black 443, red 693 | left to right | two large red flowers with black crosses at their hearts, red leaves at the sides, a small black star between them and half of one at the foot; repeats every 30 rows but for two red crosses of its top row, of a motif cut off above it, as drawn; the redrawn chart's extra black cross in the star taken out and the half star's two corner crosses added, at the user's word; mirror copies of 436 crosses; 36 threads |
+| Narodni vyshyvky 114 | 41 x 56 | black 754, red 590 | left to right | black bars across with arrowheads, every 36 rows, and between them red petals with black spots about black four-pointed stars with long arms; repeats every 36 rows exactly and is mirrored exactly once a red cross the book and the redrawn chart draw against both is taken out and a stray mark of two black crosses above its top edge left out, at the user's word; mirror copies of 560 crosses; 33 threads |
+| Narodni vyshyvky 115 | 49 x 56 | black 838, red 929 | no | a medallion in a square: a black and red star at its heart, red petals with black spots about it, small black stars and red diamonds, and down each side, past an empty column, a black line; the red crosses the redrawn chart leaves out and the book has, and those the book leaves out where its mirror and its repeat have them, added at the user's word; mirrored left to right but for 2 crosses, at the top corners, the left made black at the user's word; mirror copies of 819 crosses; 82 threads |
+| Narodni vyshyvky 116 | 17 x 56 | black 316, red 208 | left to right | a narrow band: red flowers of four petals with black hearts in turn with black stars, between black lines; repeats every 14 rows exactly, as the book has it to its foot, the redrawn chart's rows 35 to 55, which leave the repeat, set as the book has them at the user's word; the router copies parts of its route along the repeat; mirror copies of 56 crosses, the black; 18 threads |

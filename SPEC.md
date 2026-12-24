@@ -2068,32 +2068,36 @@ to the code, if you do not wish to do it one by one".
   nearest Anchor thread, in place of the nearest DMC thread, 603; as the colour dialog does, its DMC equivalent,
   3832, is its DMC code. Gyergyoi 03's blue is the thread the importer chose, DMC 30, the nearest of either brand by
   far.
-- One hundred and eight Ukrainian patterns from the book "Narodni vyshyvky" (Rusalka, Lviv, 1930), "Narodni vyshyvky
-  1" to "108", are kept among the user's levels too, at the user's word ("Now let's do the seven patterns from the
-  chart"; "These are Ukrainian patterns, from this book"; "add all eight"; "Next page"): 1 to 7, 8 to 15, 16 to 23,
-  24 to 33, 34 to 41, 42 to 51, 52 to 59, 60 to 68, the letters 69 to 92, and the letters 93 to 103 with 104 to 108
-  from ten pages. The user's pictures were redrawn charts, about 9.5 pixels a cell over a grid, which the importer
-  does not read, with the book's original scans for colours in doubt: each cell was read as black, red or empty (the
-  thin lines across some empty cells are layout lines, "not black back stitches"; on the second to eighth charts,
-  whose red is dark, red and black were told apart by hue), and each pattern written as a picture at one pixel a
-  cross and imported with `--crop`. Black is DMC 310 and red DMC 321 ("The black is the usual 310, so is the 321
-  Red"). Where the book and the redrawn chart differ in a cell, the user decides: a black centre in one of 25's
-  hollow red squares is left blank ("I think that black center is a mistake, so go with PM's choice"). The patterns
-  are numbered in each chart's order, top row first; the sixth page "isn't in a grid-like layout", so its patterns
-  were framed and numbered on a drawing of the page, by where each starts, top edge first, and the user agreed ("The
-  numbering is fine"); so too the eighth ("Again, first present a numbered ID for each of the patterns"; "Numbering
-  is fine"), where "the original's red print is quite badly shifted". The ninth page is "(part of) a fancy
-  alphabet", red only, drawn sideways: its letters are turned upright ("Rotate it 90 degrees clockwise, then show
-  identification of the individual letters"), А to Ч, and numbered 69 to 92 in the page's order ("Letters are
-  right"). The tenth holds "The rest of the alphabet", with "an extra letter", and five other patterns; it is turned
-  the same way, whole ("Do the rotation as earlier"), its letters numbered 93 to 103 and the rest 104 to 108 by
-  where each starts; one letter, 97, is not identified ("as of 97, I'm as clueless as you are"). There the original,
-  in register, was compared with the redrawn chart cell by cell, and where the two differ the user decided, at times
-  by the repeat ("I think the redraw has one extra black cross inserted"; "106, all four are red"; "Because of
-  repetition, (50,20) should be white. (54,7) should be red."). Many patterns have strips beside their fields, some
-  repeating with the field and some not: 10's clover leaves and butterfly "belong to the same pattern - even if the
-  two have different periods", 33 and 52 rows ("The repeat is indeed 52 on the butterfly one"); 16 "has two
-  non-aligned strips", tulips every 12 rows and diamonds every 10; of 25 and 30 "one has compatible periods, the
+- One hundred and sixteen Ukrainian patterns from the book "Narodni vyshyvky" (Rusalka, Lviv, 1930), "Narodni
+  vyshyvky 1" to "116", are kept among the user's levels too, at the user's word ("Now let's do the seven patterns
+  from the chart"; "These are Ukrainian patterns, from this book"; "add all eight"; "Next page"): 1 to 7, 8 to 15,
+  16 to 23, 24 to 33, 34 to 41, 42 to 51, 52 to 59, 60 to 68, the letters 69 to 92, the letters 93 to 103 with 104
+  to 108, and 109 to 116 from eleven pages. The user's pictures were redrawn charts, about 9.5 pixels a cell over a
+  grid, which the importer does not read, with the book's original scans for colours in doubt: each cell was read as
+  black, red or empty (the thin lines across some empty cells are layout lines, "not black back stitches"; on the
+  second to eighth charts, whose red is dark, red and black were told apart by hue), and each pattern written as a
+  picture at one pixel a cross and imported with `--crop`. Black is DMC 310 and red DMC 321 ("The black is the usual
+  310, so is the 321 Red"). Where the book and the redrawn chart differ in a cell, the user decides: a black centre
+  in one of 25's hollow red squares is left blank ("I think that black center is a mistake, so go with PM's
+  choice"). The patterns are numbered in each chart's order, top row first; the sixth page "isn't in a grid-like
+  layout", so its patterns were framed and numbered on a drawing of the page, by where each starts, top edge first,
+  and the user agreed ("The numbering is fine"); so too the eighth ("Again, first present a numbered ID for each of
+  the patterns"; "Numbering is fine"), where "the original's red print is quite badly shifted". The ninth page is
+  "(part of) a fancy alphabet", red only, drawn sideways: its letters are turned upright ("Rotate it 90 degrees
+  clockwise, then show identification of the individual letters"), А to Ч, and numbered 69 to 92 in the page's order
+  ("Letters are right"). The tenth holds "The rest of the alphabet", with "an extra letter", and five other
+  patterns; it is turned the same way, whole ("Do the rotation as earlier"), its letters numbered 93 to 103 and the
+  rest 104 to 108 by where each starts; one letter, 97, is not identified ("as of 97, I'm as clueless as you are").
+  There the original, in register, was compared with the redrawn chart cell by cell, and where the two differ the
+  user decided, at times by the repeat ("I think the redraw has one extra black cross inserted"; "106, all four are
+  red"; "Because of repetition, (50,20) should be white. (54,7) should be red."). On the eleventh the user asked
+  first that every odd place, "either in original or in transcript", be called out, and decided each: 116's redrawn
+  lower rows are set as the book has them ("The transcribed 116 is faulty"), and most cells where the book and the
+  redrawn chart break a repeat or a mirror are set as the repeat or the mirror has them ("bottom half star misses
+  two black crosses at corners"; "3 mirrored to 11"; "B and as suggested"). Many patterns have strips beside their
+  fields, some repeating with the field and some not: 10's clover leaves and butterfly "belong to the same pattern -
+  even if the two have different periods", 33 and 52 rows ("The repeat is indeed 52 on the butterfly one"); 16 "has
+  two non-aligned strips", tulips every 12 rows and diamonds every 10; of 25 and 30 "one has compatible periods, the
   other does not"; on the fifth page "pattern 1's two border strips, as well as pattern 5's square strip, have
   different periods than the main"; on the sixth, "some strips in synch with the main, others, not"; and on the
   seventh, "two of them with strips out of step", 55's and 56's. All are kept as drawn, since an open repeat takes
