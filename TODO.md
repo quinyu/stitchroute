@@ -106,8 +106,8 @@ its choices listed in amendment 7.
   The user's twelve runners (in compact form) and twenty-one motifs, the
   twelve signs of the zodiac and six florets among them, kept as test fixtures in
   `tests/fixtures/levels`, with four Gyergyói patterns imported from
-  pictures (amendment 23) and seven Ukrainian ones read off a redrawn
-  chart of a book of 1930 (Narodni vyshyvky).
+  pictures (amendment 23) and fifteen Ukrainian ones read off redrawn
+  charts of two pages of a book of 1930 (Narodni vyshyvky).
 - [ ] Amendment 21, not yet: small closed pieces beside the strands are
   lanes of their own with a thread break every period; joining them to the
   strands might cost less, with fewer lane ends at the end pieces.
@@ -215,6 +215,11 @@ Deferred in `SPEC.md` or the briefs, with no milestone yet:
   blocks along a kept repeat; repeat generators for blocks that reach outside
   the repeat.
 - Replay (amendment 14): exporting the replay as frames or a video.
+- Open repeats (amendment 17) for a strip of columns, each strip with its
+  own period, all stretched to one length and each cut where that falls:
+  Narodni vyshyvky 10's clover leaves repeat every 33 rows and its
+  butterfly every 52, so one open repeat across it would repeat only
+  every 1716 rows (the user: "We will look at strip repeats later").
 - Replay (amendment 24): keeping the replay's options (speed, view, back,
   the last stitch in the middle) between sessions, as the favourites are.
 
