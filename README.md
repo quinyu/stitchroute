@@ -122,7 +122,9 @@ The Add colour and Edit colour dialogs list the 501 DMC flosses (numbers,
 names and screen colours from Lord Libidan's DMC colour chart) or the 444
 Anchor flosses (from xstitchify.com's Anchor colour chart), to search by
 number or name and sort by either, with each floss's equivalents in the
-other brand (Lord Libidan's conversion chart). Picking one sets the colour,
+other brand (Lord Libidan's conversion chart). Names, colours and pairs
+that did not fit were corrected against other published lists
+(amendment 27). Picking one sets the colour,
 the name, and the DMC and Anchor codes (its own number, and the nearest
 equivalent in the other brand); both codes are kept with the project and
 shown in the PDF key (amendment 16, project schema 4). Type a colour in the search box (#bd1136,

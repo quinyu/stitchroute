@@ -147,6 +147,10 @@ its choices listed in amendment 7.
   copies other than the part or the whole width in the editor; a centred
   placing that stays put as crosses are drawn at its ends (its tie is broken
   by the crosses it cuts).
+- [x] Amendment 27: the floss data checked against other published lists:
+  39 DMC names and 3766's colour, 13 conversion pairs (six of them shuffled
+  on the chart) and two pairs added (Blanc, 603), for 448, and three Anchor
+  names and four swatch colours corrected.
 - [ ] Amendment 25, not yet: laying every cross that matches its image
   (splitting blocks at the crosses that differ) cost the Gyergyói patterns
   2 to 7% more thread, as each part of a split block is entered at its own
@@ -157,8 +161,9 @@ its choices listed in amendment 7.
   back costs about 4% more than routing without them (counting each thread
   at `thread_break_cost`), though the assignment's bound is below it; better
   joining of the closed loops would close the gap.
-- [ ] Amendment 15, to check: the four chart pairs whose colours are far apart
-  (DMC 3818-926, 3866-936, 3857-95, 3859-923).
+- [x] Amendment 15, checked (amendment 27): the four chart pairs whose
+  colours are far apart (DMC 3818-926, 3866-936, 3857-95, 3859-923) are four
+  of six that the chart shuffled among themselves.
 
 ## Fixtures
 

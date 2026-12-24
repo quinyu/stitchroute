@@ -1,6 +1,7 @@
 """Thread catalogues, conversions, favourites and the nearest flosses to a colour (amendment 15)."""
 
 import pytest
+from support import load_fixture_tool
 
 from stitchroute.colour_match import difference
 from stitchroute.core.errors import ModelError
@@ -117,6 +118,8 @@ def test_the_packaged_dmc_catalogue():
     assert find("ecru").name == "Ecru/off-white" and find(" BLANC ").rgb == "#fcfcff"
     assert find("868").name == "Hazel Nut Brown (disputed)"  # the page's pointer to further reading dropped
     assert find("3892").name == "Tangerine (US only)" and find("9999") is None and find(None) is None
+    assert find("152").name == "Shell Pink – Medium Light"  # "Tawny – Dark" on the page, for a light pink
+    assert find("154").name == "Grape – Very Dark" and find("3766").rgb == "#99cfd9"  # 3766 as dark as 807 there
     assert all(f.rgb.startswith("#") and len(f.rgb) == 7 for f in items)
 
 
@@ -130,18 +133,40 @@ def test_the_packaged_anchor_catalogue():
     assert find("23", Brand.ANCHOR).name == "Carnation Ul Lt" and find("1050", Brand.ANCHOR).name == "Tawny Med Dk"
     assert find("310", Brand.ANCHOR).name == "Topaz Vy Dk" and find("4", Brand.ANCHOR) is None
     assert find("403", Brand.ANCHOR).key == "Anchor 403"
+    assert find("1017", Brand.ANCHOR).name == "Antique Mauve Med"  # "Antique" on the chart
+    assert find("970", Brand.ANCHOR).name == "Wineberry Med Dk" and find("904", Brand.ANCHOR).name == "Tawny"
+    assert find("1072", Brand.ANCHOR).rgb == "#46a88f"  # the chart's swatch prints too blue
+
+
+def test_the_dmc_corrections_are_in_the_catalogue():
+    tool = load_fixture_tool("flosses")
+    for number, (name, rgb) in tool.CORRECTIONS["dmc"].items():
+        floss = find(number)
+        assert (floss.name, floss.rgb) == (name or floss.name, rgb or floss.rgb)
+    assert len(tool.CORRECTIONS["dmc"]) == 40
+    rows = [("150", "Red – Bright", "#cf0053"), ("310", "Black", "#000000")]
+    fixed = tool.corrected(rows, {"150": ("Dusty Rose – Ultra Very Dark", None)})
+    assert fixed == [("150", "Dusty Rose – Ultra Very Dark", "#cf0053"), rows[1]]
+    with pytest.raises(ValueError, match="the correction to 310 changes nothing"):
+        tool.corrected(rows, {"310": ("Black", None)})
+    with pytest.raises(ValueError, match="corrected numbers not on the page: 9999"):
+        tool.corrected(rows, {"9999": ("Nothing", None)})
 
 
 def test_the_packaged_conversions():
     pairs = conversions()
-    assert len(pairs) == 446 and len({dmc for dmc, _ in pairs}) == 446  # one Anchor number for each DMC number
+    assert len(pairs) == 448 and len({dmc for dmc, _ in pairs}) == 448  # one Anchor number for each DMC number
     assert ("310", "403") in pairs and ("321", "47") in pairs and ("552", "99") in pairs and ("995", "410") in pairs
-    assert not any(dmc in ("Blanc", "603") for dmc, _ in pairs)  # the chart gives no Anchor number for them
+    assert ("Blanc", "2") in pairs and ("603", "62") in pairs  # not on the chart: from the other charts
+    assert ("3859", "914") in pairs and ("3857", "936") in pairs and ("153", "95") in pairs  # shuffled on the chart
+    assert ("318", "399") in pairs  # both other charts: the chart's 235 is a charcoal grey
+    assert max(difference(find(d).rgb, find(a, Brand.ANCHOR).rgb) for d, a in pairs) < 28  # the shuffled: 29 to 54
     assert equivalents(find("310")) == (find("403", Brand.ANCHOR),)
-    assert equivalents(find("Blanc")) == () and equivalents(find("1")) == ()  # 1 is newer than the chart
-    two = equivalents(find("2", Brand.ANCHOR))
-    assert {f.number for f in two} == {"White", "3865"}
-    assert difference(two[0].rgb, find("2", Brand.ANCHOR).rgb) <= difference(two[1].rgb, find("2", Brand.ANCHOR).rgb)
+    assert equivalents(find("1")) == () and equivalents(find("3880")) == ()  # newer than the chart
+    white = find("2", Brand.ANCHOR)
+    three = equivalents(white)
+    assert {f.number for f in three} == {"Blanc", "White", "3865"}
+    assert [difference(f.rgb, white.rgb) for f in three] == sorted(difference(f.rgb, white.rgb) for f in three)
     assert {f.number for f in equivalents(find("59", Brand.ANCHOR))} == {"150", "326", "600"}
 
 

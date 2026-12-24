@@ -1,17 +1,24 @@
 # DMC numbers and the Anchor number given for each, from Lord Libidan's DMC to Anchor thread conversion
 # chart (https://lordlibidan.com/dmc-to-anchor-thread-conversion/), read on 2026-12-22 with Tesseract OCR
 # and every row checked by eye. The Anchor to DMC chart
-# (https://lordlibidan.com/anchor-to-dmc-thread-conversion/) lists the same 446 pairs. The chart gives no
-# Anchor number for Blanc and 603. Four pairs have colours far apart (CIEDE2000 over 40): 3818-926,
-# 3866-936, 3857-95 and 3859-923; they are kept as the chart gives them.
+# (https://lordlibidan.com/anchor-to-dmc-thread-conversion/) lists the same 446 pairs.
+# Corrected on 2026-12-24 against two other charts: studio-koekoek.com's and casacenina.com's (taken together
+# in Lynal1000/Cross-stitch-picture-to-stitch) and the thread maker Circulo's (in talitahalboth/bordados-codados).
+# Six of the chart's pairs are shuffled among themselves (153-98, 829-914, 3818-926, 3857-95, 3859-923 and
+# 3866-936, colours 29 to 54 apart by CIEDE2000) and are 153-95, 829-906, 3818-923, 3857-936, 3859-914 and
+# 3866-926 here. Six more are what both other charts give, nearer in colour: 168-398, 318-399, 371-854, 372-853,
+# 436-1045 and 581-280 (the chart has 274, 235, 887, 887, 363 and 281). 3766 is 167 (Circulo), after its colour
+# is corrected in dmc.csv; the chart's 1074 is 32 apart from it. The chart gives no Anchor number for Blanc and
+# 603; Blanc-2 (Circulo) and 603-62 (both) are added, for 448 pairs.
 dmc,anchor
 B5200,1
+Blanc,2
 Ecru,387
 White,2
 150,59
 151,73
 152,969
-153,98
+153,95
 154,873
 155,1030
 156,118
@@ -26,7 +33,7 @@ White,2
 165,278
 166,280
 167,375
-168,274
+168,398
 169,849
 208,110
 209,109
@@ -47,7 +54,7 @@ White,2
 315,1019
 316,1017
 317,400
-318,235
+318,399
 319,1044
 320,215
 321,47
@@ -72,8 +79,8 @@ White,2
 368,214
 369,1043
 370,888
-371,887
-372,887
+371,854
+372,853
 400,351
 402,1047
 407,914
@@ -85,7 +92,7 @@ White,2
 433,358
 434,310
 435,365
-436,363
+436,1045
 437,362
 444,291
 445,288
@@ -120,12 +127,13 @@ White,2
 563,208
 564,206
 580,924
-581,281
+581,280
 597,1064
 598,1062
 600,59
 601,63
 602,57
+603,62
 604,55
 605,1094
 606,334
@@ -217,7 +225,7 @@ White,2
 826,161
 827,160
 828,9159
-829,914
+829,906
 830,277
 831,277
 832,907
@@ -370,7 +378,7 @@ White,2
 3760,162
 3761,928
 3765,170
-3766,1074
+3766,167
 3768,779
 3770,1009
 3771,336
@@ -402,7 +410,7 @@ White,2
 3815,877
 3816,876
 3817,875
-3818,926
+3818,923
 3819,278
 3820,306
 3821,305
@@ -441,13 +449,13 @@ White,2
 3854,313
 3855,311
 3856,347
-3857,95
+3857,936
 3858,1007
-3859,923
+3859,914
 3860,379
 3861,378
 3862,358
 3863,379
 3864,376
 3865,2
-3866,936
+3866,926

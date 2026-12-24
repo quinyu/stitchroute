@@ -3,7 +3,11 @@
 # numbers and names read with Tesseract OCR and every cell checked by eye against the page; colours are
 # the mean of a 29-pixel disc at each swatch's centre in the page pictures (300 dpi). The page's
 # "Seagreenmed" (187), "Tawnyu Med Dk" (1050) and "Plum dk" (94) are written Sea Green Med, Tawny Med Dk
-# and Plum Dk; 969 and 970 are both "Wineberry Med" and 1017 is "Antique" on the page.
+# and Plum Dk. Corrected on 2026-12-24 against two other Anchor lists (embroidery-space/embroiderly's palette
+# and crosti.ru's table, in DimaopLinkin/beading-app), which agree: 970, "Wineberry Med" on the page as 969 is,
+# is Wineberry Med Dk; 1017, "Antique" on the page, is Antique Mauve Med; 904, "Mocha Brown Dk" on the page
+# (a DMC name) between 903 Tawny Med and 905 Tawny Dk, is Tawny. The swatches of 1060, 1070, 1072 and 1076
+# print bluer than both lists, 12 to 25 apart by CIEDE2000; they take the mean of the two lists' colours.
 # Screen colours are approximate: a thread's colour on fabric differs.
 number,name,rgb
 1,Snow White,#fcfcfc
@@ -342,7 +346,7 @@ number,name,rgb
 900,Pewter Lt,#a39a91
 901,Brass Med,#a6743f
 903,Tawny Med,#7a6854
-904,Mocha Brown Dk,#604e42
+904,Tawny,#604e42
 905,Tawny Dk,#4b3d34
 906,Brass Dk,#684c36
 907,Saffron Dk,#9e833c
@@ -367,7 +371,7 @@ number,name,rgb
 956,Harvest Lt,#c1b480
 968,Wineberry Lt,#dea6a9
 969,Wineberry Med,#b87b83
-970,Wineberry Med,#9f576b
+970,Wineberry Med Dk,#9f576b
 972,Wineberry Dk,#8c4155
 975,Sea Blue Lt,#a2b3c3
 976,Sea Blue Med Lt,#899fb4
@@ -390,7 +394,7 @@ number,name,rgb
 1014,Brick Vy Dk,#a1393a
 1015,Brick Ul Dk,#8d343a
 1016,Antique Mauve Lt,#c08a9a
-1017,Antique,#ae7584
+1017,Antique Mauve Med,#ae7584
 1018,Antique Mauve Dk,#8a555f
 1019,Antique Mauve Vy Dk,#824a55
 1020,Peony Vy Lt,#eebebe
@@ -424,15 +428,15 @@ number,name,rgb
 1048,Cinnamon Med,#bb6846
 1049,Cinnamon,#a14d33
 1050,Tawny Med Dk,#5e4338
-1060,Teal Ul Lt,#7fadcf
+1060,Teal Ul Lt,#a6ced3
 1062,Teal Vy Lt,#4485a3
 1064,Teal Lt,#4b83a6
 1066,Teal Med,#285c81
 1068,Teal,#2d4a5c
-1070,Jade Lt,#5392a3
-1072,Jade Med Lt,#3a7d8d
+1070,Jade Lt,#66b9a6
+1072,Jade Med Lt,#46a88f
 1074,Jade Med,#297767
-1076,Jade,#286172
+1076,Jade,#16816f
 1080,Taupe Lt,#b89a82
 1082,Taupe Med Lt,#918167
 1084,Taupe,#79654a

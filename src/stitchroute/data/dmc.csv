@@ -1,5 +1,8 @@
 # DMC floss colours by number, with commonly used (unofficial) names and screen colours.
 # From https://lordlibidan.com/dmc-color-chart/, read on 2026-12-22; made by tools/make_flosses.py.
+# 39 names that differ in meaning from DMC's own are replaced by DMC's (150 "Red – Bright" is Dusty
+# Rose – Ultra Very Dark), and 3766, as dark as 807 on the page, is #99cfd9: see CORRECTIONS in
+# tools/make_flosses.py.
 # Screen colours are approximate: a thread's colour on fabric differs.
 number,name,rgb
 B5200,Snow White,#ffffff
@@ -41,26 +44,26 @@ Ecru,Ecru/off-white,#fff7e7
 33,Fuchsia,#d9539f
 34,Fuchsia – Dark,#ae4280
 35,Fuchsia – Very Dark,#732b55
-150,Red – Bright,#cf0053
-151,Pink,#ffcbd7
-152,Tawny – Dark,#e1a1a1
-153,Lilac,#eac5eb
-154,Red – Very Dark,#4b233a
-155,Forget-me-not Blue,#9774b6
-156,Blue – Medium,#8577b4
-157,Blue – Light,#b5b8ea
-158,Blue – Dark,#393068
-159,Petrol Blue – Light,#bcb5de
-160,Petrol Blue – Medium,#8178a9
-161,Petrol Blue – Dark,#60568b
-162,Baby Blue – Light,#cae7f0
-163,Green,#557a60
-164,Green – Light,#bae4b6
-165,Green – Bright,#e1f477
-166,Lime Green,#adc238
-167,Khaki Brown,#855d31
-168,Silver Gray,#b1aeb7
-169,Pewter Gray,#827d7d
+150,Dusty Rose – Ultra Very Dark,#cf0053
+151,Dusty Rose – Very Light,#ffcbd7
+152,Shell Pink – Medium Light,#e1a1a1
+153,Violet – Very Light,#eac5eb
+154,Grape – Very Dark,#4b233a
+155,Blue Violet – Medium Dark,#9774b6
+156,Blue Violet – Medium Light,#8577b4
+157,Cornflower Blue – Very Light,#b5b8ea
+158,Cornflower Blue – Medium Very Dark,#393068
+159,Gray Blue – Light,#bcb5de
+160,Gray Blue – Medium,#8178a9
+161,Gray Blue,#60568b
+162,Blue – Ultra Very Light,#cae7f0
+163,Celadon Green – Medium,#557a60
+164,Forest Green – Light,#bae4b6
+165,Moss Green – Very Light,#e1f477
+166,Moss Green – Medium Light,#adc238
+167,Yellow Beige – Very Dark,#855d31
+168,Pewter – Very Light,#b1aeb7
+169,Pewter – Light,#827d7d
 208,Lavender – Very Dark,#9442a7
 209,Lavender – Dark,#ba72c6
 210,Lavender – Medium,#d49fe1
@@ -75,7 +78,7 @@ Ecru,Ecru/off-white,#fff7e7
 307,Lemon,#fde949
 309,Rose – Dark,#ba2044
 310,Black,#000000
-311,Blue – Medium,#002a64
+311,Navy Blue – Medium,#002a64
 312,Baby Blue – Very Dark,#1f3279
 315,Antique Mauve – Medium Dark,#7d4246
 316,Antique Mauve – Medium,#bc757f
@@ -84,13 +87,13 @@ Ecru,Ecru/off-white,#fff7e7
 319,Pistachio Green – Very Dark,#3a553b
 320,Pistachio Green – Medium,#608c59
 321,Red,#bd1136
-322,Baby Blue,#3a609d
+322,Baby Blue – Dark,#3a609d
 326,Rose – Very Dark,#ac1c37
-327,Violet,#5e0f77
+327,Violet – Dark,#5e0f77
 333,Blue Violet – Very Dark,#6e2e9b
 334,Baby Blue – Medium,#6085b8
 335,Rose,#d63d57
-336,Blue,#0c275e
+336,Navy Blue,#0c275e
 340,Blue Violet – Medium,#996dc3
 341,Blue Violet – Light,#a39ad7
 347,Salmon – Very Dark,#ab1b33
@@ -108,7 +111,7 @@ Ecru,Ecru/off-white,#fff7e7
 371,Mustard,#9f8352
 372,Mustard – Light,#ad9564
 400,Mahogany – Dark,#813718
-402,Mahogany – Light,#ef9e74
+402,Mahogany – Very Light,#ef9e74
 407,Desert Sand – Dark,#b77159
 413,Pewter Gray – Dark,#4a4749
 414,Steel Gray – Dark,#766e72
@@ -134,7 +137,7 @@ Ecru,Ecru/off-white,#fff7e7
 501,Blue Green – Dark,#2f5446
 502,Blue Green,#57826e
 503,Blue Green – Medium,#89b89f
-505,Grass Green – Dark,#338362
+505,Jade Green,#338362
 517,Wedgewood – Dark,#216285
 518,Wedgewood – Light,#50819c
 519,Sky Blue,#94b7cb
@@ -159,7 +162,7 @@ Ecru,Ecru/off-white,#fff7e7
 600,Cranberry – Very Dark,#bf1c48
 601,Cranberry – Dark,#c62a53
 602,Cranberry – Medium,#d63f68
-603,Cranberry – Light Medium,#fb4b7c
+603,Cranberry,#fb4b7c
 604,Cranberry – Light,#f793b2
 605,Cranberry – Very Light,#fbacc4
 606,Orange-red – Bright,#f70f00
@@ -170,8 +173,8 @@ Ecru,Ecru/off-white,#fff7e7
 613,Drab Brown – Very Light,#b99f72
 632,Desert Sand – Ultra Very Dark,#7f4232
 640,Beige Gray – Very Dark,#817868
-642,Beige Gray – Medium,#958d79
-644,Beige Gray – Very Light,#c4bea6
+642,Beige Gray – Dark,#958d79
+644,Beige Gray – Medium,#c4bea6
 645,Beaver Gray – Very Dark,#5d5d54
 646,Beaver Gray – Dark,#6b6860
 647,Beaver Gray – Medium,#908e85
@@ -191,10 +194,10 @@ Ecru,Ecru/off-white,#fff7e7
 720,Orange Spice – Dark,#c83a24
 721,Orange Spice – Medium,#f46440
 722,Orange Spice – Light,#f98756
-725,Topaz,#f9c15b
+725,Topaz – Medium Light,#f9c15b
 726,Topaz – Light,#fddb63
 727,Topaz – Very Light,#fde98b
-728,Golden Yellow,#f2ae3f
+728,Topaz,#f2ae3f
 729,Old Gold – Medium,#ce9657
 730,Olive Green – Very Dark,#63520b
 732,Olive Green,#725c0c
@@ -217,9 +220,9 @@ Ecru,Ecru/off-white,#fff7e7
 762,Pearl Gray – Very Light,#d1d0d2
 772,Yellow Green – Very Light,#d7efa7
 775,Baby Blue – Very Light,#d4e3ef
-777,Red – Deep,#9b0042
+777,Raspberry – Very Dark,#9b0042
 778,Antique Mauve – Very Light,#dca6a4
-779,Brown,#53332d
+779,Cocoa – Dark,#53332d
 780,Topaz – Ultra Very Dark,#945026
 782,Topaz – Dark,#b26923
 783,Topaz – Medium,#d0883d
@@ -233,7 +236,7 @@ Ecru,Ecru/off-white,#fff7e7
 799,Delft Blue – Medium,#6b7fc0
 800,Delft Blue – Pale,#b5c7e9
 801,Coffee Brown – Dark,#60391d
-803,Blue – Deep,#202754
+803,Baby Blue – Ultra Very Dark,#202754
 807,Peacock Blue,#558b9e
 809,Delft Blue,#919fd5
 813,Blue – Light,#7fa0c6
@@ -245,7 +248,7 @@ Ecru,Ecru/off-white,#fff7e7
 819,Baby Pink – Light,#fcebde
 820,Royal Blue – Very Dark,#151264
 822,Beige Gray – Light,#e8dfc7
-823,Blue – Dark,#000b44
+823,Navy Blue – Dark,#000b44
 824,Blue – Very Dark,#284779
 825,Blue – Dark,#34588f
 826,Blue – Medium,#5075a7
@@ -303,7 +306,7 @@ Ecru,Ecru/off-white,#fff7e7
 936,Avocado Green – Very Dark,#3f4227
 937,Avocado Green – Medium,#434f2c
 938,Coffee Brown – Ultra Dark,#45271a
-939,Blue – Very Dark,#09092f
+939,Navy Blue – Very Dark,#09092f
 943,Aquamarine – Medium,#009a77
 945,Tawny,#f6c19a
 946,Burnt Orange – Medium,#ed4115
@@ -322,7 +325,7 @@ Ecru,Ecru/off-white,#fff7e7
 963,Dusty Rose – Ultra Very Light,#fdccd1
 964,Seagreen – Light,#a5e4d4
 966,Baby Green – Medium,#94d28a
-967,Peach – Light,#ffc2ac
+967,Apricot – Very Light,#ffc2ac
 970,Pumpkin – Light,#fb6721
 972,Canary – Deep,#fb9f11
 973,Canary – Bright,#fccd2d
@@ -401,14 +404,14 @@ Ecru,Ecru/off-white,#fff7e7
 3752,Antique Blue – Very Light,#bac9cc
 3753,Antique Blue – Ultra Very Light,#d9e6ec
 3755,Baby Blue,#81a5d8
-3756,Baby Blue – Light,#e9f4fa
+3756,Baby Blue – Ultra Very Light,#e9f4fa
 3760,Wedgewood – Medium,#467293
 3761,Sky Blue – Light,#b1d0df
 3765,Peacock Blue – Very Dark,#175e78
-3766,Peacock Blue – Light,#4b8aa1
+3766,Peacock Blue – Light,#99cfd9
 3768,Gray Green – Dark,#4c605f
 3770,Tawny – Very Light,#fef1d8
-3771,Peach – Dark,#e8ac9b
+3771,Terra Cotta – Ultra Very Light,#e8ac9b
 3772,Desert Sand – Very Dark,#995744
 3773,Desert Sand – Medium (US only),#cf866d
 3774,Desert Sand – Very Light,#f3cfb4

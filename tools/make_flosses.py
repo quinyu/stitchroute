@@ -8,7 +8,9 @@ style gives the colour, then the number, then the name, then anything else) and 
 
 For DMC the page is https://lordlibidan.com/dmc-color-chart/ ("DMC floss colors by number, with commonly used
 (unofficial) names"). A note in brackets keeps its first part and drops a pointer to further reading ("disputed,
-see did DMC 868 ever exist?" becomes "disputed").
+see did DMC 868 ever exist?" becomes "disputed"). The page's names and colours are then corrected where they do not
+fit the thread (``CORRECTIONS``): names that differ in meaning from DMC's own, as other published DMC lists give
+them, and one colour.
 """
 
 from __future__ import annotations
@@ -24,6 +26,62 @@ SOURCES = {
     "dmc": (
         "https://lordlibidan.com/dmc-color-chart/",
         "DMC floss colours by number, with commonly used (unofficial) names and screen colours",
+    ),
+}
+# Corrections to the page, checked on 2026-12-24 against four other published DMC lists (Beth-Allan's
+# cross-stitch-tracker, Cross-Canvas-Art-Studio's floss_dmc.json, yomimono's stitchcraft and x4nemi's thread-index):
+# number -> (name, rgb), None keeping the page's. Each name is DMC's own as at least three of them give it (777: two),
+# where the page's differs in meaning, often not fitting the colour (152 "Tawny – Dark" is a light pink). 3766 is as
+# dark as 807 Peacock Blue on the page; three of the lists give #99cfd9.
+CORRECTIONS = {
+    "dmc": {
+        "150": ("Dusty Rose – Ultra Very Dark", None),
+        "151": ("Dusty Rose – Very Light", None),
+        "152": ("Shell Pink – Medium Light", None),
+        "153": ("Violet – Very Light", None),
+        "154": ("Grape – Very Dark", None),
+        "155": ("Blue Violet – Medium Dark", None),
+        "156": ("Blue Violet – Medium Light", None),
+        "157": ("Cornflower Blue – Very Light", None),
+        "158": ("Cornflower Blue – Medium Very Dark", None),
+        "159": ("Gray Blue – Light", None),
+        "160": ("Gray Blue – Medium", None),
+        "161": ("Gray Blue", None),
+        "162": ("Blue – Ultra Very Light", None),
+        "163": ("Celadon Green – Medium", None),
+        "164": ("Forest Green – Light", None),
+        "165": ("Moss Green – Very Light", None),
+        "166": ("Moss Green – Medium Light", None),
+        "167": ("Yellow Beige – Very Dark", None),
+        "168": ("Pewter – Very Light", None),
+        "169": ("Pewter – Light", None),
+        "311": ("Navy Blue – Medium", None),
+        "322": ("Baby Blue – Dark", None),
+        "327": ("Violet – Dark", None),
+        "336": ("Navy Blue", None),
+        "402": ("Mahogany – Very Light", None),
+        "505": ("Jade Green", None),
+        "603": ("Cranberry", None),
+        "642": ("Beige Gray – Dark", None),
+        "644": ("Beige Gray – Medium", None),
+        "725": ("Topaz – Medium Light", None),
+        "728": ("Topaz", None),
+        "777": ("Raspberry – Very Dark", None),
+        "779": ("Cocoa – Dark", None),
+        "803": ("Baby Blue – Ultra Very Dark", None),
+        "823": ("Navy Blue – Dark", None),
+        "939": ("Navy Blue – Very Dark", None),
+        "967": ("Apricot – Very Light", None),
+        "3756": ("Baby Blue – Ultra Very Light", None),
+        "3766": (None, "#99cfd9"),
+        "3771": ("Terra Cotta – Ultra Very Light", None),
+    },
+}
+NOTES = {
+    "dmc": (
+        "# 39 names that differ in meaning from DMC's own are replaced by DMC's (150 \"Red – Bright\" is Dusty\n"
+        "# Rose – Ultra Very Dark), and 3766, as dark as 807 on the page, is #99cfd9: see CORRECTIONS in\n"
+        "# tools/make_flosses.py.\n"
     ),
 }
 DATA = Path(__file__).resolve().parent.parent / "src" / "stitchroute" / "data"
@@ -88,6 +146,24 @@ def flosses(html: str) -> list[tuple[str, str, str]]:
     return found
 
 
+def corrected(rows: list[tuple[str, str, str]], corrections: dict[str, tuple[str | None, str | None]]
+              ) -> list[tuple[str, str, str]]:
+    """The rows with each correction's name and colour in place of the page's; raises ``ValueError`` if a corrected
+    number is not on the page or a correction changes nothing (the page has been put right)."""
+    left = dict(corrections)
+    out = []
+    for number, name, rgb in rows:
+        if number in left:
+            new_name, new_rgb = left.pop(number)
+            if (new_name or name, new_rgb or rgb) == (name, rgb):
+                raise ValueError(f"the correction to {number} changes nothing: the page has it so already")
+            name, rgb = new_name or name, new_rgb or rgb
+        out.append((number, name, rgb))
+    if left:
+        raise ValueError(f"corrected numbers not on the page: {', '.join(sorted(left))}")
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("brand", choices=sorted(SOURCES))
@@ -97,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     url, what = SOURCES[args.brand]
     try:
-        rows = flosses(args.page.read_text(encoding="utf-8"))
+        rows = corrected(flosses(args.page.read_text(encoding="utf-8")), CORRECTIONS.get(args.brand, {}))
     except (OSError, ValueError) as exc:
         print(f"make_flosses: {exc}", file=sys.stderr)
         return 1
@@ -105,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", encoding="utf-8", newline="") as file:
         file.write(f"# {what}.\n# From {url}, read on {args.read_on}; made by tools/make_flosses.py.\n")
+        file.write(NOTES.get(args.brand, ""))
         file.write("# Screen colours are approximate: a thread's colour on fabric differs.\n")
         writer = csv.writer(file, lineterminator="\n")
         writer.writerow(["number", "name", "rgb"])

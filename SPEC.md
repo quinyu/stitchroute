@@ -1602,20 +1602,23 @@ Implementation choices made for amendment 15 (to confirm):
   from the chart page saved as HTML: it reads each table row's swatch colour, number and name with the standard
   library's HTML parser; nothing on the page is run.
 - DMC: the 501 flosses the page lists (read on 22 December 2026), with its "commonly used (unofficial) names" and
-  their "(US only)" notes. A note's pointer to further reading is dropped (868 is "Hazel Nut Brown (disputed)").
-  Blanc and White are both kept, with the same colour, as the page has them. Numbers are written as the page
-  writes them (`Blanc`, `Ecru`, `1` to `35`, ...) and found in any letter case. Screen colours are approximate.
+  their "(US only)" notes; 39 of the names, and one colour, are corrected (amendment 27). A note's pointer to
+  further reading is dropped (868 is "Hazel Nut Brown (disputed)"). Blanc and White are both kept, with the same
+  colour, as the page has them. Numbers are written as the page writes them (`Blanc`, `Ecru`, `1` to `35`, ...) and
+  found in any letter case. Screen colours are approximate.
 - Anchor: the 444 flosses of xstitchify.com's chart (5 pages). The pages are pictures, so numbers and names were
-  read with Tesseract OCR, each number three ways, and every cell was then checked by eye against the page;
-  colours are the mean of a disc at each swatch's centre. The chart's "Seagreenmed" (187), "Tawnyu Med Dk" (1050)
-  and "Plum dk" (94) are written Sea Green Med, Tawny Med Dk and Plum Dk; 969 and 970 are both "Wineberry Med"
-  and 1017 is "Antique", as on the chart. The swatch colours come from another maker than DMC's, so colours of the
-  two brands compare only roughly (Anchor 403 Black is #2c2628, DMC 310 Black #000000).
-- Conversions: the 446 pairs of Lord Libidan's DMC to Anchor chart, one Anchor number for each DMC number; Blanc
-  and 603 have none, and newer DMC numbers (1 to 35 and others) are not on the chart. The charts are pictures:
-  read with OCR, every row checked by eye (five misreadings corrected), and the Anchor to DMC chart has the same
-  446 pairs. Four pairs have colours far apart (CIEDE2000 over 40: 3818-926, 3866-936, 3857-95, 3859-923); they
-  are kept as the chart gives them, possibly errors in the chart.
+  read with Tesseract OCR, each number three ways, and every cell was then checked by eye against the page; colours
+  are the mean of a disc at each swatch's centre. The chart's "Seagreenmed" (187), "Tawnyu Med Dk" (1050) and "Plum
+  dk" (94) are written Sea Green Med, Tawny Med Dk and Plum Dk; 969 and 970 are both "Wineberry Med" and 1017 is
+  "Antique" on the chart (amendment 27 corrects these, a third name and four colours). The swatch colours come from
+  another maker than DMC's, so colours of the two brands compare only roughly (Anchor 403 Black is #2c2628, DMC 310
+  Black #000000).
+- Conversions: the 446 pairs of Lord Libidan's DMC to Anchor chart, one Anchor number for each DMC number; Blanc and
+  603 have none, and newer DMC numbers (1 to 35 and others) are not on the chart. The charts are pictures: read with
+  OCR, every row checked by eye (five misreadings corrected), and the Anchor to DMC chart has the same 446 pairs.
+  Four pairs have colours far apart (CIEDE2000 over 40: 3818-926, 3866-936, 3857-95, 3859-923): with two more, they
+  are pairs the chart shuffled among themselves. Amendment 27 corrects them and seven more, and adds Blanc and 603:
+  448 pairs.
 - Order: by number, in shade-card order, codes with letters first (B5200, Blanc, Ecru, White, alphabetically) and
   then plain numbers by value; or by name, alphabetically in any case, the number breaking ties. A search finds a
   floss whose number starts with the text or whose name contains it.
@@ -2265,3 +2268,48 @@ Implementation choices made for amendment 26 (to confirm):
   their lines; synthetic bands across and down routed in all three ways with every stitch once, the same route
   twice; Russian Rushnik 1 at three widths; Narodni vyshyvky 55; cropping; the session; the command line; the
   dialog.
+
+### Amendment 27: the floss data checked against other lists
+
+Ruling (from the user): "_really_ review these floss tint discrepancies, either where the name does not fit the
+colour, or the conversion table messes it up"; of the fixes proposed after the review, "Apply all proposed".
+
+Implementation choices made for amendment 27 (to confirm):
+
+- Sources: four other published DMC lists (Beth-Allan/cross-stitch-tracker, Cross-Canvas-Art-Studio's
+  floss_dmc.json, yomimono/stitchcraft and x4nemi/thread-index, the last with DMC's own names); two other DMC to
+  Anchor charts (studio-koekoek.com's and casacenina.com's, as Lynal1000/Cross-stitch-picture-to-stitch has them,
+  and the thread maker Circulo's, as talitahalboth/bordados-codados has it); two other Anchor lists
+  (embroidery-space/embroiderly's palette and crosti.ru's table, as DimaopLinkin/beading-app has it). Each was read
+  as data, nothing in it run. A list with the same values as ours (Sinewavesounds/claude-stitch) counts as ours, not
+  as another.
+- DMC names: 39 of the page's names differ in meaning from DMC's own, as at least three of the four lists give them
+  (777: two), and many do not fit the colour (150 "Red – Bright" is Dusty Rose – Ultra Very Dark, 152 "Tawny – Dark"
+  the light pink Shell Pink – Medium Light, 154 "Red – Very Dark" Grape – Very Dark, 644 "Beige Gray – Very Light"
+  Beige Gray – Medium). They take DMC's names, written `Family – Shade` as the page writes the rest. Word order
+  alone ("Bright Turquoise – Dark") and the page's notes ("(US only)", "(disputed)", Ecru's "/off-white") are kept.
+- DMC colours: ours run darker than the other lists by a median of 4.6 in L*, a difference between sets of screen
+  colours, which is kept. 3766 Peacock Blue – Light, as dark as 807 Peacock Blue on the page (L* 54 and 55), is
+  #99cfd9 (L* 80), as three of the lists give it.
+- `tools/make_flosses.py` applies these as `CORRECTIONS` after reading the page and notes them in the file's header,
+  so the page read again gives the same file. A correction to a number not on the page, or one the page no longer
+  needs, is an error.
+- Conversions: six of Lord Libidan's pairs are shuffled among themselves (153-98, 829-914, 3818-926, 3857-95,
+  3859-923 and 3866-936, colours 29 to 54 apart by CIEDE2000; sorted by Anchor number, the DMC column has slipped
+  one row). They become 153-95, 829-906, 3818-923, 3857-936, 3859-914 and 3866-926, as the other charts give them (2
+  to 11 apart). Six more take the Anchor number both other charts agree on, where ours is 10 or more apart and
+  theirs at least 4 nearer, by the median over all three Anchor colour sets: 168-398, 318-399, 371-854, 372-853,
+  436-1045 and 581-280. 3766 takes Circulo's 167, its colour corrected (the chart's 1074 is then 32 apart). Blanc-2
+  (Circulo) and 603-62 (both) are added: 448 pairs. Of these, 389 are what one of the other charts gives too; the
+  other 59 differ from both, ours the nearer in about half of them and theirs at most 5 nearer in the rest, and Lord
+  Libidan's are kept.
+- Anchor: both other lists give 970, "Wineberry Med" on the chart as 969 is, as Wineberry Med Dk; 1017, "Antique",
+  as Antique Mauve Med; and 904, "Mocha Brown Dk" (a DMC name) between 903 Tawny Med and 905 Tawny Dk, as Tawny. The
+  swatches of 1060 Teal Ul Lt and of 1070, 1072 and 1076, the jade family, print bluer than both lists (12 to 25
+  apart) and take the mean of the two lists' colours; their DMC pairs come out 4 to 12 apart instead of 14 to 27.
+  Most of the pairs still over 15 apart are teal, jade and turquoise, where the lists differ among themselves; they
+  are kept. Names the chart writes otherwise than the lists, but in step with its own families (410 Ice Blue Dk and
+  433 Ice Blue, Electric Blue in the lists; the Bisque family, Flesh in the lists), are kept: the chart is the newer
+  source.
+- Tests: the corrected names, colours and pairs; every `CORRECTIONS` entry in the packaged catalogue, and its two
+  errors; 448 pairs, Blanc and 603 among them; no pair 28 or more apart.
