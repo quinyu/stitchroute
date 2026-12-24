@@ -2068,18 +2068,19 @@ to the code, if you do not wish to do it one by one".
   nearest Anchor thread, in place of the nearest DMC thread, 603; as the colour dialog does, its DMC equivalent,
   3832, is its DMC code. Gyergyoi 03's blue is the thread the importer chose, DMC 30, the nearest of either brand by
   far.
-- Fifteen Ukrainian patterns from the book "Narodni vyshyvky" (Rusalka, Lviv, 1930), "Narodni vyshyvky 1" to "15",
-  are kept among the user's levels too, at the user's word ("Now let's do the seven patterns from the chart"; "These
-  are Ukrainian patterns, from this book"; "add all eight"): 1 to 7 from one page, 8 to 15 from another. The user's
-  pictures were redrawn charts, about 9.5 pixels a cell over a grid, which the importer does not read, with the
-  book's original scans for colours in doubt: each cell was read as black, red or empty (the thin lines across some
-  empty cells are layout lines, "not black back stitches"; on the second chart, whose red is dark, red and black
-  were told apart by hue), and each pattern written as a picture at one pixel a cross and imported with `--crop`.
-  Black is DMC 310 and red DMC 321 ("The black is the usual 310, so is the 321 Red"). Pattern 10 is two strips,
-  clover leaves and a butterfly, that "belong to the same pattern - even if the two have different periods", 33 and
-  52 rows ("The repeat is indeed 52 on the butterfly one"); all fifteen are kept as drawn, since an open repeat
-  takes every column, and open repeats for single strips are for later ("We will look at strip repeats later"). The
-  tool that read the charts is not kept.
+- Twenty-three Ukrainian patterns from the book "Narodni vyshyvky" (Rusalka, Lviv, 1930), "Narodni vyshyvky 1" to
+  "23", are kept among the user's levels too, at the user's word ("Now let's do the seven patterns from the chart";
+  "These are Ukrainian patterns, from this book"; "add all eight"; "Next page"): 1 to 7, 8 to 15 and 16 to 23 from
+  three pages. The user's pictures were redrawn charts, about 9.5 pixels a cell over a grid, which the importer does
+  not read, with the book's original scans for colours in doubt: each cell was read as black, red or empty (the thin
+  lines across some empty cells are layout lines, "not black back stitches"; on the second and third charts, whose
+  red is dark, red and black were told apart by hue), and each pattern written as a picture at one pixel a cross and
+  imported with `--crop`. Black is DMC 310 and red DMC 321 ("The black is the usual 310, so is the 321 Red").
+  Patterns 10 and 16 are each two strips that repeat at different lengths: 10's clover leaves and butterfly "belong
+  to the same pattern - even if the two have different periods", 33 and 52 rows ("The repeat is indeed 52 on the
+  butterfly one"), and 16 "has two non-aligned strips", tulips every 12 rows and diamonds every 10. All are kept as
+  drawn, since an open repeat takes every column, and open repeats for single strips are for later ("We will look at
+  strip repeats later"). The tool that read the charts is not kept.
 - Not yet: run-length compressed BMP; JPEG, whose smoothing makes many colours; pictures drawn several pixels a
   cross or with grid lines; half stitches and backstitches, which a picture of cells does not have.
 - Tests: PNG of every filter, at 16 and 2 bits, in palette colours and grey with alpha, interlaced, and damaged; GIF
