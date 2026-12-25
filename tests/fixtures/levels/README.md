@@ -565,6 +565,33 @@ stalk of two diagonal steps. Both charts put the middle lower star's right sprig
 at x = 71 to 78, y = 12 to 18, as the other five sprigs stand. Both ends cut through the outer sprigs alike, as the
 band's half turn has them, and the right end's stalk loses the extra step that ran past the edge.
 
+Page 8's redrawn chart, 865 x 549 pixels, was read the same way, in blue, red, green and yellow; the book's grid is
+printed yellow and was fitted on its lines' low blue. Three patterns stand on it: an upright band, a red line winding
+between blue and green steps, blue bars and yellow squares inside a red frame (33); a red zigzag band with yellow
+squares along it, blue leaves and yellow dots (34); and a band of green and blue motifs with red and yellow steps
+between two blue bars (35). The user asked for 33 and 35 also downscaled by two, their two-cell lines one cross wide,
+as alternates: 33a and 35a. The book's inks lie up to a cell apart, its red and yellow partly printed over its green
+and blue; ink by ink, its shapes match the redrawn chart's. The odd places were called out first and settled as
+suggested, at the user's word. Pattern 33's first repeat has an extra red pair at its lower turn, (4, 25) and (5, 25),
+where the book and the second repeat step corner to corner as at every other turn; it is now empty. The band repeats
+every 36 rows, each half the other mirrored across the band with the blue steps green; both charts turn the red line a
+row early at the bottom end, completing its last step, and start the top blue bar a row below the frame, and both are
+kept. Pattern 33a is 33's even columns and rows: the red line's steps lie half a cell out of step with the rest, so it
+sits half a cell up and meets the upper steps corner to corner, and the top bar starts at the top. The redrawn chart
+draws pattern 34's band and leaves with half cells and its dots as pale outlines only, which would hardly show on
+white, and the user left its rendition open. Its band is 7 crosses wide, the redrawn chart's whole and half cells,
+with its tips three crosses flat, a two-cell notch inside each turn and the redrawn chart's yellow squares; each leaf
+is three columns of four crosses, sheared a cell a column, nearer the book's leaves than the redrawn chart's slimmer
+ones; each dot is a filled diamond 5 crosses across, a row further out than the redrawn chart's outlines, clear of the
+leaves. Both charts hang the leaves over the troughs lower than the band's half turn would, clear of the dots above
+them, and so does 34. The part of a dot that the redrawn chart sketches past the right end, which the book lacks, is
+left out; both charts cut the left end halfway up an arm and the right end a cross short of a trough, and both are
+kept. Both charts space pattern 35's six motifs 22, 21, 22, 22 and 22 columns apart, the book's drawing lying off its
+grid at about 43.5 cells a pair; the last four are moved a column right, which spaces them evenly and leaves a cross
+between the motifs and the bars' ends on both sides. Five cells that the redrawn chart blends blue and yellow, read as
+green, (30, 3), (28, 5), (34, 7), (32, 9) and (76, 9), are blue as their copies are. Pattern 35a is 35's motif columns
+and its rows in pairs, its bars a cross longer at both ends so that they still pass the motifs.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Risunki 1 | 65 x 40 | blue 493, red 57 | no | a corner of a key border along the top and down the left, red bars in the keys and a red square in the corner; the top arm repeats every 26 columns, and the left arm is the top turned about the corner's diagonal, cut after two keys, its lowest key as the redrawn chart has it, at the user's word; 10 threads |
@@ -599,3 +626,8 @@ band's half turn has them, and the right end's stalk loses the extra step that r
 | Risunki 30 | 43 x 43 | blue 325, red 225 | no | a corner inside a blue frame along the left and the bottom: a bouquet about a stem on the corner's diagonal, red buds with blue tendrils at the top, a red leaf at the right, blue buds with red sepals at the left and the bottom, red sprigs across the stem and blue grapes in the corner; back stitch in 16 lines, 44 diagonal steps and 22 straight: 4 red spirals on the sepals, 4 blue antennae on the blue buds, two blue double spirals at the stem's top fork and two blue spirals at its lower fork, whole-cell versions of the book's thin curls, in pairs mirrored about the diagonal, the lower fork's two lengthened with a straight last step, at the user's word; the red is mirrored about the diagonal, and the router copies 12 blocks' routes across it; 31 threads |
 | Risunki 31 | 77 x 41 | blue 813, red 582 | no | a block cut from an all-over pattern: blue diamonds of four triangles with hooked inner lines, red square frames with blue centres, and red stepped frames about small blue diamonds, repeating 13 cells left and 13 down, and 15 right and 15 down; two stray blue crosses removed and a pale cell made white, at the user's word; its left edge and top right cell trimmed off the repeat as both charts have them; the router copies no routes across it; 66 threads |
 | Risunki 32 | 159 x 19 | red 710, blue 434 | no | a band of red eight-pointed stars with blue centres, in turn above and below a winding blue chain that arches over and under them, each star with a small red sprig at either side on a back-stitch stalk of 2 diagonal steps, 12 stalks; whole-cross petals where the book has half crosses, as the redrawn chart draws them, at the user's word; repeats every 56 columns, the lower stars the upper ones turned over; the middle lower star's right sprig moved a column in and the right end's stalk cut at the edge, at the user's word; both ends cut through the outer sprigs alike; the router copies 148 blocks' routes along the repeat and its half turn; 66 threads |
+| Risunki 33 | 20 x 80 | red 480, blue 182, green 96, yellow 80 | no | an upright band: a red line winding between two red bars, blue and green steps on either side of it, and blue bars beside yellow squares; repeats every 36 rows, each half the other mirrored across the band with the blue steps green; the first repeat's extra red pair at the lower turn removed, at the user's word; the red line's early turn at the bottom end and the top bar's start a row down kept, as both charts have them; the router copies 19 blocks' routes along the repeat and the green steps' half turn; 26 threads |
+| Risunki 33a | 10 x 40 | red 120, blue 46, green 24, yellow 20 | no | pattern 33 downscaled by two, its lines one cross wide, an alternate at the user's word: its even columns and rows, the red line half a cell up so that it meets the upper steps corner to corner; repeats every 18 rows; the router copies 14 blocks' routes along the repeat and the green steps' half turn; 18 threads |
+| Risunki 34 | 133 x 23 | red 734, yellow 287, blue 228 | no | a red zigzag band with yellow squares along it, a pair of blue leaves and a yellow dot under each peak and over each trough; in whole crosses where the book sketches the idea, at the user's word: the band 7 crosses wide with flat tips and a notch inside each turn, the leaves three columns of four crosses, the dots filled diamonds 5 across; repeats every 28 columns, the leaves over the troughs lower than the band's half turn puts them, as both charts have them; no dot past the right end; the router copies 21 blocks' routes along the repeat; 30 threads |
+| Risunki 35 | 132 x 14 | blue 840, green 312, red 144, yellow 144 | no | a band between two blue bars: green motifs with two red steps in turn with blue motifs with two yellow steps; motifs 3 to 6 moved a column right to an even 22-column spacing and five blended cells made blue, at the user's word; repeats every 44 columns; the router copies 12 blocks' routes along the repeat and the motifs' half turns; 16 threads |
+| Risunki 35a | 67 x 7 | blue 212, green 78, red 36, yellow 36 | no | pattern 35 downscaled by two, its bars one cross high, an alternate at the user's word: the bars a cross longer at both ends, to pass the motifs; repeats every 22 columns; the router copies 12 blocks' routes along the repeat and the motifs' half turns; 10 threads |
