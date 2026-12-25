@@ -520,6 +520,27 @@ lacks, on both charts, the red hook of 5 crosses that the other three corners ha
 the book has them, and its seven pale cells white or yellow, as its repeat has them; pattern 18's one pale cell,
 (18, 20), is white, as its mirror image is.
 
+Page 6's redrawn chart, 875 x 494 pixels, was read the same way, in blue, red and green. The book prints six of its
+seven patterns turned through 45 degrees, as corners whose arms run down to the left and right from a point; the
+redrawn chart turns them back into square corners, a cell of the book still a cell, and its turn matches the book's
+printed corners closely, so its shapes were kept and only made even. Numbered in the book's order, which the redrawn
+chart does not keep, they are: a red corner with white curls along both arms (23); a green one like it (24); an
+upright band of red keys between blue lines (25); a blue key corner with red squares (26); a corner of red and blue
+flowers inside a blue comb edge (27); a blue chain corner (28); and a blue meander corner (29). The odd places were
+called out first and settled as suggested, at the user's word, with the user's own changes to 24 and 26. Each corner's
+arms are cut to the same length, which drops stray cells at the end of the longer arm. In 23 the third curl's one
+white cell, (39, 9), and its turned copy, (9, 19), are red, as in the other curls. In 24 the curls sit off the middle
+of the band in the book too, with about 2.1 cells of green outside them and 2.8 inside, which the redrawn chart rounds
+to 2 and 3; a row of green is added outside each arm, at the user's word, for 3 and 3. In 26 the top cell of each
+arm's last leg, (38, 2) and (2, 38), is filled; at the user's word the corner piece's doubled inner walls are made
+single, so that its walls run on into the straights, its small red square is grown to 3 x 3, at x and y = 8 to 10, to
+stay a cell off the walls, and the inner blue line is moved in to a cell off the keys. In 27 the flowers sat 2 cells
+off the top comb but 1 off the right one; they are moved a column inwards, 2 cells off both, as the book spaces them,
+which puts the corner flower on the diagonal. The chain, 28, is blue, as the book prints it; the redrawn chart has it
+green. The redrawn chart's meander, 29, is the book's mirrored about the corner's diagonal, its arms swapped, and is
+mirrored back. The middle band, 25, is as drawn: the book's red plate is out of register in its lower half, adding red
+at the ends of some keys, and the redrawn band repeats exactly.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Risunki 1 | 65 x 40 | blue 493, red 57 | no | a corner of a key border along the top and down the left, red bars in the keys and a red square in the corner; the top arm repeats every 26 columns, and the left arm is the top turned about the corner's diagonal, cut after two keys, its lowest key as the redrawn chart has it, at the user's word; 10 threads |
@@ -544,3 +565,10 @@ the book has them, and its seven pale cells white or yellow, as its repeat has t
 | Risunki 20 | 17 x 75 | red 400, blue 318 | no | an upright band of red eight-pointed stars with blue centres and blue diamonds with red centres, in turn, between blue keys; repeats every 28 rows and is mirrored both ways, and the router copies its route along the repeat; 29 threads |
 | Risunki 21 | 25 x 25 | red 240, blue 150 | no | a square cut from a lattice of blue diagonal bars that cross every 16 cells, with red flowers with white centres between them, repeating 8 cells right and 8 down; the extra blue crosses at the top right removed and the bottom left corner's red hook added, at the user's word; the router copies the red's routes along the lattice and works the blue's lower blocks as the upper ones' mirror images about the middle row; 29 threads |
 | Risunki 22 | 77 x 11 | blue 318, yellow 232, red 143 | no | a blue frame about red H shapes with blue centres between yellow figures, and small yellow diamonds with red centres between them, every 18 columns; repeats every 18 columns and is mirrored both ways, and the router copies its route along the repeat; 27 threads |
+| Risunki 23 | 41 x 41 | red 780 | no | a corner of a red border along the top and down the left, white curls every 9 cells running along both arms and round the corner, the left arm the top one given a quarter turn; turned square from the book's corner as the redrawn chart has it; the third curl's white cell made red and the top arm cut to the left arm's length, at the user's word; 2 threads |
+| Risunki 24 | 42 x 42 | green 812 | no | a corner of a green border along the top and down the right, white curls every 13 cells running along both arms and round the corner, the right arm the top one given a quarter turn; turned square from the book's corner as the redrawn chart has it; the right arm cut to the top arm's length, and a row of green added outside each arm so that the curls have 3 cells of green on both sides, at the user's word; 2 threads |
+| Risunki 25 | 23 x 79 | red 512, blue 350 | no | an upright band between blue lines: red keys in mirrored pairs with small blue squares and dots between them; repeats every 20 rows and is mirrored left to right, and the router copies its route along the repeat; 43 threads |
+| Risunki 26 | 39 x 39 | blue 326, red 121 | no | a corner of a blue key border along the top and down the left between blue lines, red squares in the keys and a red square in the corner key; the top arm repeats every 18 columns, and the left arm is the top turned about the corner's diagonal; the arms' last legs closed, the corner key's doubled walls made single, its red square grown to 3 x 3 and the inner line moved a cell closer, at the user's word; mirrored about its diagonal, and the router copies 3 blocks' routes across it; 11 threads |
+| Risunki 27 | 41 x 41 | blue 350, red 116 | no | a corner along the top and down the right: a blue comb edge outside, and inside it red and blue four-petalled flowers in turn, every 8 cells, the red ones with blue centres and the blue ones with red, a red one in the corner; the flowers moved a column inwards, 2 cells off both combs, which puts the corner flower on the diagonal, at the user's word; mirrored about its diagonal, and the router copies 18 blocks' routes across it; 18 threads |
+| Risunki 28 | 42 x 43 | blue 248 | no | a corner of a chain along the top and down the left: long links with slanting ends between two lines, a link every 19 cells, and a slanting link at the corner; blue as the book prints it, where the redrawn chart has it green, and the left arm cut to end at the same point of a link as the top arm, at the user's word; the left arm's links lie a cell further from the corner than the top arm's, which the corner link's slant forces; 1 thread |
+| Risunki 29 | 41 x 41 | blue 280 | no | a corner of a blue meander along the top and down the right: square spirals, the line turning back at an X between two hooked spirals, and a large spiral in the corner; the X comes a spiral further from the corner on the top arm than on the right one, as the book has it; mirrored back about the corner's diagonal to the book's hand and the right arm cut to the top arm's length, at the user's word; 5 threads |
