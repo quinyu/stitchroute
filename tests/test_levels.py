@@ -17,12 +17,14 @@ import pytest
 from test_open_repeats import ACROSS, CLEAN, FLIPPED, routed
 
 from stitchroute.core import serialization
+from stitchroute.core.geometry import HolePair
 from stitchroute.core.model import GeneratorKind, Project, orientation_sign
 from stitchroute.core.route import BacksideMove
 from stitchroute.routing import route_project
 from stitchroute.routing.chains import chain_options
 from stitchroute.routing.mirror import solve_mirror
 from stitchroute.routing.periodic import solve_band
+from stitchroute.routing.regions import ornament_cells
 from stitchroute.stretch import stretched
 
 LEVELS = Path(__file__).resolve().parent / "fixtures" / "levels"
@@ -242,6 +244,7 @@ COSTS = {
     "Shaposhnikov_1": {"red": 10028},
     "Shaposhnikov_2": {"black": 3824, "red": 6025},
     "Shaposhnikov_3": {"black": 1731, "red": 7406},
+    "Shaposhnikov_4": {"red": 7427, "black": 5859},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -388,18 +391,29 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
         ("Shaposhnikov_1", "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧЩѢЭЮЯ", []),
         ("Shaposhnikov_2", "АБВГДЕЖЗИІКЛМНОПРСТУФХЦЧШѢЭЮЯ", [f"Crown {n}" for n in range(1, 6)]),
         ("Shaposhnikov_3", "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШѢЭЮЯ", []),
+        ("Shaposhnikov_4", "ABCDEFGабвгдежзиіHJKLMN", []),  # Latin capitals, small Cyrillic letters in lower case
     ],
 )
 def test_the_alphabets_are_routed_letter_by_letter(name, letters, others):
     """Each Shaposhnikov page has a region for each of its letters, in chart order, and for each crown below them;
-    each thread stitches one region's crosses alone, the regions in turn, and no cross is left for the rest."""
+    each thread stitches one region's crosses and back stitches alone, the regions in turn, and no stitch is left for
+    the rest."""
     project = load(name)
     names = [r.name for r in project.regions]
     assert names == list(letters) + others
     owner = {c: r.name for r in project.regions for c in r.cells}
+
+    def regions_of(cells):
+        return {owner[c] for c in cells if c in owner}
+
     assert all(c.position in owner for c in project.cells)
+    assert all(len(regions_of(ornament_cells(o))) == 1 for o in project.ornaments)
     _, route = routed(project)
     order = [t.region for t in route.threads]
     assert order == sorted(order, key=names.index) and set(order) == set(names)
     for thread in route.threads:
-        assert {owner[s.cell] for s in thread.segments} == {thread.region}
+        found = set()
+        for s in thread.segments:
+            cells = [s.cell] if s.cell else ornament_cells(project.ornament_at(HolePair(s.p1, s.p2)))
+            found |= regions_of(cells)
+        assert found == {thread.region}
