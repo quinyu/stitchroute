@@ -5,7 +5,7 @@ twelve runners, each kept as an open repeat in its smallest form, twenty-one mot
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
 of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
-1938, Risunki, and seven pages of alphabets from a book of 1899, Shaposhnikov, each read off a chart.
+1938, Risunki, and eight pages of alphabets from a book of 1899, Shaposhnikov, each read off a chart.
 `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
@@ -927,6 +927,30 @@ block's corners, and (99, 95) is black. The redrawer's mark at the top edge is l
 copies routes by symmetry within 23 regions: the П, Т, Ф, Ц, Щ and Ю, the н, о, п, р, с, т, ф, ц, ш, э, ю and я, and
 the 3, 6, 8, 9 and 0.
 
+Page 8's redrawn chart, 850 x 600 pixels, was read as page 6's, in red, black and yellow. It starts the large Cyrillic
+capitals afresh, А to Д and Е to К in two lines, red, each stem crowned with a black flower and girt with a black
+ring, and under them stand three crowns: the first with black crosses and a black band, the middle one with a yellow
+band, the last with black squares. Each letter and each crown is a region, the crowns named Crown 1 to Crown 3 as page
+2's, and the palette is page 6's with yellow before black, so that the back stitch comes after the yellow crosses it
+borders. The book's page, 970 x 683 pixels, is the redrawn chart moved a column right and a row down. The book draws
+the middle crown's band in thin black lines: the redrawn chart gives it as 26 yellow crosses in the cells the book
+marks with an X, with a pale glow in the cells between them, which the book leaves blank and which are left empty. The
+user pointed out what the redrawn chart leaves out of the band, a cross of straight lines in its middle and more back
+stitch at its two ends: the outline of a cross of five cells and, at each end, that of a stepped piece of four, mirror
+images of each other, 32 straight steps of black back stitch along the grid lines, the cells inside them empty as in
+the book. The odd places were then called out and settled at the user's word; in the pattern's coordinates, from 0 at
+the top left of its 162 x 114 cells, the redrawn chart's less 4 each way: the book gives the Б's bowl two red crosses
+more, (49, 32) and (48, 33), as the В's bowl has them, and the Д's left foot one more, (126, 37), the mirror image of
+one in its right foot, and they are red. It leaves two cells of the Е's black ring white, (11, 69) and (10, 70), where
+every other ring is the same on both sides of its stem, and they are black, as redrawn. The curl under the З is the
+З's, and the middle crown, which ends in a single cross that touches it, is moved down two rows, so that all 13 shapes
+come apart without help when the regions are made as `split-regions --gap 1` makes them; the crown's top cross is at
+(80, 92) and its band's middle cross outlines (80, 105), (79, 106) to (81, 106) and (80, 107). The redrawer's centre
+marks are left out. Routed letter by letter, the page takes 111 threads at a cost of 9259 as the test counts it, red
+6976, black 2208 and yellow 75, the thread changing colour 26 times; routed whole, 115 threads at 9289, one of them
+running from one region to another. The router copies routes by symmetry within 10 regions: the А, Б, В, Г, Е, Ж and И
+and the three crowns.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
@@ -936,3 +960,4 @@ the 3, 6, 8, 9 and 0.
 | Shaposhnikov 5 | 162 x 113 | red 2400 | no | the rest of the alphabet of large Latin capitals, O to U and V to Z in two lines, with no W, red with black vines in back stitch as on page 4, 1227 diagonal steps and 738 straight, and between them the small Cyrillic letters к to т, with у, ф and х, ц beside the bottom line, red; a region for each letter, the small ones named in lower case; the half-red cells white as redrawn, 20 spiral tails made whole diagonals as the book draws them, 37 small curls' hooks and dots made whole strokes to their middles, and three joins that the redrawn chart fills black given one diagonal, at the user's word; 204 threads, each in one letter |
 | Shaposhnikov 6 | 161 x 112 | red 2573, black 634, yellow 320 | no | large Cyrillic capitals in three lines, А to З, Ч to Я with Ы, Ъ and Ѣ and a full stop, and И to О, red, those of the first and third lines with yellow flowers on black sprigs, and below them small block capitals, а to м, in red and black; a region for each letter and one for the full stop, the small letters named in lower case; the book's grey hatching yellow, DMC 743, the И's and the І's top curls as the book draws them, and a yellow cross and a black one that the book lacks left out, at the user's word; 213 threads, each in one region |
 | Shaposhnikov 7 | 161 x 108 | red 2192, black 815, yellow 288 | no | the rest of page 6's large Cyrillic capitals, П to Х and Ц, Ч, Щ, Э, Ю, Я, red with yellow flowers on black sprigs, the small block capitals н to ш and ѣ, э, ю, я in red and black, and the digits 1 to 5 and 6 to 0, black edged with red; a region for each letter and digit, the small letters named in lower case; the Э's flower and the small я's top bar completed as the book has them, at the user's word; 221 threads, each in one region |
+| Shaposhnikov 8 | 162 x 114 | red 3016, black 877, yellow 26 | no | large Cyrillic capitals afresh, А to Д and Е to К, red, each stem crowned with a black flower and girt with a black ring, and three crowns beneath them, the middle one's yellow band with a cross and two end pieces outlined in black back stitch, 32 straight steps; a region for each letter and crown; the Б's bowl and the Д's left foot red where the book has them, and the middle crown moved down two rows from the curl of the З, at the user's word; 111 threads, each in one region |

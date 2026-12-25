@@ -248,6 +248,7 @@ COSTS = {
     "Shaposhnikov_5": {"red": 6724, "black": 4972},
     "Shaposhnikov_6": {"red": 7577, "black": 2663, "yellow": 819},
     "Shaposhnikov_7": {"red": 6425, "black": 3450, "yellow": 737},
+    "Shaposhnikov_8": {"red": 6976, "black": 2208, "yellow": 75},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -398,6 +399,7 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
         ("Shaposhnikov_5", [*"OPQRSTUклмнопрстуфVXYZцх"]),
         ("Shaposhnikov_6", [*"АБВГДЕЖЗЧЩЫЪѢЭЮЯ", "Full stop", *"ИІКЛМНО", *"абвгдежзиклм"]),
         ("Shaposhnikov_7", [*"ПРСТУФХЦЧЩЭЮЯ", *"нопрстуфхцчш", *"12345ѣэюя67890"]),
+        ("Shaposhnikov_8", [*"АБВГДЕЖЗИК", *(f"Crown {n}" for n in range(1, 4))]),
     ],
 )
 def test_the_alphabets_are_routed_letter_by_letter(name, expected):
