@@ -5,7 +5,7 @@ twelve runners, each kept as an open repeat in its smallest form, twenty-one mot
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
 of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
-1938, Risunki, and four pages of alphabets from a book of 1899, Shaposhnikov, each read off a chart.
+1938, Risunki, and five pages of alphabets from a book of 1899, Shaposhnikov, each read off a chart.
 `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
@@ -853,9 +853,39 @@ them. Routed letter by letter, the page takes 219 threads at a cost of 13286 as 
 5859, the thread changing colour 27 times; routed whole, 224 threads at 13246, one of them running from one letter to
 another. The router copies routes by symmetry within nine letters, the A, H, K and M and the а, б, ж, и and і.
 
+Page 5's redrawn chart, 850 x 605 pixels, is drawn as page 4's, and its red was read the same way; none of its cells
+is in doubt. Its black lines are about 3 pixels wide, so each cell edge and each cell diagonal was judged by its two
+halves instead: by the share of the points along its middle line, from 0.12 to 0.44 of its length and from 0.56 to
+0.88, interpolated between pixels, that are dark, their luminance under 110 and their red exceeding their green by
+less than 45, or under 65 and by less than 70, where a black line's end blends into red. A back stitch was read where
+both halves are at least three quarters dark. The page holds the rest of the large Latin capitals, O to U in the top
+line and V, X, Y, Z in the bottom line, with no W, as page 4 has no I, and between those lines the small Cyrillic
+letters к to т, with у and ф left of the V and х and ц right of the Z, red alone. The regions are named as page 4's.
+The book's page, 970 x 683 pixels, is the redrawn chart moved a column left; its black stands on its grid and its red
+about a fifth of a cell right of it. Read so, the book's red and the redrawn chart's disagree in 4 cells, faint in the
+book's page and red as redrawn; where a red stem meets a vine the book again runs the red up to the vine's diagonal,
+174 cells half red, white as redrawn, as on page 4. In the pattern's coordinates, from 0 at the top left of its 162 x
+113 cells, the redrawn chart's less 4 each way, one stitch read along the bottom edge of a red cross below the X, (57,
+108)-(58, 108), is the red's dark edge and is left out. The book's back stitch and the redrawn chart's agree but for
+the curls' ends and three joins. The odd places were called out first and settled as suggested, but for the joins, at
+the user's word. The redrawn chart stops 20 spiral tails halfway into their loops, with half a diagonal and sometimes
+a hook, where the book draws a whole diagonal; each is that whole diagonal. Of the 122 small curls, diamonds of three
+sides, 85 end in a whole stroke from the loose end of the open side to the middle, 25 in a hook of half a cell and 12
+in a dot, where the book draws all of them alike; the 37 hooks and dots are each that whole stroke, as page 4's curl
+tips are, so that the O's left curls now match its right ones. Where a ribbon ends at a stem, at (40, 17) in the P,
+(51, 5) in the Q and (86, 17) in the R, the redrawn chart fills the cell black and the book draws two diagonals
+crossing, a badly drawn join, as the user judged it; a cell takes one diagonal back stitch, and the one running down
+to the right, which closes the join without leaving a line's end, is kept. The back stitch has 1227 diagonal steps and
+738 straight. The regions were made as `split-regions --gap 1` makes them, all 24 shapes coming apart without help and
+no back stitch lying between two of them, in the order it finds them, which puts the ц before the х. Routed letter by
+letter, the page takes 204 threads at a cost of 11696 as the test counts it, red 6724 and black 4972, the thread
+changing colour 22 times; routed whole, 199 threads at 11694, one of them running from one letter to another. The
+router copies routes by symmetry within thirteen letters, the O, T, V, X and Y and the м, н, о, с, т, ф, х and ц.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
 | Shaposhnikov 2 | 162 x 110 | red 2458, black 1404 | no | an alphabet of 29 capitals in the old spelling, А to Я in three lines, red with black-striped stems in lines 1 and 3 and black with red-striped stems in line 2, and five crowns below, red with black details; Н, У and Я in old forms; a region for each letter and each crown, in chart order; the С's short curl and the У's open loop kept as the book draws them, at the user's word; 193 threads, each in one region |
 | Shaposhnikov 3 | 158 x 113 | red 2916, black 709 | no | an alphabet of 28 Gothic capitals in the old spelling, А to Я in four lines, red with a stepped black shading stripe beside each main stem; the letters placed as the book places them, and the Р, С, Т, Ю, А and Ж as the book has them, the Е, З and П as redrawn, at the user's word; 151 threads, each in one letter |
 | Shaposhnikov 4 | 162 x 110 | red 2745 | no | the first half of an alphabet of large Latin capitals, A to G and H to N in two lines, red with black vines in back stitch winding round their stems and ending in curls, 1466 diagonal steps and 826 straight, and between them the start of a small red Cyrillic alphabet, а to і; a region for each letter, the small ones named in lower case; the half-red cells where a stem meets a vine white as redrawn, the D's and the G's stem cells red and a stitch of the G's vine added, as the book has them, the б as redrawn, and three curl tips shorter than a cell made whole stitches, at the user's word; 219 threads, each in one letter |
+| Shaposhnikov 5 | 162 x 113 | red 2400 | no | the rest of the alphabet of large Latin capitals, O to U and V to Z in two lines, with no W, red with black vines in back stitch as on page 4, 1227 diagonal steps and 738 straight, and between them the small Cyrillic letters к to т, with у, ф and х, ц beside the bottom line, red; a region for each letter, the small ones named in lower case; the half-red cells white as redrawn, 20 spiral tails made whole diagonals as the book draws them, 37 small curls' hooks and dots made whole strokes to their middles, and three joins that the redrawn chart fills black given one diagonal, at the user's word; 204 threads, each in one letter |
