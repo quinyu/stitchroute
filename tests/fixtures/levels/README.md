@@ -541,6 +541,30 @@ green. The redrawn chart's meander, 29, is the book's mirrored about the corner'
 mirrored back. The middle band, 25, is as drawn: the book's red plate is out of register in its lower half, adding red
 at the ends of some keys, and the redrawn band repeats exactly.
 
+Page 7's redrawn chart, 850 x 534 pixels, was read the same way, in blue and red. Three patterns stand on it: a corner
+inside a blue frame along the left and the bottom, a bouquet of red and blue buds and leaves about a stem on the
+corner's diagonal (30); a block of blue diamonds and red frames cut from an all-over pattern (31); and a band of red
+stars above and below a winding blue chain (32). The book's inks lie up to half a cell above and to the left of its
+printed grid, so the redrawn chart's placing was kept; its shapes match the book's. The book draws the stars' petals
+with half crosses along their slanting edges, which cannot be stitched here, and the redrawn chart's whole-cross
+petals are kept, at the user's word. The odd places were called out first and settled as suggested, at the user's
+word, with the user's own change to two of 30's curls. Pattern 30's thin curls are back stitch, as the book draws
+them; the redrawn chart sometimes runs them through half-cell points, so each is a whole-cell version of the redrawn
+chart's, and each curl is the exact image of its partner about the corner's diagonal. The left bud's lower red spiral,
+its holes at x = 7 to 9, y = 19 to 22, is the upper one's image about the bud's own axis, which follows the book more
+closely, and so is its partner on the lower bud. The two curls at the stem's lower fork, at x = 11 to 14, y = 25 to
+27, and x = 16 to 18, y = 29 to 32, are drawn in the book one as a ring of crosses and one as a thin spiral, and in
+the redrawn chart both as small hooks; both are back stitch, a step longer than the redrawn chart's, that step
+straight, so that they curl in with a 135 degree turn, at the user's word. The upper left red bud's blue tendrils have
+no image at the lower right red leaf on either chart and are kept, so only the red is mirrored. Pattern 31 repeats 13
+cells left and 13 down, and 15 right and 15 down. The redrawn chart has two blue crosses that the book and the repeat
+lack, now empty, (57, 25) and (56, 26), and one pale cell, (26, 3), white as its copies are; its left edge, at y = 28
+to 36, and its top right cell are trimmed off the repeat on both charts, and are kept. Pattern 32 repeats every 56
+columns, the lower stars the upper ones 28 columns on, turned over, and each star's two sprigs have a back-stitch
+stalk of two diagonal steps. Both charts put the middle lower star's right sprig a column too far out; it is moved in,
+at x = 71 to 78, y = 12 to 18, as the other five sprigs stand. Both ends cut through the outer sprigs alike, as the
+band's half turn has them, and the right end's stalk loses the extra step that ran past the edge.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Risunki 1 | 65 x 40 | blue 493, red 57 | no | a corner of a key border along the top and down the left, red bars in the keys and a red square in the corner; the top arm repeats every 26 columns, and the left arm is the top turned about the corner's diagonal, cut after two keys, its lowest key as the redrawn chart has it, at the user's word; 10 threads |
@@ -572,3 +596,6 @@ at the ends of some keys, and the redrawn band repeats exactly.
 | Risunki 27 | 41 x 41 | blue 350, red 116 | no | a corner along the top and down the right: a blue comb edge outside, and inside it red and blue four-petalled flowers in turn, every 8 cells, the red ones with blue centres and the blue ones with red, a red one in the corner; the flowers moved a column inwards, 2 cells off both combs, which puts the corner flower on the diagonal, at the user's word; mirrored about its diagonal, and the router copies 18 blocks' routes across it; 18 threads |
 | Risunki 28 | 42 x 43 | blue 248 | no | a corner of a chain along the top and down the left: long links with slanting ends between two lines, a link every 19 cells, and a slanting link at the corner; blue as the book prints it, where the redrawn chart has it green, and the left arm cut to end at the same point of a link as the top arm, at the user's word; the left arm's links lie a cell further from the corner than the top arm's, which the corner link's slant forces; 1 thread |
 | Risunki 29 | 41 x 41 | blue 280 | no | a corner of a blue meander along the top and down the right: square spirals, the line turning back at an X between two hooked spirals, and a large spiral in the corner; the X comes a spiral further from the corner on the top arm than on the right one, as the book has it; mirrored back about the corner's diagonal to the book's hand and the right arm cut to the top arm's length, at the user's word; 5 threads |
+| Risunki 30 | 43 x 43 | blue 325, red 225 | no | a corner inside a blue frame along the left and the bottom: a bouquet about a stem on the corner's diagonal, red buds with blue tendrils at the top, a red leaf at the right, blue buds with red sepals at the left and the bottom, red sprigs across the stem and blue grapes in the corner; back stitch in 16 lines, 44 diagonal steps and 22 straight: 4 red spirals on the sepals, 4 blue antennae on the blue buds, two blue double spirals at the stem's top fork and two blue spirals at its lower fork, whole-cell versions of the book's thin curls, in pairs mirrored about the diagonal, the lower fork's two lengthened with a straight last step, at the user's word; the red is mirrored about the diagonal, and the router copies 12 blocks' routes across it; 31 threads |
+| Risunki 31 | 77 x 41 | blue 813, red 582 | no | a block cut from an all-over pattern: blue diamonds of four triangles with hooked inner lines, red square frames with blue centres, and red stepped frames about small blue diamonds, repeating 13 cells left and 13 down, and 15 right and 15 down; two stray blue crosses removed and a pale cell made white, at the user's word; its left edge and top right cell trimmed off the repeat as both charts have them; the router copies no routes across it; 66 threads |
+| Risunki 32 | 159 x 19 | red 710, blue 434 | no | a band of red eight-pointed stars with blue centres, in turn above and below a winding blue chain that arches over and under them, each star with a small red sprig at either side on a back-stitch stalk of 2 diagonal steps, 12 stalks; whole-cross petals where the book has half crosses, as the redrawn chart draws them, at the user's word; repeats every 56 columns, the lower stars the upper ones turned over; the middle lower star's right sprig moved a column in and the right end's stalk cut at the edge, at the user's word; both ends cut through the outer sprigs alike; the router copies 148 blocks' routes along the repeat and its half turn; 66 threads |
