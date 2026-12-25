@@ -5,7 +5,7 @@ twelve runners, each kept as an open repeat in its smallest form, twenty-one mot
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
 of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
-1938, Risunki, and six pages of alphabets from a book of 1899, Shaposhnikov, each read off a chart.
+1938, Risunki, and seven pages of alphabets from a book of 1899, Shaposhnikov, each read off a chart.
 `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
@@ -908,6 +908,25 @@ thread changing colour 68 times; routed whole, 205 threads at 11041, three of th
 The router copies routes by symmetry within seventeen letters, the Ж, Щ, Ѣ, Ю, И, М, Н and О and the а, в, г, д, е, ж,
 з, и and л.
 
+Page 7's redrawn chart, 845 x 580 pixels, the last of the four pages of mixed styles, was read as page 6's, in red,
+black and yellow; none of its cells was in doubt, and it has no back stitch. It holds the rest of page 6's large
+Cyrillic capitals with flowers, П to Х and then Ц, Ч, Щ, Э, Ю, Я, with no Ш, the small block capitals н to ш, and on
+the bottom line the digits 1 to 5, the small block capitals ѣ, э, ю and я and the digits 6 to 0, the digits black and
+edged with red down their left sides. The regions are named as page 6's, each digit by its numeral, and the palette is
+page 6's. The book's page, 970 x 683 pixels, is the redrawn chart moved a column right and a row down, its red in
+register this time; read so, the book's crosses and the redrawn chart's agree but for the three cells below, and 12
+black cells that the book's red overlaps are black, as redrawn. The odd places were called out first and settled as
+suggested, at the user's word; in the pattern's coordinates, from 0 at the top left of its 161 x 108 cells, the
+redrawn chart's less 4 each way: the redrawn chart gives the Э's flower 14 yellow crosses, where the book has the
+pinwheel of 16 that the other 17 flowers have, and (96, 46) and (97, 46) are yellow. It also starts the small я's top
+bar a cross to the right of the corner of the red block below it, where the book has a black cross, as at every
+block's corners, and (99, 95) is black. The redrawer's mark at the top edge is left out. The regions were made as
+`split-regions --gap 1` makes them, all 39 shapes coming apart without help. Routed letter by letter, the page takes
+221 threads at a cost of 10612 as the test counts it, red 6425, black 3450 and yellow 737, the thread changing colour
+90 times; routed whole, 215 threads at 10604, eight of them running from one letter or digit to another. The router
+copies routes by symmetry within 23 regions: the П, Т, Ф, Ц, Щ and Ю, the н, о, п, р, с, т, ф, ц, ш, э, ю and я, and
+the 3, 6, 8, 9 and 0.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
@@ -916,3 +935,4 @@ The router copies routes by symmetry within seventeen letters, the Ж, Щ, Ѣ, �
 | Shaposhnikov 4 | 162 x 110 | red 2745 | no | the first half of an alphabet of large Latin capitals, A to G and H to N in two lines, red with black vines in back stitch winding round their stems and ending in curls, 1466 diagonal steps and 826 straight, and between them the start of a small red Cyrillic alphabet, а to і; a region for each letter, the small ones named in lower case; the half-red cells where a stem meets a vine white as redrawn, the D's and the G's stem cells red and a stitch of the G's vine added, as the book has them, the б as redrawn, and three curl tips shorter than a cell made whole stitches, at the user's word; 219 threads, each in one letter |
 | Shaposhnikov 5 | 162 x 113 | red 2400 | no | the rest of the alphabet of large Latin capitals, O to U and V to Z in two lines, with no W, red with black vines in back stitch as on page 4, 1227 diagonal steps and 738 straight, and between them the small Cyrillic letters к to т, with у, ф and х, ц beside the bottom line, red; a region for each letter, the small ones named in lower case; the half-red cells white as redrawn, 20 spiral tails made whole diagonals as the book draws them, 37 small curls' hooks and dots made whole strokes to their middles, and three joins that the redrawn chart fills black given one diagonal, at the user's word; 204 threads, each in one letter |
 | Shaposhnikov 6 | 161 x 112 | red 2573, black 634, yellow 320 | no | large Cyrillic capitals in three lines, А to З, Ч to Я with Ы, Ъ and Ѣ and a full stop, and И to О, red, those of the first and third lines with yellow flowers on black sprigs, and below them small block capitals, а to м, in red and black; a region for each letter and one for the full stop, the small letters named in lower case; the book's grey hatching yellow, DMC 743, the И's and the І's top curls as the book draws them, and a yellow cross and a black one that the book lacks left out, at the user's word; 213 threads, each in one region |
+| Shaposhnikov 7 | 161 x 108 | red 2192, black 815, yellow 288 | no | the rest of page 6's large Cyrillic capitals, П to Х and Ц, Ч, Щ, Э, Ю, Я, red with yellow flowers on black sprigs, the small block capitals н to ш and ѣ, э, ю, я in red and black, and the digits 1 to 5 and 6 to 0, black edged with red; a region for each letter and digit, the small letters named in lower case; the Э's flower and the small я's top bar completed as the book has them, at the user's word; 221 threads, each in one region |

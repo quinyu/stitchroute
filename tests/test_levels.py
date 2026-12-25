@@ -247,6 +247,7 @@ COSTS = {
     "Shaposhnikov_4": {"red": 7427, "black": 5859},
     "Shaposhnikov_5": {"red": 6724, "black": 4972},
     "Shaposhnikov_6": {"red": 7577, "black": 2663, "yellow": 819},
+    "Shaposhnikov_7": {"red": 6425, "black": 3450, "yellow": 737},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -396,12 +397,13 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
         ("Shaposhnikov_4", [*"ABCDEFGабвгдежзиіHJKLMN"]),  # Latin capitals, small Cyrillic letters in lower case
         ("Shaposhnikov_5", [*"OPQRSTUклмнопрстуфVXYZцх"]),
         ("Shaposhnikov_6", [*"АБВГДЕЖЗЧЩЫЪѢЭЮЯ", "Full stop", *"ИІКЛМНО", *"абвгдежзиклм"]),
+        ("Shaposhnikov_7", [*"ПРСТУФХЦЧЩЭЮЯ", *"нопрстуфхцчш", *"12345ѣэюя67890"]),
     ],
 )
 def test_the_alphabets_are_routed_letter_by_letter(name, expected):
-    """Each Shaposhnikov page has a region for each of its letters, in chart order, and for each crown or full stop
-    beside them; each thread stitches one region's crosses and back stitches alone, the regions in turn, and no
-    stitch is left for the rest."""
+    """Each Shaposhnikov page has a region for each of its letters and digits, in chart order, and for each crown or
+    full stop beside them; each thread stitches one region's crosses and back stitches alone, the regions in turn,
+    and no stitch is left for the rest."""
     project = load(name)
     names = [r.name for r in project.regions]
     assert names == expected
