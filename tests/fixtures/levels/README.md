@@ -632,6 +632,39 @@ columns apart at one height; it is moved to them. Both charts put the first two 
 between the stars; they are moved to midway, so that the motifs repeat every 38 columns. The sprigs are otherwise as
 drawn.
 
+Page 11's redrawn chart, 850 x 534 pixels, was read the same way, in blue, red, green and yellow; the book's plates
+are out of register by up to a cell here, differently in each part of the page, and its thin green lines are back
+stitch. Four patterns stand on it: a column of three octagons between green meanders (42), an upright strip of red and
+blue diamonds and red flags between red zigzags (43), a band of three medallions (44) and a band of crossed red
+zigzags and combs (45). The odd places were called out first and settled as suggested, at the user's word. In pattern
+42 the redrawn chart gives each octagon's yellow rhombus one cell thick in its upper half, with a half cross at its
+top point, and two in its lower, and its blue middle a step too wide; the book has an even band two cells wide, the
+cells 6 and 7 steps from the octagon's middle, about a blue diamond of the cells up to 3 steps from it, a white ring
+between, and these are taken. The user noted, and the book bears out, that the blue diamonds are framed in green back
+stitch; they are, and so is each yellow rhombus's outer edge, which the book outlines in all three octagons, but for
+its steps at the left and right points, which would run along the lattice's green crosses. The redrawn chart draws
+neither. The straight lines down both sides, at x = 4 and 29, and the meanders between x = 0 and 2 and between 31 and
+33 are back stitch, as both charts draw them, the canvas taking in the clear columns they run in. The yellow squares
+at the octagons' corners are kept four rows deep, like the red ones, though the book prints their top rows faintly;
+its blue smear at (26, 40) is taken for a print fault. Pattern 43 is in whole crosses, at the user's word: the book
+draws its diamonds, flags and zigzags with slanting edges, which the redrawn chart gives as half crosses, 860 of them;
+these are left out, so that shapes that touched stand a cell apart on a stair. The diamonds' slits are centred white
+slots of whole cells, 2 wide and 3 deep in the red diamonds and 3 wide and 2 deep in the blue, where the redrawn
+chart's are 3 cells wide in one row and 2 in the other in ten places. The gems at the top get a flat top row, at y =
+0, rising a row above the flags as in the book, and the zigzags run a cross a row at 45 degrees, at x = 0, 1, 2, 1 and
+their mirror images, their turning points falling on rows rather than between them. The green lattice of 2 x 2 boxes
+joined at their corners, a ring of them about each four diamonds, is back stitch, as both charts draw it, the topmost
+box closed where the redrawn chart draws half its top; the strip ends through the fourth four diamonds, as drawn. The
+redrawn chart gives 44's middle medallion the outer ones' colours; the book, followed, prints it the other way: a red
+frame and stem, a blue body, a yellow diamond about a blue middle cross at (33, 15), and blue flowers with red
+middles. The dividers, green, blue and green on the left and blue, green and blue on the right, and the band's uneven
+ends are as both charts have them. In pattern 45 the redrawn chart draws the red zigzags as slanting strokes that stop
+two cells short of each other where they turn inwards; the book's meet. They are made two crosses wide at 45 degrees,
+meeting in four red crosses on rows 8 and 17, their outer turning points a column further in, so that each motif stays
+mirrored both ways. The redrawn chart's second comb has its last row a column left; (58, 22) is made white and
+(60, 22) blue, as the first comb has it. The combs, a column wider in the book only because its blue plate is shifted,
+are otherwise as drawn.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Risunki 1 | 65 x 40 | blue 493, red 57 | no | a corner of a key border along the top and down the left, red bars in the keys and a red square in the corner; the top arm repeats every 26 columns, and the left arm is the top turned about the corner's diagonal, cut after two keys, its lowest key as the redrawn chart has it, at the user's word; 10 threads |
@@ -677,3 +710,7 @@ drawn.
 | Risunki 39 | 49 x 25 | blue 358, red 128 | both ways | a blue diagonal lattice about red rhombuses drawn as checkerboards, with blue checkerboard rhombuses between them; repeats every 12 cells both ways, the outer rows and columns closing the lattice; the blue rhombuses made checkerboards like the red, as the book has them where the redrawn chart fills four more cells in each, at the user's word; the router copies 67 blocks' routes along the red's repeat and across the half turn; 20 threads |
 | Risunki 40 | 49 x 25 | blue 324, red 216 | both ways | small red rhombuses with white middles in a lattice of blue diagonal lines; repeats every 8 cells both ways; as drawn, the book's two missing blue crosses and two filled middles taken for print faults; the router copies 94 blocks' routes along the repeat and across the half turn; 29 threads |
 | Risunki 41 | 131 x 33 | blue 654, green 411, red 256 | no | a runner between two blue zigzag bars: red stars of eight petals and green sprigs in turn; the motifs repeat every 38 columns, the bars every 4; in whole crosses, at the user's word: the half crosses left out, but for the bars' first tooth and the stars' inner petal ends, made whole so that every petal is alike; the first star moved a column left and a row down and the first two sprigs a column left, to repeat with the others, at the user's word; the router copies 30 blocks' routes along the motifs' repeat and half turn; 21 threads |
+| Risunki 42 | 33 x 91 | green 540, blue 363, yellow 300, red 216 | no | a column of three octagons in a green lattice, each about a blue diamond in a yellow rhombus, with red and yellow squares in its compartments and blue corners, between green straight lines and meanders; repeats every 30 rows, each octagon turned half round about its middle, the lines mirrored left to right; the yellow rhombuses made an even two cells wide and the blue diamonds a step smaller, after the book, at the user's word; framed in green back stitch about the blue diamonds and outside the yellow rhombuses, at the user's word, and the side lines as drawn, 802 straight steps; the router copies 49 blocks' routes along the repeat and half turn; 72 threads |
+| Risunki 43 | 34 x 89 | red 632, blue 406 | left to right | an upright strip: groups of four diamonds, red above and below and blue at the sides, all slotted, between blue diamonds and red flags, inside red zigzags; repeats every 24 rows; in whole crosses, at the user's word: the half crosses left out, the slots centred, the gems' flat tops added and the zigzags a cross a row; a green back stitch lattice of 2 x 2 boxes joined at their corners, a ring of them about each four diamonds, 676 straight steps, its green in the palette for that alone; the router copies 95 blocks' routes along the repeat; 56 threads |
+| Risunki 44 | 69 x 31 | blue 492, red 390, green 186, yellow 26 | top to bottom | a band of three medallions between upright blue and green bars, each a stepped diamond with flowers above and below; the outer two blue, red and blue about a yellow middle, the middle one red, blue and yellow about a blue middle, as the book has it where the redrawn chart copies the outer ones, at the user's word; the router copies 32 blocks' routes along the bars and across the half turn; 40 threads |
+| Risunki 45 | 65 x 26 | blue 552, yellow 352, red 280, green 130 | no | a band between two green checkerboard borders: blue motifs crossed by red zigzags in yellow fields, in turn with blue and red combs; repeats every 33 columns, the borders every 2; the zigzags in whole crosses, meeting where they turn inwards as the book has them, and the second comb's last row put in step, at the user's word; the router copies 11 blocks' routes along the repeat, the borders and the yellow's half turn; 20 threads |
