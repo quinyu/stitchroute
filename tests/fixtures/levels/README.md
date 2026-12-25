@@ -4,9 +4,9 @@ The user's own designs, added at the user's word for later use, further testing 
 twelve runners, each kept as an open repeat in its smallest form, twenty-one motifs: the twelve signs of the zodiac,
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
-of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock and patterns from a book of
-1938, Risunki, each read off a chart. `tests/test_levels.py` routes each one and holds it to the cost it had when it
-was added.
+of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
+1938, Risunki, and an alphabet from a book of 1899, Shaposhnikov, each read off a chart. `tests/test_levels.py` routes
+each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
 default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code, Virgo's
@@ -741,3 +741,38 @@ half a cell high, are made a cell high, hanging from the leg's end at (2, 22) an
 | Risunki 50 | 19 x 32 | red 112, blue 18 | no | a red stork standing on one leg on a red line, its cap and wing feathers blue; the legs and feet in red back stitch, 15 straight steps and 7 diagonal, the raised foot's toes made a cell high, at the user's word; 7 threads |
 | Risunki 51 | 37 x 25 | red 344, blue 169 | no | a boar walking to the left over blue ground, its bristles and shading blue; as drawn; 12 threads |
 | Risunki 52 | 42 x 23 | red 232, blue 127 | no | a fox walking to the left over blue ground, shaded in blue; as drawn; 7 threads |
+
+## Shaposhnikov
+
+Patterns from a Moscow album of 1899, "Альбомъ азбуки и узоровъ для вышиванія по канвѣ" (Album of the alphabet and of
+patterns for embroidery on canvas), in the spelling of before 1918, named Shaposhnikov at the user's word, after the
+publisher on its cover, and numbered in chart order from its first page inside; the cover has no chart. As for the
+other books, the user sends each page twice, the book's page and a redrawn chart of it; the cells are read off the
+redrawn chart and checked against the book's page. Red is DMC 321, as for the other books. An alphabet is one pattern,
+keeping the page's layout, with a region for each letter (SPEC amendment 28), named after it, so that each letter is
+routed on its own.
+
+Page 1's redrawn chart, 850 x 600 pixels, is drawn 5 pixels a cell, red on white. Each cell was read as red where the
+red of its middle 2 x 2 pixels exceeds their green by more than 60; none is in doubt, the excess being 30 or less or
+80 or more. The book's page, 970 x 683 pixels, was then read between its own grid lines, found where the page darkens
+along each row and column, about 5.6 pixels apart but uneven, and the two readings compared. They disagree in 19
+cells. Ten are faint in the book's page, its red there reading 59 to 76 where a white cell between two red ones reads
+up to 76 and a lone red cell 67 or more, and were kept as the redrawn chart has them, but for one in the Ж (below).
+The other nine are the redrawn chart's slips, called out first and put right as the book has them, at the user's word;
+in the pattern's own coordinates, from 0 at the top left of its 162 x 114 cells, the redrawn chart's less 4 each way:
+the О's crosses (125, 30) and (128, 49), which the book does not have, are white; the К's (37, 40), the Т's (52, 63)
+and (48, 66), which make the Т mirrored, and the Щ's tail, (52, 112) to (54, 112) and (51, 113), which the redrawn
+chart leaves short, are red. Of the two crosses that keep the Ж from being mirrored, the lower left one, (128, 10),
+faint in the book's page, is white at the user's word; the upper right one, (134, 7), and the other letters are as
+drawn. The page has 28 letters in four lines, А to З, И to П, Р to Ц and Ч, Щ, Ѣ, Э, Ю, Я; it lacks Й, Ш, Ъ, Ы, Ь, І,
+Ѳ and Ѵ. The regions were made as `split-regions --gap 1` makes them, each taking the crosses with at most one empty
+cell between them and the empty cells they close in, except that В and Г, a single empty column apart, came as one and
+were split at that column. Routed letter by letter, the page takes 186 threads at a cost of 10028 as the test counts
+it; routed whole, without its regions, it would take 184 at 10035, three of them running from one letter to another.
+Each letter routed on its own, the router finds its mirror image where it has one: twelve letters have blocks worked
+as the mirror image of others, В, И, Э and Ю top to bottom and the rest left to right, and the Н's half turn copies
+seven blocks' routes; on the page as a whole none is found.
+
+| Pattern | Canvas | Crosses | Mirrored | Notes |
+|---|---|---|---|---|
+| Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |

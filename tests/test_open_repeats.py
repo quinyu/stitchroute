@@ -39,7 +39,7 @@ from stitchroute.routing.chains import chain_options, solve_chain
 from stitchroute.routing.compile import check_compiled
 from stitchroute.routing.perfect import other_corner
 from stitchroute.routing.periodic import BandLanes, PeriodicBand, solve_band
-from stitchroute.stretch import AxisMap, stretched
+from stitchroute.stretch import AxisMap, stretched, unstretched
 
 ACROSS, DOWN = RepeatAxis.ACROSS, RepeatAxis.DOWN
 CLEAN, FLIPPED = RepeatKind.CLEAN, RepeatKind.FLIPPED
@@ -75,7 +75,8 @@ def assert_every_stitch_once(p: Project, route: Route) -> None:
 
 
 def routed(p: Project, copies: dict[RepeatAxis, int] | None = None) -> tuple[Project, Route]:
-    st = stretched(p, copies=copies)
+    # as the app routes it: a pattern with regions has no open repeats, and a stretched copy keeps no regions
+    st = unstretched(p) if p.regions else stretched(p, copies=copies)
     route = route_project(st.project, bands=st.bands)
     assert validate_route(st.project, route) == ()
     assert check_compiled(route) == ()
