@@ -615,6 +615,23 @@ as thin lines across 2 x 2 cells; they are green back stitch, two diagonals each
 cell short of the last green cross and motif, which the book's bars reach; they are a cell longer at the right. Both
 charts start the band with a blue '>' two cells in from the bars' start, not a motif's cut-off end, and it is kept.
 
+Page 10's redrawn chart, 850 x 534 pixels, was read the same way, in blue, red and green; the book's grid is brown on
+this page and its inks darker. Three patterns stand on it: a lattice of red and blue rhombuses (39), a lattice of
+small red rhombuses (40) and a runner of red stars and green sprigs between blue zigzag bars (41). The odd places were
+called out first and settled as suggested, at the user's word. The user noted, and the book bears out, that 39's blue
+rhombuses are checkerboards like its red ones; the redrawn chart fills the four cells two steps from each blue middle
+along its row and column, 20 in all, and these are left out. The lattice's outer rows and columns close it and keep
+their cells. The book fills one white dot of a red rhombus, at (28, 18), taken for spread ink. Pattern 40 is as drawn:
+the book lacks blue at (8, 5) and (16, 17) and fills two red rhombuses' middles, at (28, 4) and (36, 4), taken for
+print faults, as the repeat has them. Pattern 41 is in whole crosses, at the user's word. The book draws the bars'
+teeth and the stars' petals with slanting edges, which the redrawn chart gives as half crosses; these are left out,
+but for the bars' left ends, at (0, 2) and (1, 3) and at (0, 31) and (1, 32), made a whole tooth, and the side petals'
+two inner half crosses, made whole so that all eight petals are alike, two slanting columns of four crosses. The
+redrawn chart draws the first star a column right of and a row above the others, where the book has all four 38
+columns apart at one height; it is moved to them. Both charts put the first two sprigs a column right of midway
+between the stars; they are moved to midway, so that the motifs repeat every 38 columns. The sprigs are otherwise as
+drawn.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Risunki 1 | 65 x 40 | blue 493, red 57 | no | a corner of a key border along the top and down the left, red bars in the keys and a red square in the corner; the top arm repeats every 26 columns, and the left arm is the top turned about the corner's diagonal, cut after two keys, its lowest key as the redrawn chart has it, at the user's word; 10 threads |
@@ -657,3 +674,6 @@ charts start the band with a blue '>' two cells in from the bars' start, not a m
 | Risunki 36 | 118 x 23 | blue 643, red 583, green 130 | no | a floral band: red flowers on blue stems and green leaves, above a blue scroll with red rosettes and small red flowers, over a cord of blue and red links between two blue bars; repeats every 24 columns, the cord every 8; the redrawn chart's green in the links' middles and one rosette's in each pair left out, at the user's word; both ends as both charts have them; the router copies 52 blocks' routes along the cord, the leaves' repeat and the bars; 66 threads |
 | Risunki 37 | 25 x 81 | blue 725, red 289, green 244, yellow 168 | left to right | a strip ending in a point: two green diamonds in yellow fields between red squares and a red cross on blue, inside blue borders with red and green arrows; repeats every 42 rows, the borders every 8; the squares beside the cross made four rows deep, the red beside the diamonds' end tips made yellow and a blended tip blue, after the book, at the user's word; outlined in blue back stitch a cell clear of the crosses, 139 straight steps and 24 diagonal; the router copies 29 blocks' routes along the yellow's repeat and half turn and across the strip; 69 threads |
 | Risunki 38 | 117 x 19 | red 296, green 234, blue 188 | top to bottom | a band between two green bars: red flowers of four chevron petals about a blue middle, in turn with blue motifs about red crosses, and green crosses between them above and below; repeats every 28 columns; the flowers in whole crosses, the book's diagonal edges left out, and the green crosses in green back stitch, two diagonals across 2 x 2 cells each, 208 steps; the red crosses' green middles left out and the bars a cross longer at the right, after the book, at the user's word; the blue '>' at the left end kept as both charts draw it; the router copies 31 blocks' routes along the repeat, from the upper green crosses to the lower and along the bars; 59 threads |
+| Risunki 39 | 49 x 25 | blue 358, red 128 | both ways | a blue diagonal lattice about red rhombuses drawn as checkerboards, with blue checkerboard rhombuses between them; repeats every 12 cells both ways, the outer rows and columns closing the lattice; the blue rhombuses made checkerboards like the red, as the book has them where the redrawn chart fills four more cells in each, at the user's word; the router copies 67 blocks' routes along the red's repeat and across the half turn; 20 threads |
+| Risunki 40 | 49 x 25 | blue 324, red 216 | both ways | small red rhombuses with white middles in a lattice of blue diagonal lines; repeats every 8 cells both ways; as drawn, the book's two missing blue crosses and two filled middles taken for print faults; the router copies 94 blocks' routes along the repeat and across the half turn; 29 threads |
+| Risunki 41 | 131 x 33 | blue 654, green 411, red 256 | no | a runner between two blue zigzag bars: red stars of eight petals and green sprigs in turn; the motifs repeat every 38 columns, the bars every 4; in whole crosses, at the user's word: the half crosses left out, but for the bars' first tooth and the stars' inner petal ends, made whole so that every petal is alike; the first star moved a column left and a row down and the first two sprigs a column left, to repeat with the others, at the user's word; the router copies 30 blocks' routes along the motifs' repeat and half turn; 21 threads |
