@@ -5,7 +5,7 @@ twelve runners, each kept as an open repeat in its smallest form, twenty-one mot
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
 of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
-1938, Risunki, and two alphabets from a book of 1899, Shaposhnikov, each read off a chart. `tests/test_levels.py`
+1938, Risunki, and three alphabets from a book of 1899, Shaposhnikov, each read off a chart. `tests/test_levels.py`
 routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
@@ -796,7 +796,35 @@ help. Routed region by region, the page takes 193 threads at a cost of 9849 as t
 and then its red, the thread changes colour 67 times, where the page routed whole changes once. The router copies
 routes by symmetry within 16 of the regions, crowns 1 to 3 among them.
 
+Page 3's redrawn chart, 830 x 600 pixels, is drawn 5 pixels a cell in red and black on white and was read as page 2's
+was; none of its cells is in doubt. The book's page, 970 x 683 pixels, was read between its own grid lines, found
+along strips of the page without ink as on page 2; it is the redrawn chart moved two columns right. As the user
+observed, this book prints its grid and its black from one plate, so that its black always stands on the grid, and its
+red from another: here the red stands about a fifth of a cell up and a tenth of a cell left of the grid and spills
+into the white cells above and to the left of a red stroke. The book's page was therefore read a little up and left of
+each cell's middle, and a cell taken as red where its darkness is 100 or more. Its letters are 28 Gothic capitals in
+four lines, А to З, И to П, Р to Ч and Ш, Ѣ, Э, Ю, Я, each red with a black shading stripe, stepped on its left,
+beside its main stem; it lacks Й, Щ, Ъ, Ы, Ь, І, Ѳ and Ѵ. The odd places were called out first and all lie in the
+redrawn chart. Five letters stand elsewhere than in the book: the М a column left of the book's, the У, the Ш and the
+Ѣ a row higher and the Э a row higher and a column left, where the book stands each line's letters on one baseline and
+the М evenly between the Л and the Н; in Р, С and Т the red stands a row higher against the black than the book's,
+which leaves the feet of the Т a row above its line and its stripe running a row past its stem; and the top of the Ю
+stands a row higher, which makes the letter a row taller. These are as the book has them, at the user's word, the Т as
+the user's observation that the black stands on the grid has it. So are a few single cells, in the pattern's
+coordinates, from 0 at the top left of its 158 x 113 cells, the redrawn chart's less 4 each way once the letters are
+placed: the А's two black steps, (5, 8) and (5, 12); the Ж's black tooth (128, 6) and red cross (136, 8), which mirror
+its right side; the Р's red curl (1, 65), its lower black tooth at (4–5, 74) for (4, 73), and the feet of the Р's and
+the С's stripes, (7, 76) and (26, 76); and in the Ю, (100, 95) white and (111, 96) red. Four red crosses that the book
+seems to have, in the Е (116, 8), the З (155, 10), the П (153, 47) and the Т (56, 77), are as redrawn, the first three
+at the user's word and the Т's like the П's, as are 26 cells where the book's red partly fills a white cell beside a
+stroke, and the Ф's (90, 75), faint in the book, is red as redrawn. The regions, one for each letter, were made as
+`split-regions --gap 1` makes them, all 28 shapes coming apart without help. Routed letter by letter, the page takes
+151 threads at a cost of 9137 as the test counts it, black 1731 and red 7406, the thread changing colour 55 times;
+routed whole, 146 threads at 9133, three of them running from one letter to another. The router copies routes by
+symmetry within the Ж, the Ф and the Я.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
 | Shaposhnikov 2 | 162 x 110 | red 2458, black 1404 | no | an alphabet of 29 capitals in the old spelling, А to Я in three lines, red with black-striped stems in lines 1 and 3 and black with red-striped stems in line 2, and five crowns below, red with black details; Н, У and Я in old forms; a region for each letter and each crown, in chart order; the С's short curl and the У's open loop kept as the book draws them, at the user's word; 193 threads, each in one region |
+| Shaposhnikov 3 | 158 x 113 | red 2916, black 709 | no | an alphabet of 28 Gothic capitals in the old spelling, А to Я in four lines, red with a stepped black shading stripe beside each main stem; the letters placed as the book places them, and the Р, С, Т, Ю, А and Ж as the book has them, the Е, З and П as redrawn, at the user's word; 151 threads, each in one letter |
