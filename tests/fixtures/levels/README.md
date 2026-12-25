@@ -665,6 +665,26 @@ mirrored both ways. The redrawn chart's second comb has its last row a column le
 (60, 22) blue, as the first comb has it. The combs, a column wider in the book only because its blue plate is shifted,
 are otherwise as drawn.
 
+Page 12's redrawn chart, the book's last, 850 x 534 pixels, was read the same way, in blue and red. The book's red ink
+is spread by about half a cell on this page, so that its red lines and edges read a cell wider than the redrawn
+chart's throughout; these were read as drawn. Seven motifs stand on it in two rows, numbered by their top edges and
+then from the left: a windmill (46), a medallion between small diamonds (47) and a hare (48) above, and an anchor
+(49), a stork (50), a boar (51) and a fox (52) below, the anchor first because its rope's end rises highest. The odd
+places were called out first and settled as suggested, at the user's word. The redrawn chart draws 47's medallion 21
+rows high: its red diamond has three widest rows, its white middle of 2 x 2 stands half a row off the cells, and each
+of the bars beside it is a row thicker than the book's. The book's medallion, taken, is 20 rows high, a diamond of 14
+x 14 crosses about a white middle of 2 x 2 and bars 1, 2 and 1 rows thick, their pointed ends, drawn as half crosses,
+ended square. The book prints it a row above the middle of the small diamonds beside it; it is centred between them,
+so that its frame's top and bottom rows are level with the diamonds' outer tips and the pattern is mirrored both ways.
+In the hare the redrawn chart leaves a gap of three cells in the front foot, (6, 16) to (8, 16), filled red as the
+book has it. The thin lines are back stitch: the windmill's window bars in blue, two across at y = 8 and 9 from x = 11
+to 13 and one upright between them at x = 12; the points of the anchor's flukes in blue, one stitch up from each tip's
+outer corner, at x = 0 and 19 from y = 18 to 19, where the redrawn chart draws slivers; and the stork's legs and feet
+in red, the raised leg along y = 22 from x = 2 to 9 and the standing leg down x = 11 from y = 22 to the foot's cross
+at (10, 29), that foot's three toes as drawn. The raised foot's toes, which the redrawn chart draws as two chevrons
+half a cell high, are made a cell high, hanging from the leg's end at (2, 22) and (3, 22). The stork's white eye at
+(8, 2), which the book's print does not show, is kept; the fox and the boar are as drawn.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Risunki 1 | 65 x 40 | blue 493, red 57 | no | a corner of a key border along the top and down the left, red bars in the keys and a red square in the corner; the top arm repeats every 26 columns, and the left arm is the top turned about the corner's diagonal, cut after two keys, its lowest key as the redrawn chart has it, at the user's word; 10 threads |
@@ -714,3 +734,10 @@ are otherwise as drawn.
 | Risunki 43 | 34 x 89 | red 632, blue 406 | left to right | an upright strip: groups of four diamonds, red above and below and blue at the sides, all slotted, between blue diamonds and red flags, inside red zigzags; repeats every 24 rows; in whole crosses, at the user's word: the half crosses left out, the slots centred, the gems' flat tops added and the zigzags a cross a row; a green back stitch lattice of 2 x 2 boxes joined at their corners, a ring of them about each four diamonds, 676 straight steps, its green in the palette for that alone; the router copies 95 blocks' routes along the repeat; 56 threads |
 | Risunki 44 | 69 x 31 | blue 492, red 390, green 186, yellow 26 | top to bottom | a band of three medallions between upright blue and green bars, each a stepped diamond with flowers above and below; the outer two blue, red and blue about a yellow middle, the middle one red, blue and yellow about a blue middle, as the book has it where the redrawn chart copies the outer ones, at the user's word; the router copies 32 blocks' routes along the bars and across the half turn; 40 threads |
 | Risunki 45 | 65 x 26 | blue 552, yellow 352, red 280, green 130 | no | a band between two green checkerboard borders: blue motifs crossed by red zigzags in yellow fields, in turn with blue and red combs; repeats every 33 columns, the borders every 2; the zigzags in whole crosses, meeting where they turn inwards as the book has them, and the second comb's last row put in step, at the user's word; the router copies 11 blocks' routes along the repeat, the borders and the yellow's half turn; 20 threads |
+| Risunki 46 | 26 x 17 | blue 110, red 36 | no | a windmill: a red tower among blue sails on a blue mound; the window's bars in blue back stitch, 5 straight steps; 5 threads |
+| Risunki 47 | 70 x 20 | blue 224, red 152 | both ways | a stepped blue medallion about a red diamond with a white middle, blue bars on either side, red tabs above and below them and two small blue diamonds with red middles at each end; the medallion 20 rows high with its bars 1, 2 and 1 rows thick, after the book, and centred between the small diamonds, at the user's word; the router copies 19 blocks' routes from the upper small diamonds to the lower and across the half turn; 14 threads |
+| Risunki 48 | 41 x 22 | red 194, blue 146 | no | a hare leaping to the left over blue grass, shaded in blue; the gap in its front foot filled, as the book has it, at the user's word; 8 threads |
+| Risunki 49 | 19 x 34 | blue 123, red 51 | no | a blue anchor with a red rope wound about it; the flukes' points in blue back stitch, 2 straight steps; 3 threads |
+| Risunki 50 | 19 x 32 | red 112, blue 18 | no | a red stork standing on one leg on a red line, its cap and wing feathers blue; the legs and feet in red back stitch, 15 straight steps and 7 diagonal, the raised foot's toes made a cell high, at the user's word; 7 threads |
+| Risunki 51 | 37 x 25 | red 344, blue 169 | no | a boar walking to the left over blue ground, its bristles and shading blue; as drawn; 12 threads |
+| Risunki 52 | 42 x 23 | red 232, blue 127 | no | a fox walking to the left over blue ground, shaded in blue; as drawn; 7 threads |
