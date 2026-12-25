@@ -28,6 +28,7 @@ from stitchroute.core.model import (
     Ornament,
     OrnamentKind,
     Project,
+    Region,
     Repeat,
     RepeatAxis,
     RepeatKind,
@@ -168,8 +169,9 @@ def cropped(project: Project, x0: int, y0: int, width: int, height: int) -> Proj
     """A copy of ``project`` on a ``width`` x ``height`` grid whose cell ``(0, 0)`` was ``(x0, y0)``.
 
     Every stitch must fit: cropping only ever drops empty cells. Name, fabric count, palette, settings and
-    ornament ids stay as they are; kept repeats and open repeats move with the stitches (see :func:`moved_repeat`
-    and :func:`moved_stretch`). Kept repeats that differ only outside the new grid become one.
+    ornament ids stay as they are; kept repeats, open repeats and regions move with the stitches (see
+    :func:`moved_repeat`, :func:`moved_stretch` and :func:`moved_regions`). Kept repeats that differ only outside the
+    new grid become one.
     """
     new = Project(width, height, name=project.name, fabric_count=project.fabric_count, colours=project.colours,
                   route_settings=project.route_settings)
@@ -177,6 +179,7 @@ def cropped(project: Project, x0: int, y0: int, width: int, height: int) -> Proj
     new.repeats = list(dict.fromkeys(r for r in moved if r is not None))  # in order, each once
     moved = (moved_stretch(s, x0, y0, width, height, project.width, project.height) for s in project.stretches)
     new.stretches = [s for s in moved if s is not None]
+    new.regions = moved_regions(project.regions, x0, y0, width, height)
     for cell in project.cells:
         new.set_cell(cell.x - x0, cell.y - y0, cell.colour_id)
     for o in project.ornaments:
@@ -200,6 +203,17 @@ def moved_repeat(repeat: Repeat, x0: int, y0: int, width: int, height: int) -> R
         return None
     low, high = max(repeat.extent[0] - 2 * shift, 0), min(repeat.extent[1] - 2 * shift, 2 * length)
     return Repeat(repeat.axis, repeat.kind, start, end, (first, last), (low, high))
+
+
+def moved_regions(regions: Iterable[Region], x0: int, y0: int, width: int, height: int) -> tuple[Region, ...]:
+    """Regions on a grid cropped so that old cell ``(x0, y0)`` is ``(0, 0)``: their cells off the new grid are
+    dropped, and a region left with none goes."""
+    kept = []
+    for region in regions:
+        cells = frozenset((x - x0, y - y0) for x, y in region.cells if 0 <= x - x0 < width and 0 <= y - y0 < height)
+        if cells:
+            kept.append(Region(region.name, cells))
+    return tuple(kept)
 
 
 def moved_stretch(
@@ -697,13 +711,14 @@ class Change:
     project: list[Project] | None = None
     repeats: list[tuple[Repeat, ...]] | None = None
     stretches: list[tuple[Stretch, ...]] | None = None
+    regions: list[tuple[Region, ...]] | None = None
     number: int = 0
 
     def prune(self) -> bool:
         """Drop what ended as it began; true if anything is left."""
         self.cells = {k: v for k, v in self.cells.items() if v[0] != v[1]}
         self.ornaments = {k: v for k, v in self.ornaments.items() if v[0] != v[1]}
-        for name in ("palette", "settings", "name", "fabric_count", "repeats", "stretches"):
+        for name in ("palette", "settings", "name", "fabric_count", "repeats", "stretches", "regions"):
             pair = getattr(self, name)
             if pair is not None and pair[0] == pair[1]:
                 setattr(self, name, None)
@@ -717,6 +732,7 @@ class Change:
             or self.project
             or self.repeats
             or self.stretches
+            or self.regions
         )
 
     def apply(self, project: Project, side: int) -> None:
@@ -747,8 +763,12 @@ class Change:
             project.fabric_count = self.fabric_count[side]
         if self.repeats is not None:
             project.repeats = self.repeats[side]
+        if self.regions is not None and not self.regions[side]:
+            project.regions = ()  # before open repeats come back: a pattern has one or the other
         if self.stretches is not None:
             project.stretches = self.stretches[side]
+        if self.regions is not None and self.regions[side]:
+            project.regions = self.regions[side]
 
 
 def colour_id_for(name: str, taken: Iterable[str]) -> str:
@@ -1165,6 +1185,83 @@ class EditSession:
             self.project.stretches = after
             change.stretches = [before if change.stretches is None else change.stretches[0], self.project.stretches]
 
+    # -- regions (amendment 28) ------------------------------------------------------
+
+    def set_regions(self, regions: Iterable[Region], label: str = "Regions") -> None:
+        """Keep ``regions`` as the project's regions, in place of all it had: one undo step."""
+        before = self.project.regions
+        with self.step(label):
+            change = self._change(label)
+            self.project.regions = tuple(regions)
+            change.regions = [before if change.regions is None else change.regions[0], self.project.regions]
+
+    def _regions_given(self, cells: Iterable[CellKey], index: int | None, label: str, name: str | None = None
+                       ) -> list[str]:
+        """``cells`` (those on the grid) taken out of every region and given to region ``index``, or to a new region
+        ``name`` put last, or to none; a region left with no cells goes. Returns the names of those that went."""
+        chosen = frozenset(c for c in cells if self.project.contains_cell(*c))
+        if not chosen:
+            raise ModelError("no cells are selected")
+        regions = list(self.project.regions)
+        if name is not None:
+            regions.append(Region(name, chosen))
+            index = len(regions) - 1
+        kept, gone = [], []
+        for i, region in enumerate(regions):
+            left = region.cells | chosen if i == index else region.cells - chosen
+            if left:
+                kept.append(Region(region.name, left))
+            else:
+                gone.append(region.name)
+        self.set_regions(kept, label)
+        return gone
+
+    def make_region(self, cells: Iterable[CellKey], name: str) -> list[str]:
+        """A new region of ``cells``, put last; they leave the regions they were in, and a region left with no cells
+        goes, whose names are returned. One undo step."""
+        name = name.strip()
+        if any(r.name == name for r in self.project.regions):
+            raise ModelError(f"there is a region named {name!r} already")
+        return self._regions_given(cells, None, "New region", name)
+
+    def add_to_region(self, index: int, cells: Iterable[CellKey]) -> list[str]:
+        """``cells`` join region ``index``, leaving the others (see :meth:`make_region`)."""
+        if not 0 <= index < len(self.project.regions):
+            raise ModelError(f"there is no region {index + 1}")
+        return self._regions_given(cells, index, "Add to region")
+
+    def remove_from_regions(self, cells: Iterable[CellKey]) -> list[str]:
+        """``cells`` leave every region (see :meth:`make_region`)."""
+        return self._regions_given(cells, None, "Remove from regions")
+
+    def rename_region(self, index: int, name: str) -> None:
+        regions = list(self.project.regions)
+        if not 0 <= index < len(regions):
+            raise ModelError(f"there is no region {index + 1}")
+        name = name.strip()
+        if any(r.name == name for i, r in enumerate(regions) if i != index):
+            raise ModelError(f"there is a region named {name!r} already")
+        regions[index] = Region(name, regions[index].cells)
+        self.set_regions(regions, "Rename region")
+
+    def move_region(self, index: int, offset: int) -> bool:
+        """Move region ``index`` up (``-1``) or down (``+1``) the order regions are routed in."""
+        regions = list(self.project.regions)
+        target = index + offset
+        if not (0 <= index < len(regions) and 0 <= target < len(regions)):
+            return False
+        regions.insert(target, regions.pop(index))
+        self.set_regions(regions, "Move region")
+        return True
+
+    def delete_region(self, index: int) -> None:
+        """Forget region ``index``; its stitches stay, in no region."""
+        regions = list(self.project.regions)
+        if not 0 <= index < len(regions):
+            raise ModelError(f"there is no region {index + 1}")
+        del regions[index]
+        self.set_regions(regions, "Delete region")
+
     def set_fabric_count(self, count: int) -> None:
         with self.step("Fabric count"):
             change = self._change("Fabric count")
@@ -1188,6 +1285,7 @@ __all__ = [
     "cropped",
     "flood_cells",
     "line_cells",
+    "moved_regions",
     "moved_repeat",
     "pattern_extent",
     "plan_repeat",

@@ -412,8 +412,11 @@ def plan_document(project: Project, route: Route, *, step_table: bool = False, e
         pages.append(Page(len(pages) + 1, "chart", title, tile=tile))
     for view in route_views(project, route, stats, enlarged):
         t = stats.threads[view.thread]
+        region = route.threads[view.thread].region
         title = (
-            f"Thread {t.number} of {len(stats.threads)}: {names[t.colour_id]},"
+            f"Thread {t.number} of {len(stats.threads)}: "
+            + (f"region {region}, " if region is not None else "")
+            + f"{names[t.colour_id]},"
             f" stitches 1-{t.last_stitch - t.first_stitch + 1} ({t.first_stitch}-{t.last_stitch})"
         )
         if view.part is not None:

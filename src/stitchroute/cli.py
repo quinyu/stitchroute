@@ -14,7 +14,9 @@
     as often as the project says or as ``--copies-across`` and
     ``--copies-down`` say, or to as many cells as ``--length-across`` and
     ``--length-down`` say (amendment 26; the only way for open repeats of
-    single bands).
+    single bands). A project with regions is routed region by region
+    (amendment 28); ``--region NAME`` routes that region alone, its route
+    checked against the region's stitches.
 
 ``python -m stitchroute.cli export-pdf project.json route.json -o out.pdf``
     Validate the project, read the route file, check that the route is a
@@ -24,7 +26,15 @@
     fit the project, 2 a file could not be read or written, ReportLab is not
     installed, or wrong command line. A project with open repeats is charted
     stretched out, with the same ``--copies-*`` and ``--length-*`` as the
-    route was made with.
+    route was made with; a route of one region, with the same ``--region``.
+
+``python -m stitchroute.cli split-regions project.json -o out.json``
+    Make one region of each shape the stitches make (amendment 28), in place
+    of the regions the project has, numbered line by line or named by
+    ``--names`` (comma separated, in that order); ``--gap N`` is how many
+    empty cells may lie between the stitches of one shape (default 1). Exit
+    status 0 written, 1 invalid project or one with open repeats, 2 a file
+    could not be read or written or wrong command line.
 
 ``python -m stitchroute.cli import-picture chart.gif -o chart.stitchroute.json``
     Make a project of a chart drawn one pixel a cross (GIF, PNG or BMP,
@@ -51,6 +61,8 @@ from stitchroute.core.route import Severity
 from stitchroute.picture_import import BACKGROUND_AUTO, import_picture_file
 from stitchroute.pictures import PictureError
 from stitchroute.routing import check_compiled, route_project
+from stitchroute.routing.regions import region_project, route_region
+from stitchroute.selection import MAX_GAP, split_regions
 from stitchroute.stretch import Stretched, stretched
 
 
@@ -71,7 +83,21 @@ def _summary(project: Project) -> str:
         if s.extent is not None:
             how.append(f"filling half cells {s.extent[0]} to {s.extent[1]}")
         text += f", open repeat {s.axis.value}{band} ({', '.join(how)})"
+    if project.regions:
+        text += f", {len(project.regions)} region(s): {', '.join(r.name for r in project.regions)}"
     return text
+
+
+def _region(project: Project, args: argparse.Namespace, path: str) -> Project | int:
+    """The part of ``project`` that ``--region`` names (the whole project without it), or the exit status after
+    reporting that it has no such region."""
+    if args.region is None:
+        return project
+    if args.region not in [r.name for r in project.regions]:
+        names = ", ".join(repr(r.name) for r in project.regions) or "none"
+        print(f"{path}: has no region {args.region!r} (its regions: {names})", file=sys.stderr)
+        return 2
+    return region_project(project, args.region)
 
 
 def _stretched(project: Project, args: argparse.Namespace, path: str) -> Stretched | int:
@@ -154,12 +180,19 @@ def _route(args: argparse.Namespace) -> int:
     stretch = _stretched(loaded, args, args.project)
     if isinstance(stretch, int):
         return stretch
-    project = stretch.project
+    project = stretch.project if loaded.stretches else loaded  # the copy keeps no kept repeats or regions
+    part = _region(project, args, args.project)
+    if isinstance(part, int):
+        return part
     try:
-        route = route_project(project, bands=stretch.bands)
+        if args.region is not None:
+            route = route_region(project, args.region)
+        else:
+            route = route_project(project, bands=stretch.bands)
     except RoutingError as exc:
         print(f"{args.project}: cannot route: {exc.message} [{exc.code}]", file=sys.stderr)
         return 1
+    project = part
     issues = validate_route(project, route) + check_compiled(route)
     if issues:
         print(f"{args.project}: the route breaks {len(issues)} route invariant(s); nothing written", file=sys.stderr)
@@ -214,7 +247,9 @@ def _export_pdf(args: argparse.Namespace) -> int:
     stretch = _stretched(loaded, args, args.project)
     if isinstance(stretch, int):
         return stretch
-    project = stretch.project
+    project = _region(stretch.project if loaded.stretches else loaded, args, args.project)
+    if isinstance(project, int):
+        return project
     try:
         route = serialization.load_route(args.route)
     except RouteFormatError as exc:
@@ -250,6 +285,35 @@ def _export_pdf(args: argparse.Namespace) -> int:
         f" {counts['report']} report" + (f", {counts['steps']} step table" if counts["steps"] else "")
     )
     return 0
+
+
+def _split_regions(args: argparse.Namespace) -> int:
+    project = _load(args.project)
+    if isinstance(project, int):
+        return project
+    names = [n.strip() for n in args.names.split(",")] if args.names else None
+    try:
+        project.regions = split_regions(project, args.gap, names)
+    except (ModelError, ValueError) as exc:
+        print(f"{args.project}: cannot split into regions: {exc}", file=sys.stderr)
+        return 1
+    try:
+        serialization.save(project, args.output)
+    except OSError as exc:
+        print(f"{args.output}: cannot write: {exc.strerror or exc}", file=sys.stderr)
+        return 2
+    print(f"{args.output}: {len(project.regions)} region(s): {', '.join(r.name for r in project.regions) or 'none'}")
+    return 0
+
+
+def _gap(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a whole number: {text!r}") from None
+    if not 0 <= value <= MAX_GAP:
+        raise argparse.ArgumentTypeError(f"a gap is 0 to {MAX_GAP} empty cells, not {value}")
+    return value
 
 
 def _import_picture(args: argparse.Namespace) -> int:
@@ -291,6 +355,7 @@ def build_parser() -> argparse.ArgumentParser:
     route = commands.add_parser("route", help="route a project and write the route as JSON")
     route.add_argument("project", help="path to a project JSON file")
     route.add_argument("-o", "--output", required=True, help="path of the route JSON file to write")
+    route.add_argument("--region", metavar="NAME", help="route this region of the project alone")
     _copies_options(route)
     route.set_defaults(handler=_route)
     export = commands.add_parser("export-pdf", help="write the chart and route of a routed project as PDF")
@@ -302,8 +367,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--enlarged", action="store_true", help="add 12 mm pages for each thread with every stitch numbered"
     )
     export.add_argument("--no-tint", action="store_true", help="draw chart symbols on white, without colour tint")
+    export.add_argument("--region", metavar="NAME", help="chart this region alone, for a route of it alone")
     _copies_options(export)
     export.set_defaults(handler=_export_pdf)
+    split = commands.add_parser("split-regions", help="make one region of each shape the stitches make")
+    split.add_argument("project", help="path to a project JSON file")
+    split.add_argument("-o", "--output", required=True, help="path of the project JSON file to write")
+    split.add_argument(
+        "--gap", type=_gap, default=1, metavar="N",
+        help=f"empty cells that may lie between the stitches of one shape, 0 to {MAX_GAP} (default: 1)",
+    )
+    split.add_argument("--names", metavar="A,B,...", help="the regions' names in line order (default: 1, 2, 3, ...)")
+    split.set_defaults(handler=_split_regions)
     picture = commands.add_parser(
         "import-picture", help="make a project of a chart drawn one pixel a cross (GIF, PNG or BMP)"
     )

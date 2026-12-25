@@ -1,4 +1,4 @@
-"""JSON save and load for projects (format ``stitchroute.project``, schema version 6; versions 2 to 5 are read
+"""JSON save and load for projects (format ``stitchroute.project``, schema version 7; versions 2 to 6 are read
 too).
 
 Saving is deterministic: the same project content always gives byte-identical
@@ -24,11 +24,18 @@ copies are worked: ``unit_by_unit`` if omitted, ``out_and_back`` or
 an open repeat cover one ``band`` of rows or columns, fill an ``extent``,
 ``align`` its copies and give the stitched ``length`` in place of
 ``copies``, all optional; a project that uses none of them is written as
-version 5, so that earlier builds still read it.
+version 5, so that earlier builds still read it. Schema version 7
+(amendment 28) adds ``regions``, the parts of the pattern routed each on its
+own, each a ``name`` and its cells as ``rows``: runs ``[y, first x, last x]``
+row by row and left to right, each as long as it goes. The key is written
+only for a project with regions, which is then version 7; others are written
+as before.
 
 Routes are written as format ``stitchroute.route``, schema version 3, by
 :func:`dumps_route` and :func:`save_route`, in the same deterministic layout,
-and read back by :func:`loads_route` and :func:`load_route`. Reading is
+and read back by :func:`loads_route` and :func:`load_route`; a route by
+regions (amendment 28) is written as version 4, which gives each thread of a
+region its ``region``. Reading is
 strict in the same way, and every derived field (the summary, move lengths and
 costs, step references) must be exactly what the writer would produce for the
 route read: writing a loaded route gives the same text.
@@ -56,6 +63,7 @@ from .model import (
     Ornament,
     OrnamentKind,
     Project,
+    Region,
     Repeat,
     RepeatAxis,
     RepeatKind,
@@ -82,9 +90,9 @@ from .route import (
 )
 
 FORMAT_ID = "stitchroute.project"
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 #: Older project schema versions this build still reads.
-READABLE_SCHEMA_VERSIONS = (2, 3, 4, 5, 6)
+READABLE_SCHEMA_VERSIONS = (2, 3, 4, 5, 6, 7)
 
 _TOP_KEYS = (
     "format",
@@ -100,6 +108,7 @@ _TOP_KEYS = (
     "symmetry",
 )
 _REPEAT_KEYS = ("axis", "kind", "start", "end", "band", "extent")
+_REGION_KEYS = ("name", "rows")
 _OPEN_REPEAT_KEYS = ("axis", "kind", "start", "end")
 #: Keys of an open repeat from schema version 6 (amendment 26), each written only where it is not the default.
 _OPEN_REPEAT_LATER = ("band", "extent", "align", "length")
@@ -163,6 +172,8 @@ def project_to_dict(project: Project) -> dict[str, Any]:
             for r in project.repeats
         ],
         "open_repeats": [_open_repeat_doc(s) for s in project.stretches],
+        **({"regions": [{"name": g.name, "rows": [list(run) for run in g.runs()]} for g in project.regions]}
+           if project.regions else {}),
     }
 
 
@@ -176,8 +187,11 @@ def _uses_version_6(stretch: Stretch) -> bool:
 
 
 def _version_needed(project: Project) -> int:
-    """The schema version written: 6 only where an open repeat uses its keys, else 5, which earlier builds read."""
-    return SCHEMA_VERSION if any(_uses_version_6(s) for s in project.stretches) else 5
+    """The schema version written: 7 for a project with regions, 6 where an open repeat uses its keys, else 5,
+    which earlier builds read."""
+    if project.regions:
+        return 7
+    return 6 if any(_uses_version_6(s) for s in project.stretches) else 5
 
 
 def _open_repeat_doc(s: Stretch) -> dict[str, Any]:
@@ -221,7 +235,9 @@ def _write_atomically(path: str | os.PathLike[str], text: str) -> None:
 
 
 ROUTE_FORMAT_ID = "stitchroute.route"
-ROUTE_SCHEMA_VERSION = 3
+ROUTE_SCHEMA_VERSION = 4
+#: Route schema versions this build reads: 4 only for a route by regions (amendment 28), whose threads name theirs.
+READABLE_ROUTE_SCHEMA_VERSIONS = (3, 4)
 
 
 def _hole(hole: Hole | None) -> list[int] | None:
@@ -328,6 +344,7 @@ def route_to_dict(route: Route) -> dict[str, Any]:
         threads.append(
             {
                 "colour": thread.colour_id,
+                **({"region": thread.region} if thread.region is not None else {}),
                 "cost_breakdown": {
                     "step_cost": b.step_cost,
                     "diagonal_penalty": b.diagonal_penalty,
@@ -341,7 +358,7 @@ def route_to_dict(route: Route) -> dict[str, Any]:
     moves = [m for t in route.threads for m in t.backside_moves]
     return {
         "format": ROUTE_FORMAT_ID,
-        "schema_version": ROUTE_SCHEMA_VERSION,
+        "schema_version": ROUTE_SCHEMA_VERSION if any(t.region is not None for t in route.threads) else 3,
         "summary": {
             "threads": len(route.threads),
             "front_segments": route.segment_count,
@@ -405,6 +422,7 @@ def _format_thread(thread: dict[str, Any], depth: int) -> str:
     pad = "  " * depth
     lines = [
         f"{pad}  {_compact('colour')}: {_compact(thread['colour'])}",
+        *([f"{pad}  {_compact('region')}: {_compact(thread['region'])}"] if "region" in thread else []),
         f"{pad}  {_compact('cost_breakdown')}: {_compact(thread['cost_breakdown'])}",
         f"{pad}  {_compact('items')}: {_format(thread['items'], depth + 1)}",
     ]
@@ -577,7 +595,7 @@ def _describe(value: Any) -> str:
 def project_from_dict(data: Any) -> Project:
     """Build a project from a parsed JSON document, or raise :class:`ProjectFormatError`."""
     r = _Reader()
-    if not r.obj(data, "$", _TOP_KEYS, ("repeats", "open_repeats")):
+    if not r.obj(data, "$", _TOP_KEYS, ("repeats", "open_repeats", "regions")):
         r.fail_if_problems()
     if data["format"] != FORMAT_ID:
         r.problem("$.format", f"expected {FORMAT_ID!r}, got {_describe(data['format'])}")
@@ -599,6 +617,8 @@ def project_from_dict(data: Any) -> Project:
             r.problem("$.open_repeats", f"schema version {version} has no open repeats; write version 5 or later")
         if version >= 5 and "open_repeats" not in data:
             r.problem("$", f"missing key 'open_repeats' (schema version {version})")
+        if version < 7 and "regions" in data:
+            r.problem("$.regions", f"schema version {version} has no regions; write version 7 or later")
     r.fail_if_problems()  # do not guess at the layout of another format or version
 
     name = r.as_str(data["name"], "$.name")
@@ -717,8 +737,57 @@ def project_from_dict(data: Any) -> Project:
     except ModelError as exc:
         r.problem("$.open_repeats", str(exc))
 
+    regions = []
+    for i, item in enumerate(r.as_list(data.get("regions", []), "$.regions")):
+        path = f"$.regions[{i}]"
+        if not r.obj(item, path, _REGION_KEYS):
+            continue
+        name = r.as_str(item["name"], f"{path}.name")
+        cells = _read_runs(r, item["rows"], f"{path}.rows")
+        if name is None or cells is None:
+            continue
+        try:
+            regions.append(Region(name, frozenset(cells)))
+        except ModelError as exc:
+            r.problem(path, str(exc))
+    if "regions" in data and not regions and not r.problems:
+        r.problem("$.regions", "is written only for a project with regions; leave it out for none")
+    try:
+        project.regions = regions
+    except ModelError as exc:
+        r.problem("$.regions", str(exc))
+
     r.fail_if_problems()
     return project
+
+
+def _read_runs(r: _Reader, value: Any, path: str) -> list[tuple[int, int]] | None:
+    """A region's cells from runs ``[y, first x, last x]``, which must come row by row and left to right, each as
+    long as it goes (the writer's layout)."""
+    cells: list[tuple[int, int]] = []
+    before: tuple[int, int] | None = None  # the last run's row and last x
+    ok = True
+    for j, run in enumerate(r.as_list(value, path)):
+        where = f"{path}[{j}]"
+        if not isinstance(run, list) or len(run) != 3:
+            r.problem(where, f"expected [y, first x, last x], got {_describe(run)}")
+            ok = False
+            continue
+        y, first, last = (r.as_int(v, f"{where}[{k}]") for k, v in enumerate(run))
+        if y is None or first is None or last is None:
+            ok = False
+            continue
+        if min(y, first) < 0 or first > last:
+            r.problem(where, f"a run goes from a first x to a last x no smaller, from 0, not {run}")
+            ok = False
+            continue
+        if before is not None and (y < before[0] or (y == before[0] and first <= before[1] + 1)):
+            r.problem(where, "runs come row by row and left to right, apart and each as long as it goes")
+            ok = False
+            continue
+        before = (y, last)
+        cells += [(x, y) for x in range(first, last + 1)]
+    return cells if ok else None
 
 
 def _read_settings(r: _Reader, value: Any, path: str, version: int | None) -> RouteSettings:
@@ -823,7 +892,7 @@ def route_from_dict(data: Any) -> Route:
         r.problem(
             "$.schema_version",
             f"schema version {version} was written by a newer stitchroute;"
-            f" this build reads version {ROUTE_SCHEMA_VERSION}",
+            " this build reads versions 3 and 4",
         )
     elif version == 1:
         r.problem(
@@ -835,13 +904,14 @@ def route_from_dict(data: Any) -> Route:
             "$.schema_version",
             "schema version 2 gives no band column ranges; route the project again to write version 3",
         )
-    elif version is not None and version != ROUTE_SCHEMA_VERSION:
+    elif version is not None and version not in READABLE_ROUTE_SCHEMA_VERSIONS:
         r.problem(
-            "$.schema_version", f"unsupported schema version {version}; this build reads version {ROUTE_SCHEMA_VERSION}"
+            "$.schema_version", f"unsupported schema version {version}; this build reads versions 3 and 4"
         )
     r.fail_if_problems()  # do not guess at the layout of another format or version
 
-    threads = [_read_thread(r, item, f"$.threads[{i}]") for i, item in enumerate(r.as_list(data["threads"], "$.threads"))]
+    threads = [_read_thread(r, item, f"$.threads[{i}]", version)
+               for i, item in enumerate(r.as_list(data["threads"], "$.threads"))]
     diagnostics = [
         _read_diagnostic(r, item, f"$.diagnostics[{i}]")
         for i, item in enumerate(r.as_list(data["diagnostics"], "$.diagnostics"))
@@ -879,10 +949,14 @@ def _read_optional_hole(r: _Reader, value: Any, path: str) -> Hole | None:
     return None if value is None else r.as_hole(value, path)
 
 
-def _read_thread(r: _Reader, value: Any, path: str) -> Thread | None:
-    if not r.obj(value, path, ("colour", "cost_breakdown", "items")):
+def _read_thread(r: _Reader, value: Any, path: str, version: int | None = ROUTE_SCHEMA_VERSION) -> Thread | None:
+    optional = ("region",) if version is not None and version >= 4 else ()
+    if not r.obj(value, path, ("colour", "cost_breakdown", "items"), optional):
         return None
     colour = r.as_str(value["colour"], f"{path}.colour")
+    region = r.as_str(value["region"], f"{path}.region") if "region" in value else None
+    if "region" in value and region is None:
+        return None
     breakdown = None
     if r.obj(value["cost_breakdown"], f"{path}.cost_breakdown", _BREAKDOWN_KEYS):
         parts = [r.as_int(value["cost_breakdown"][k], f"{path}.cost_breakdown.{k}") for k in _BREAKDOWN_KEYS[:4]]
@@ -891,7 +965,7 @@ def _read_thread(r: _Reader, value: Any, path: str) -> Thread | None:
     items = [_read_item(r, item, f"{path}.items[{i}]") for i, item in enumerate(r.as_list(value["items"], f"{path}.items"))]
     if colour is None or breakdown is None or None in items:
         return None
-    return _read_model(r, path, lambda: Thread(colour, tuple(items), breakdown))
+    return _read_model(r, path, lambda: Thread(colour, tuple(items), breakdown, region))
 
 
 def _read_item(r: _Reader, value: Any, path: str) -> Segment | BacksideMove | None:

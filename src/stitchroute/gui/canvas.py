@@ -15,6 +15,12 @@ middle of the view, as near as the view's edges allow, and a zoom keeps it there
 with the stitch and cannot be dragged or scrolled. Moved by hand when paused, the view stays where it is put until
 the next step.
 
+The selection tools (amendment 28) mark cells instead of stitching: a rectangle, a lasso (the cells whose middles
+lie inside the outline drawn), a square brush, or a whole shape at a click. A press alone replaces the selection,
+Shift adds to it and Alt (or the right button) takes away; the brush adds unless it takes away. Esc clears the
+selection. The selection is drawn tinted with its outline dashed, and the regions are drawn as outlines with their
+names, the current one bolder. A pattern with open repeats has no selection.
+
 While a repeat is being set up (amendment 12), the canvas draws the pattern as the repeat would leave it, the copies
 faded, with the two positions marked; dragging along the pattern sets the positions instead of using a tool.
 
@@ -60,6 +66,8 @@ from stitchroute.editing import (
 )
 from stitchroute.export.stats import move_class
 from stitchroute.replay import BackTurn, Replay, Side
+from stitchroute.selection import brush as brush_cells
+from stitchroute.selection import lasso, outline, rectangle, shape_at
 from stitchroute.stretch import AxisMap, Stretched, unstretched
 
 from .symbols import symbol_colour, symbol_path, tint
@@ -76,6 +84,9 @@ HIGHLIGHT = QColor("#00b8d4")
 KEPT_REPEAT = QColor(122, 79, 191, 210)
 BRUSH_GUIDE = QColor(0, 150, 200, 230)  # the symmetry brush's mirror lines
 COPY_WASH = QColor(255, 255, 255, 170)  # over an open repeat's copies: their stitches diluted with white
+SELECTION_FILL = QColor(0, 120, 215, 55)
+SELECTION_EDGE = QColor(0, 90, 180, 230)
+REGION_EDGE = QColor(0, 121, 107, 200)  # the regions' outlines and names (amendment 28)
 NEEDLE = QColor("#212121")
 
 MIN_CELL_PX = 2.0
@@ -108,6 +119,10 @@ class Tool(Enum):
     RECTANGLE = "rectangle"
     LINE = "line"
     FLOOD = "flood"
+    SELECT_RECTANGLE = "select_rectangle"
+    SELECT_LASSO = "select_lasso"
+    SELECT_BRUSH = "select_brush"
+    SELECT_SHAPE = "select_shape"
 
     @property
     def label(self) -> str:
@@ -121,14 +136,23 @@ class Tool(Enum):
             "rectangle": "Rectangle fill",
             "line": "Line fill",
             "flood": "Flood fill",
+            "select_rectangle": "Select rectangle",
+            "select_lasso": "Select lasso",
+            "select_brush": "Selection brush",
+            "select_shape": "Select shape",
         }[self.value]
+
+    @property
+    def is_select(self) -> bool:
+        """Whether the tool marks cells (amendment 28) rather than stitching."""
+        return self.value.startswith("select_")
 
     @property
     def is_ornament(self) -> bool:
         return self in (Tool.SLASH, Tool.BACKSLASH, Tool.EDGE_HORIZONTAL, Tool.EDGE_VERTICAL)
 
 
-LAYERS = ("crosses", "ornaments", "route", "backside", "repeats")
+LAYERS = ("crosses", "ornaments", "route", "backside", "repeats", "regions")
 
 
 class PatternCanvas(QAbstractScrollArea):
@@ -140,6 +164,7 @@ class PatternCanvas(QAbstractScrollArea):
     repeatPicked = Signal(int, int)  # repeat positions dragged out on the canvas, in half cells
     replayPicked = Signal(int)  # the replay position of the step clicked on
     replayKey = Signal(str)  # "previous", "next", "first" or "last", pressed while replaying
+    selectionChanged = Signal()  # the selection of cells changed (amendment 28)
 
     def __init__(self, session: EditSession, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -185,6 +210,17 @@ class PatternCanvas(QAbstractScrollArea):
         self._backdrop: tuple[Replay, Project, tuple, QPixmap] | None = None  # the faded chart under a replay
         #: A canvas that only shows (the back in the split replay view): the tools never edit through it.
         self.read_only = False
+        #: The cells selected (amendment 28), and how the selection tools work.
+        self.selection: frozenset[tuple[int, int]] = frozenset()
+        self.brush_size = 1
+        self.shape_gap = 1
+        #: The region chosen in the regions panel, drawn bolder.
+        self.current_region: int | None = None
+        #: A selection drag under way: its button, how it combines, where it began, the lasso's points, the selection
+        #: it began with and the last cell the brush was at.
+        self._select: dict | None = None
+        self._select_preview: frozenset[tuple[int, int]] = frozenset()
+        self._outlines: dict[object, list] = {}
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -253,6 +289,8 @@ class PatternCanvas(QAbstractScrollArea):
         self.route = None
         self.selected_thread = None
         self.highlight = None
+        self.current_region = None
+        self.set_selection(frozenset())
         if not self.brush.available(self.project.width, self.project.height):
             self.brush = SymmetryBrush.OFF
         self._update_scrollbars()
@@ -336,6 +374,30 @@ class PatternCanvas(QAbstractScrollArea):
         if self.replay is None or self.replay_side is not Side.BACK:
             return (False, False)
         return self.back_turn.mirrors
+
+    # -- the selection (amendment 28) ------------------------------------------------
+
+    def set_selection(self, cells) -> None:
+        """Select ``cells`` (those on the grid), in place of the selection."""
+        p = self.project
+        cells = frozenset(c for c in cells if p.contains_cell(*c))
+        if cells != self.selection:
+            self.selection = cells
+            self.viewport().update()
+            self.selectionChanged.emit()
+
+    def select_all(self) -> None:
+        p = self.project
+        self.set_selection((x, y) for x in range(p.width) for y in range(p.height))
+
+    def _outline(self, key: object, cells) -> list:
+        """The outline edges of ``cells``, made once for ``key`` (the selection or the regions it belongs to)."""
+        found = self._outlines.get(key)
+        if found is None:
+            if len(self._outlines) > 64:
+                self._outlines.clear()
+            found = self._outlines[key] = outline(cells)
+        return found
 
     def set_layer(self, name: str, visible: bool) -> None:
         self.layers[name] = visible
@@ -483,6 +545,10 @@ class PatternCanvas(QAbstractScrollArea):
             self.replayKey.emit(keys[event.key()])
             event.accept()
             return
+        if event.key() == Qt.Key.Key_Escape and self.selection and self.replay is None:
+            self.set_selection(frozenset())
+            event.accept()
+            return
         if event.key() == Qt.Key.Key_Space and not event.isAutoRepeat():
             self._space = True
             self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
@@ -527,6 +593,10 @@ class PatternCanvas(QAbstractScrollArea):
             return
         if button not in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton) or self._stroke is not None:
             return
+        if self.tool.is_select:
+            if self._select is None:
+                self._start_select(event)
+            return
         erase = button == Qt.MouseButton.RightButton or self.tool is Tool.ERASE
         if not erase and self.colour_id is None:
             self.message.emit("Add a colour to the palette first.")
@@ -557,6 +627,9 @@ class PatternCanvas(QAbstractScrollArea):
         if self._pick_anchor is not None:
             self._emit_pick(event.position())
             return
+        if self._select is not None:
+            self._continue_select(event.position())
+            return
         if self._stroke is None:
             return
         button, _ = self._stroke
@@ -586,6 +659,10 @@ class PatternCanvas(QAbstractScrollArea):
                 self._emit_pick(event.position())
                 self._pick_anchor = None
             return
+        if self._select is not None:
+            if event.button() == self._select["button"]:
+                self._finish_select(event.position())
+            return
         if self._stroke is None or event.button() != self._stroke[0]:
             return
         button, _ = self._stroke
@@ -599,6 +676,68 @@ class PatternCanvas(QAbstractScrollArea):
             self._preview = []
             self.session.end()
             self.viewport().update()
+
+    def _start_select(self, event: QMouseEvent) -> None:
+        """A press with a selection tool: a shape is taken at once; the others go on as the pointer moves."""
+        if self.project.stretches:
+            self.message.emit("Selections and regions are for patterns without open repeats.")
+            return
+        modifiers = event.modifiers()
+        if event.button() == Qt.MouseButton.RightButton or modifiers & Qt.KeyboardModifier.AltModifier:
+            mode = "remove"
+        elif modifiers & Qt.KeyboardModifier.ShiftModifier or self.tool is Tool.SELECT_BRUSH:
+            mode = "add"
+        else:
+            mode = "replace"
+        point = event.position()
+        if self.tool is Tool.SELECT_SHAPE:
+            cell = self.cell_at(point)
+            found = shape_at(self.project, cell, self.shape_gap) if cell is not None else frozenset()
+            if cell is not None and not found:
+                self.message.emit("No stitches there: the shape tool takes the stitches near each other at a click.")
+            self.set_selection(self._combined(self.selection, found, mode))
+            return
+        g = self.to_grid(point)
+        self._select = {"button": event.button(), "mode": mode, "start": self._clamped_cell(point),
+                        "points": [(g.x(), g.y())], "base": self.selection, "last": None}
+        self._continue_select(point)
+
+    def _combined(self, base: frozenset, cells: frozenset, mode: str) -> frozenset:
+        if mode == "remove":
+            return base - cells
+        return base | cells if mode == "add" else cells
+
+    def _continue_select(self, point: QPointF) -> None:
+        drag, p = self._select, self.project
+        cell = self._clamped_cell(point)
+        if self.tool is Tool.SELECT_BRUSH:
+            path = line_cells(drag["last"], cell) if drag["last"] is not None else [cell]
+            drag["last"] = cell
+            touched = frozenset().union(*(brush_cells(c, self.brush_size, p.width, p.height) for c in path))
+            self.set_selection(self._combined(self.selection, touched, drag["mode"]))
+            return
+        if self.tool is Tool.SELECT_LASSO:
+            g = self.to_grid(point)
+            drag["points"].append((g.x(), g.y()))
+            self._select_preview = frozenset()
+        else:
+            self._select_preview = rectangle(drag["start"], cell, p.width, p.height)
+        self.viewport().update()
+
+    def _finish_select(self, point: QPointF) -> None:
+        drag, p = self._select, self.project
+        self._continue_select(point)
+        self._select = None
+        if self.tool is Tool.SELECT_LASSO:
+            cells = lasso(drag["points"], p.width, p.height)
+        elif self.tool is Tool.SELECT_RECTANGLE:
+            cells = self._select_preview
+        else:
+            cells = None
+        self._select_preview = frozenset()
+        if cells is not None:
+            self.set_selection(self._combined(drag["base"], cells, drag["mode"]))
+        self.viewport().update()
 
     def _emit_pick(self, point: QPointF) -> None:
         if self.repeat_pick is None:
@@ -706,6 +845,9 @@ class PatternCanvas(QAbstractScrollArea):
             drawn = view.display_cell(*source)
             if drawn is not None:
                 parts[0] += f" (a copy of column {drawn[0] + 1}, row {drawn[1] + 1})"
+        for region in p.regions:
+            if (x, y) in region.cells:
+                parts.append(f"region {region.name}")
         cross = p.cell_at(x, y)
         if cross is not None:
             parts.append(f"full cross {p.colour(cross.colour_id).name}")
@@ -751,6 +893,9 @@ class PatternCanvas(QAbstractScrollArea):
                 if self.part_marks is not None:
                     self._draw_part_marks(painter)
                 self._draw_brush_guides(painter)
+                if self.layers["regions"]:
+                    self._draw_regions(painter)
+                self._draw_selection(painter)
                 if self.route is not None and self.layers["backside"]:
                     self._draw_backside(painter)
                 if self.route is not None and self.layers["route"]:
@@ -994,6 +1139,70 @@ class PatternCanvas(QAbstractScrollArea):
                 pen.setDashPattern([6.0, 3.0])  # in pen widths
                 painter.setPen(pen)
                 painter.drawLine(QLineF(a, b))
+
+    def _draw_edges(self, painter: QPainter, edges: list, x0: int, y0: int, x1: int, y1: int) -> None:
+        lines = [
+            QLineF(self.to_view(a[0], a[1]), self.to_view(b[0], b[1])) for a, b in edges
+            if x0 <= max(a[0], b[0]) and min(a[0], b[0]) <= x1 and y0 <= max(a[1], b[1]) and min(a[1], b[1]) <= y1
+        ]
+        if lines:
+            painter.drawLines(lines)
+
+    def _draw_regions(self, painter: QPainter) -> None:
+        """Each region's outline, and its name at its top left corner; the current one bolder."""
+        p = self.project
+        if not p.regions or self.display.is_stretched:
+            return
+        x0, y0, x1, y1 = self._visible_cells()
+        width = max(1.5, self.cell_px * 0.08)
+        font = painter.font()
+        font.setPixelSize(max(9, min(16, round(self.cell_px * 0.7))))
+        painter.setFont(font)
+        for index, region in enumerate(p.regions):
+            current = index == self.current_region
+            pen = QPen(REGION_EDGE, width * (2 if current else 1))
+            pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+            painter.setPen(pen)
+            self._draw_edges(painter, self._outline(region, region.cells), x0, y0, x1, y1)
+            bx, by, _, _ = region.bounds()
+            corner = self.to_view(bx, by)
+            painter.drawText(QPointF(corner.x() + 2, corner.y() - 3), region.name)
+
+    def _draw_selection(self, painter: QPainter) -> None:
+        """The selected cells tinted with their outline dashed, and a selection being dragged out."""
+        if self.display.is_stretched:
+            return
+        x0, y0, x1, y1 = self._visible_cells()
+        if self.selection:
+            path = QPainterPath()
+            visible = (x1 - x0) * (y1 - y0)
+            if visible < len(self.selection):
+                cells = [(x, y) for y in range(y0, y1) for x in range(x0, x1) if (x, y) in self.selection]
+            else:
+                cells = [(x, y) for x, y in self.selection if x0 <= x < x1 and y0 <= y < y1]
+            for x, y in cells:
+                path.addRect(self.grid_rect(x, y, x + 1, y + 1))
+            painter.fillPath(path, SELECTION_FILL)
+            pen = QPen(SELECTION_EDGE, max(1.5, self.cell_px * 0.08), Qt.PenStyle.DashLine)
+            painter.setPen(pen)
+            self._draw_edges(painter, self._outline(self.selection, self.selection), x0, y0, x1, y1)
+        if self._select is None:
+            return
+        pen = QPen(SELECTION_EDGE, max(1.5, self.cell_px * 0.06), Qt.PenStyle.DashLine)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if self.tool is Tool.SELECT_LASSO and len(self._select["points"]) > 1:
+            painter.drawPolygon(QPolygonF([self.to_view(x, y) for x, y in self._select["points"]]))
+        elif self._select_preview:
+            painter.fillPath(self._cells_path(self._select_preview), SELECTION_FILL)
+            self._draw_edges(painter, outline(self._select_preview), x0, y0, x1, y1)
+
+    def _cells_path(self, cells) -> QPainterPath:
+        path = QPainterPath()
+        xs = [x for x, _ in cells]
+        ys = [y for _, y in cells]
+        path.addRect(self.grid_rect(min(xs), min(ys), max(xs) + 1, max(ys) + 1))
+        return path
 
     def _draw_part_marks(self, painter: QPainter) -> None:
         """Mark the two ends of the part of an open repeat being set up, across its band of rows (columns) if it

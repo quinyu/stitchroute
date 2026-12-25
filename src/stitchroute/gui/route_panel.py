@@ -2,7 +2,8 @@
 
 The settings are the project's (saved with it, undone like any edit). Routing runs in a background thread on a
 copy of the project, so the window stays usable; a route is shown only while the pattern and settings are those it
-was computed for.
+was computed for. "Route selection" routes the stitches in the selected cells alone (amendment 28); a route by
+regions lists its threads region by region.
 """
 
 from __future__ import annotations
@@ -30,8 +31,9 @@ from stitchroute.core.geometry import Diagonal, Hole
 from stitchroute.core.invariants import validate_route
 from stitchroute.core.model import OpenRepeatRouting, Project, RouteSettings, RoutingMode
 from stitchroute.core.route import BacksideMove, CostBreakdown, Route, Severity
-from stitchroute.export.stats import RouteStats, move_class
+from stitchroute.export.stats import Length, RouteStats, move_class
 from stitchroute.routing import route_project
+from stitchroute.routing.regions import REST, route_cells
 from stitchroute.stretch import stretched
 from stitchroute.routing.compile import check_compiled
 
@@ -47,28 +49,34 @@ START_TEXT = {"first": "first", "thread_break": "after a break", "colour_change"
 
 
 class RouteSignals(QObject):
-    finished = Signal(int, object)  # job number, Route
+    finished = Signal(int, object, object)  # job number, Route, the part of the pattern routed (or None: all of it)
     failed = Signal(int, str)  # job number, message
 
 
 class RouteJob(QRunnable):
-    """Route a copy of a project, its open repeats stretched out; report through ``signals`` (delivered in the GUI
-    thread)."""
+    """Route a copy of a project, its open repeats stretched out, or only the stitches in ``cells``; report through
+    ``signals`` (delivered in the GUI thread)."""
 
-    def __init__(self, number: int, project: Project, signals: RouteSignals) -> None:
+    def __init__(self, number: int, project: Project, signals: RouteSignals, cells=None) -> None:
         super().__init__()
         self.number = number
         self.project = serialization.project_from_dict(serialization.project_to_dict(project))
         self.signals = signals
+        self.cells = None if cells is None else frozenset(cells)
 
     def run(self) -> None:
+        part = None
         try:
-            if self.project.stretches:
-                view = stretched(self.project)
-                project, bands = view.project, view.bands
+            if self.cells is not None:
+                route, part = route_cells(self.project, self.cells)
+                project = part
             else:
-                project, bands = self.project, ()
-            route = route_project(project, bands=bands)
+                if self.project.stretches:
+                    view = stretched(self.project)
+                    project, bands = view.project, view.bands
+                else:
+                    project, bands = self.project, ()
+                route = route_project(project, bands=bands)
             issues = validate_route(project, route) + check_compiled(route)
         except RoutingError as exc:
             self.signals.failed.emit(self.number, f"Cannot route: {exc.message} [{exc.code}]")
@@ -80,7 +88,7 @@ class RouteJob(QRunnable):
             listed = "; ".join(f"[{i.code.value}] {i.message}" for i in issues[:3])
             self.signals.failed.emit(self.number, f"The route breaks {len(issues)} route invariant(s): {listed}")
             return
-        self.signals.finished.emit(self.number, route)
+        self.signals.finished.emit(self.number, route, part)
 
 
 # -- the panel ----------------------------------------------------------------------
@@ -106,6 +114,7 @@ SPINS = (
 class RoutePanel(QWidget):
     settingsEdited = Signal(object)  # RouteSettings
     computeRequested = Signal()
+    selectionRequested = Signal()  # route the selection alone
     threadSelected = Signal(object)  # a thread index, or None
     locationSelected = Signal(object)  # a Hole
 
@@ -150,6 +159,12 @@ class RoutePanel(QWidget):
             spin.valueChanged.connect(self._edited)
         self.compute = QPushButton("Compute needle solution")
         self.compute.clicked.connect(self.computeRequested.emit)
+        self.compute_selection = QPushButton("Route selection")
+        self.compute_selection.setToolTip("Route the stitches in the selected cells alone, as a pattern of their own")
+        self.compute_selection.clicked.connect(self.selectionRequested.emit)
+        self.compute_selection.setEnabled(False)
+        self._selected = 0
+        self._busy = False
         self.status = QLabel("No route yet.")
         self.status.setWordWrap(True)
         self.summary = QLabel()
@@ -171,6 +186,7 @@ class RoutePanel(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(settings)
         layout.addWidget(self.compute)
+        layout.addWidget(self.compute_selection)
         layout.addWidget(self.status)
         layout.addWidget(self.summary)
         layout.addWidget(self.threads, 3)
@@ -206,9 +222,17 @@ class RoutePanel(QWidget):
     # -- results ----------------------------------------------------------------
 
     def set_busy(self, busy: bool) -> None:
+        self._busy = busy
         self.compute.setEnabled(not busy)
+        self.compute_selection.setEnabled(not busy and self._selected > 0)
         if busy:
             self.status.setText("Computing the needle solution…")
+
+    def set_selected(self, count: int) -> None:
+        """How many cells are selected: "Route selection" needs some."""
+        self._selected = count
+        self.compute_selection.setEnabled(not self._busy and count > 0)
+        self.compute_selection.setText(f"Route selection ({count} cells)" if count else "Route selection")
 
     def show_route(self, project: Project, route: Route | None, stats: RouteStats | None, status: str) -> None:
         """Show ``route`` and its ``stats``, or clear the results when ``route`` is ``None``."""
@@ -238,21 +262,42 @@ class RoutePanel(QWidget):
         self._fill_warnings(route, stats)
 
     def _fill_threads(self, project: Project, route: Route, stats: RouteStats) -> None:
+        """The threads by colour; in a route by regions, by region and in each region by colour."""
         fabric = project.fabric_count
-        for colour_stats in stats.colours:
-            if not colour_stats.threads:
+        by_region = any(t.region is not None for t in route.threads)
+        if not by_region:
+            self._fill_colours(project, route, stats.threads, None)
+            return
+        regions: dict[str | None, list] = {}
+        for t in stats.threads:
+            regions.setdefault(route.threads[t.number - 1].region, []).append(t)
+        for region, threads in regions.items():
+            length = sum((t.length for t in threads), Length()).metres(fabric)
+            title = f"Region {region}" if region is not None else REST[0].upper() + REST[1:]
+            top = QTreeWidgetItem([f"{title} ({len(threads)})", "", "", f"{length:.2f}"])
+            how = "routed on its own" if region is not None else "routed together, after the regions"
+            top.setToolTip(0, f"{title}: {len(threads)} thread(s), {how}")
+            top.setFlags(top.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+            self.threads.addTopLevelItem(top)
+            self._fill_colours(project, route, threads, top)
+            top.setExpanded(True)
+
+    def _fill_colours(self, project: Project, route: Route, threads: list, parent: QTreeWidgetItem | None) -> None:
+        fabric = project.fabric_count
+        for colour in project.colours:
+            mine = [t for t in threads if t.colour_id == colour.id]
+            if not mine:
                 continue
-            colour = project.colour(colour_stats.colour_id)
-            group = QTreeWidgetItem(
-                [f"{colour.name} ({colour_stats.threads})", "", "", f"{colour_stats.length.metres(fabric):.2f}"]
-            )
-            group.setToolTip(0, f"{colour.name}: {colour_stats.threads} thread(s)")
+            length = sum((t.length for t in mine), Length()).metres(fabric)
+            group = QTreeWidgetItem([f"{colour.name} ({len(mine)})", "", "", f"{length:.2f}"])
+            group.setToolTip(0, f"{colour.name}: {len(mine)} thread(s)")
             group.setIcon(0, colour_icon(colour))
             group.setFlags(group.flags() & ~Qt.ItemFlag.ItemIsSelectable)
-            self.threads.addTopLevelItem(group)
-            for t in stats.threads:
-                if t.colour_id != colour.id:
-                    continue
+            if parent is None:
+                self.threads.addTopLevelItem(group)
+            else:
+                parent.addChild(group)
+            for t in mine:
                 start = route.threads[t.number - 1].start_hole
                 item = QTreeWidgetItem(
                     [

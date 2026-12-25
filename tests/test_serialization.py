@@ -318,10 +318,10 @@ def test_rejects_other_formats_and_schema_versions():
     assert problems_of(doc(format="something.else")) == (
         "$.format: expected 'stitchroute.project', got the string 'something.else'",
     )
-    (problem,) = problems_of(doc(schema_version=7))
-    assert "newer stitchroute" in problem and "this build reads versions 2, 3, 4, 5 and 6" in problem
+    (problem,) = problems_of(doc(schema_version=8))
+    assert "newer stitchroute" in problem and "this build reads versions 2, 3, 4, 5, 6 and 7" in problem
     assert problems_of(doc(schema_version=1)) == (
-        "$.schema_version: unsupported schema version 1; this build reads versions 2, 3, 4, 5 and 6",
+        "$.schema_version: unsupported schema version 1; this build reads versions 2, 3, 4, 5, 6 and 7",
     )
     data = doc(version=1)
     del data["schema_version"]

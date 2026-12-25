@@ -430,7 +430,14 @@ def route_project(project: Project, *, bands: tuple[PeriodicBand, ...] = ()) -> 
     ``bands`` are the open repeats' copies in ``project`` (amendment 17, :mod:`stitchroute.stretch`): their full
     crosses are laid unit by unit (amendment 18) or in lanes out and back, as ``route_settings.open_repeats``
     says, and symmetry is not used for a colour laid so.
+
+    A pattern with regions (amendment 28) is routed region by region, each as a pattern of its own
+    (:mod:`.regions`).
     """
+    if project.regions:
+        from .regions import route_by_regions  # which routes each region with this function
+
+        return route_by_regions(project)
     settings = project.route_settings
     colours = colours_in_use(project)
     if not colours:

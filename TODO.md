@@ -151,6 +151,13 @@ its choices listed in amendment 7.
   39 DMC names and 3766's colour, 13 conversion pairs (six of them shuffled
   on the chart) and two pairs added (Blanc, 603), for 448, and three Anchor
   names and four swatch colours corrected.
+- [x] Amendment 28: regions and the selection, each routed on its own:
+  regions kept with the project (schema 7), routed one by one and the rest
+  after them; the selection tools (rectangle, lasso, brush, shape), the
+  Regions panel and Route selection in the editor; `route --region`,
+  `export-pdf --region` and `split-regions` on the command line.
+- [ ] Amendment 28, not yet: regions together with open repeats; a choice
+  kept for a back stitch between two regions (it goes with the first).
 - [ ] Amendment 25, not yet: laying every cross that matches its image
   (splitting blocks at the crosses that differ) cost the Gyergyói patterns
   2 to 7% more thread, as each part of a split block is entered at its own

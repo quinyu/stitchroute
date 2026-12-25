@@ -134,14 +134,28 @@ Up to 32 flosses, the threads you keep at hand, can be starred as
 favourites: they come next in either order and are kept in your settings,
 not in the project (amendment 15).
 
+Regions (amendment 28, project schema 7) keep the route to single letters,
+say, of an alphabet: each region is routed on its own, as if it were the
+only thing on the cloth, in the order the regions are listed, and the
+stitches in no region after them. The selection tools (Select rectangle,
+lasso, Selection brush and Select shape, which takes a letter at a click,
+its loose dots included) mark cells: Shift adds, Alt or the right button
+takes away, Esc clears. The Regions panel makes a region from the
+selection, adds cells to one or takes them out, renames and reorders them,
+or splits the whole pattern into one region a shape, numbered line by line.
+Route selection in the route panel routes only the selected cells, to try
+a letter out. On the command line, `route --region NAME` routes one region
+and `split-regions` splits a project.
+
 ## Running
 
 ```bash
 pip install -e '.[gui,pdf,test]'
 pytest -q
 python -m stitchroute.cli validate project.json
-python -m stitchroute.cli route project.json -o route.json
-python -m stitchroute.cli export-pdf project.json route.json -o out.pdf [--step-table] [--enlarged] [--no-tint]
+python -m stitchroute.cli route project.json -o route.json [--region NAME]
+python -m stitchroute.cli split-regions project.json -o split.json [--gap 1] [--names A,B,C]
+python -m stitchroute.cli export-pdf project.json route.json -o out.pdf [--step-table] [--enlarged] [--no-tint] [--region NAME]
 python -m stitchroute.cli import-picture chart.gif -o chart.stitchroute.json [--name NAME] [--background auto|none|#rrggbb] [--crop]
 stitchroute            # or: python -m stitchroute [project.json]
 ```
@@ -180,6 +194,7 @@ src/stitchroute/
     symmetry.py      token grids, bands, generator detection, route copying
     compile.py       NeedleStep compilation, check_compiled
     engine.py        route_project (all colours, palette order), route_colour
+    regions.py       a pattern routed region by region, or a selection of cells alone
   export/          PDF export (ReportLab, loaded only by export-pdf)
     stats.py         stitch counts, thread lengths, move classes, symmetry report text
     layout.py        page plan: chart tiles, page map, route views and step labels, report pages
@@ -191,8 +206,9 @@ src/stitchroute/
   pictures.py      GIF, PNG and BMP read into RGBA pixels, standard library only
   picture_import.py a chart drawn one pixel a cross as a project: background, nearest DMC threads
   editing.py       headless edit session: undo steps, fill shapes, symmetry brush,
-                   cropping, repeats
+                   cropping, repeats, regions
   stretch.py       open repeats stretched out, band by band: the stitched pattern, axis maps, bands for routing
+  selection.py     selection shapes: rectangle, brush, lasso; shapes of stitches, split into regions, outlines
   replay.py        headless replay: positions, the needle, jumps, nearest step, step words
   flosses.py       thread catalogues and conversions: order, search, favourites (at most 32), nearest
   colour_match.py  sRGB to CIELAB, CIEDE2000, colours typed as #rrggbb, RGB or HSV
@@ -200,8 +216,9 @@ src/stitchroute/
   gui/             PySide6 only
     app.py           entry point
     main_window.py   menus, tools, docks, files, background routing, export
-    canvas.py        zoom, pan, layers, route and backside overlays, tool strokes, the replay
+    canvas.py        zoom, pan, layers, route and backside overlays, tool strokes, the selection, the replay
     palette_panel.py palette and thread key
+    region_panel.py  the selection brush and shape gap, the regions and what to do with them
     route_panel.py   settings, compute, summary, threads, warnings; the routing job
     dialogs.py       new project, colour, properties, crop, PDF options
     repeat_dialog.py repeats, previewed on the canvas
@@ -211,7 +228,7 @@ src/stitchroute/
     floss_picker.py  DMC or Anchor flosses to pick from: nearest to a colour, then favourites
     settings.py      the user's settings: the favourite flosses
     symbols.py       chart symbols as Qt paths
-  cli.py           python -m stitchroute.cli validate | route | export-pdf | import-picture
+  cli.py           python -m stitchroute.cli validate | route | export-pdf | import-picture | split-regions
 tests/
   fixtures/        text-grid fixtures and the project JSON generated from them
     levels/        the user's own levels: twelve runners as open repeats, twenty-one motifs, four Gyergyói, one hundred and sixteen Ukrainian, five from Russian Rushnik, the Jabberwock and fifty-four from Risunki (see its README)
@@ -291,7 +308,15 @@ tools/
   length (`thread_break` info diagnostic).
 * `route` exits 0 on success, 1 for an invalid project, a project it cannot
   route or a route that breaks an invariant, and 2 for read, write and usage
-  errors. Warnings go to stderr.
+  errors, a `--region` the project does not have among them. Warnings go to
+  stderr.
+* A project with regions (amendment 28) is routed region by region, in
+  order, then the stitches in none, each part alone on the project's grid;
+  each thread names its region. A back stitch between two regions goes with
+  the first of them, with a `region_border_stitch` warning. `split-regions`
+  exits 0 when written, 1 for a project it cannot split (names that clash
+  or break the naming rules, open repeats) and 2 for read, write and usage
+  errors. Names given run out into numbers: 1, 2, 3 and on.
 
 ## Symmetry (milestone 4)
 

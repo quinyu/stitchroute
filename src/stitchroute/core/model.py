@@ -14,6 +14,8 @@ Invariants enforced here (a model object that exists is always valid):
 * Everything placed on the grid lies inside it and uses a colour in the palette.
 * Each colour has its own chart symbol from :data:`SYMBOL_SHAPES`.
 * Iteration order is canonical (row-major) and never depends on edit history.
+* Regions (amendment 28) take cells inside the grid, no cell in two of them and no name twice, and a pattern has
+  either regions or open repeats, not both.
 """
 
 from __future__ import annotations
@@ -704,6 +706,61 @@ class Stretch:
         return dataclasses.replace(self, copies=copies, length=None if copies is not None else length)
 
 
+#: Most characters in a region's name.
+MAX_REGION_NAME = 32
+
+
+@dataclass(frozen=True, slots=True)
+class Region:
+    """A part of the pattern routed on its own (SPEC amendment 28): a name and the cells it takes, stitched or not.
+
+    A full cross or a diagonal ornament goes with the region that holds its cell, a straight ornament with the region
+    that holds a cell on either side of it: the first such region in :attr:`Project.regions` where there are two.
+    ``cells`` is kept as a frozenset of ``(x, y)``; the name is shown and saved as given, so it must be 1 to
+    :data:`MAX_REGION_NAME` characters with no space at either end and no control characters.
+    """
+
+    name: str
+    cells: frozenset[tuple[int, int]]
+
+    def __post_init__(self) -> None:
+        _require_text(self.name, "region name")
+        if not self.name or self.name != self.name.strip() or len(self.name) > MAX_REGION_NAME:
+            raise ModelError(
+                f"a region's name is 1 to {MAX_REGION_NAME} characters with no space at either end, not {self.name!r}"
+            )
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in self.name):
+            raise ModelError(f"a region's name has no control characters, not {self.name!r}")
+        if isinstance(self.cells, (str, bytes)) or not hasattr(self.cells, "__iter__"):
+            raise ModelError(f"a region's cells must be (x, y) pairs, got {self.cells!r}")
+        cells = []
+        for cell in self.cells:
+            x, y = _int_tuple(tuple(cell) if isinstance(cell, list) else cell, 2, "region cell")
+            if x < 0 or y < 0:
+                raise ModelError(f"region {self.name!r} has cell ({x}, {y}); cells count from 0")
+            cells.append((x, y))
+        if not cells:
+            raise ModelError(f"region {self.name!r} takes no cells")
+        object.__setattr__(self, "cells", frozenset(cells))
+
+    def bounds(self) -> tuple[int, int, int, int]:
+        """The smallest box of cells holding the region, as holes ``(x0, y0, x1, y1)``: cells ``x0`` to ``x1 - 1``."""
+        xs = [x for x, _ in self.cells]
+        ys = [y for _, y in self.cells]
+        return (min(xs), min(ys), max(xs) + 1, max(ys) + 1)
+
+    def runs(self) -> tuple[tuple[int, int, int], ...]:
+        """The cells as runs along rows, ``(y, first x, last x)``, row by row and left to right, each as long as it
+        goes: how a project file lists them."""
+        found: list[tuple[int, int, int]] = []
+        for x, y in sorted(self.cells, key=lambda c: (c[1], c[0])):
+            if found and found[-1][0] == y and found[-1][2] == x - 1:
+                found[-1] = (y, found[-1][1], x)
+            else:
+                found.append((y, x, x))
+        return tuple(found)
+
+
 class Project:
     """A cross-stitch pattern: grid size, fabric, palette, full crosses, ornaments, settings.
 
@@ -735,6 +792,7 @@ class Project:
         self._symmetry: SymmetryInfo | None = None
         self._repeats: tuple[Repeat, ...] = ()
         self._stretches: tuple[Stretch, ...] = ()
+        self._regions: tuple[Region, ...] = ()
         self.fabric_count = fabric_count
         self.route_settings = route_settings if route_settings is not None else RouteSettings()
         for colour in colours:
@@ -827,6 +885,8 @@ class Project:
         """``value`` in the order :attr:`stretches` keeps it, or the :class:`ModelError` it would refuse it with;
         the project is not changed."""
         value = tuple(value)
+        if value and self._regions:
+            raise ModelError("a pattern with regions has no open repeats (amendment 28)")
         for stretch in value:
             if not isinstance(stretch, Stretch):
                 raise ModelError(f"open repeats must be Stretch objects, got {stretch!r}")
@@ -868,6 +928,35 @@ class Project:
             return (s.axis is not RepeatAxis.ACROSS, -1 if s.band is None else s.band[0])
 
         return tuple(sorted(value, key=order))
+
+    @property
+    def regions(self) -> tuple[Region, ...]:
+        """Parts of the pattern routed each on its own, in the order they are routed (amendment 28); none in a
+        pattern with open repeats. No cell is in two regions, and no two regions share a name."""
+        return self._regions
+
+    @regions.setter
+    def regions(self, value: Iterable[Region]) -> None:
+        value = tuple(value)
+        if value and self._stretches:
+            raise ModelError("a pattern with open repeats has no regions (amendment 28)")
+        names: set[str] = set()
+        taken: dict[tuple[int, int], str] = {}
+        for region in value:
+            if not isinstance(region, Region):
+                raise ModelError(f"regions must be Region objects, got {region!r}")
+            if region.name in names:
+                raise ModelError(f"two regions are named {region.name!r}")
+            names.add(region.name)
+            for x, y in sorted(region.cells, key=lambda c: (c[1], c[0])):
+                if not self.contains_cell(x, y):
+                    raise ModelError(
+                        f"region {region.name!r} has cell ({x}, {y}), outside the {self._width}x{self._height} grid"
+                    )
+                if (x, y) in taken:
+                    raise ModelError(f"cell ({x}, {y}) is in both region {taken[(x, y)]!r} and {region.name!r}")
+                taken[(x, y)] = region.name
+        self._regions = value
 
     def _pattern_changed(self) -> None:
         self._symmetry = None
@@ -1103,6 +1192,7 @@ class Project:
             and self._route_settings == other._route_settings
             and self._repeats == other._repeats
             and self._stretches == other._stretches
+            and self._regions == other._regions
         )
 
     __hash__ = None  # type: ignore[assignment]  # mutable

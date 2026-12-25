@@ -1,4 +1,5 @@
-"""The main window (SPEC 7): the canvas, the colour panel, the route panel, menus and the tool bar."""
+"""The main window (SPEC 7): the canvas, the colour panel, the route panel, the regions panel (amendment 28),
+menus and the tool bar."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDockWidget,
     QFileDialog,
+    QInputDialog,
     QLabel,
     QMainWindow,
     QMessageBox,
@@ -32,12 +34,15 @@ from stitchroute.export.stats import RouteStats, route_stats
 from stitchroute.picture_import import import_picture_file
 from stitchroute.pictures import PictureError
 from stitchroute.replay import Replay, Side
+from stitchroute.routing.regions import selection_project
+from stitchroute.selection import MAX_GAP, next_region_name, split_regions
 
 from .canvas import LAYERS, PatternCanvas, Tool
 from .dialogs import ColourDialog, CropDialog, ExportPdfDialog, KeptRepeatsDialog, NewProjectDialog, PropertiesDialog
 from .open_repeat_dialog import OpenRepeatDialog
 from .repeat_dialog import RepeatDialog
 from .palette_panel import PalettePanel
+from .region_panel import RegionPanel
 from .replay_panel import ReplayPanel, ReplayView
 from .route_panel import RouteJob, RoutePanel, RouteSignals
 
@@ -75,6 +80,10 @@ TOOL_KEYS = {
     Tool.RECTANGLE: "R",
     Tool.LINE: "L",
     Tool.FLOOD: "F",
+    Tool.SELECT_RECTANGLE: "M",
+    Tool.SELECT_LASSO: "Q",
+    Tool.SELECT_BRUSH: "B",
+    Tool.SELECT_SHAPE: "W",
 }
 LAYER_NAMES = {
     "crosses": "Full crosses",
@@ -82,6 +91,7 @@ LAYER_NAMES = {
     "route": "Route overlay",
     "backside": "Backside overlay",
     "repeats": "Kept repeats",
+    "regions": "Regions",
 }
 
 
@@ -93,6 +103,9 @@ class MainWindow(QMainWindow):
         self.session.listeners.append(self._project_changed)
         self._route: Route | None = None
         self._route_state: int | None = None
+        #: The part of the pattern the route is of, when it is the route of a selection (amendment 28).
+        self._route_part: Project | None = None
+        self._job_part = False  # whether the route being computed is a selection's
         self._stats: RouteStats | None = None
         self._job = 0
         self._job_state: int | None = None
@@ -121,8 +134,10 @@ class MainWindow(QMainWindow):
         self._syncing_views = False
         self.palette_panel = PalettePanel()
         self.route_panel = RoutePanel()
+        self.region_panel = RegionPanel()
         self.replay_panel = ReplayPanel()
         left = self._dock("Colours", self.palette_panel, Qt.DockWidgetArea.LeftDockWidgetArea)
+        self.region_dock = self._dock("Regions", self.region_panel, Qt.DockWidgetArea.LeftDockWidgetArea)
         right = self._dock("Route", self.route_panel, Qt.DockWidgetArea.RightDockWidgetArea)
         self.resizeDocks([left, right], [360, 400], Qt.Orientation.Horizontal)
         self.replay_dock = QDockWidget("Replay", self)
@@ -149,6 +164,17 @@ class MainWindow(QMainWindow):
         self.palette_panel.moveRequested.connect(self._move_colour)
         self.route_panel.settingsEdited.connect(self._settings_edited)
         self.route_panel.computeRequested.connect(self.compute_route)
+        self.route_panel.selectionRequested.connect(self.compute_selection_route)
+        self.canvas.selectionChanged.connect(self._selection_changed)
+        self.region_panel.newRequested.connect(self.new_region_dialog)
+        self.region_panel.addRequested.connect(self.add_to_region)
+        self.region_panel.removeRequested.connect(self.remove_from_regions)
+        self.region_panel.splitRequested.connect(self.split_regions_dialog)
+        self.region_panel.renameRequested.connect(self.rename_region_dialog)
+        self.region_panel.moveRequested.connect(self.move_region)
+        self.region_panel.deleteRequested.connect(self.delete_region)
+        self.region_panel.selectRequested.connect(self.select_region)
+        self.region_panel.regionChosen.connect(self._region_chosen)
         self.route_panel.threadSelected.connect(self._thread_selected)
         self.route_panel.locationSelected.connect(self.canvas.show_location)
         self.canvas.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
@@ -212,6 +238,13 @@ class MainWindow(QMainWindow):
         edit_menu.addAction(self.undo_action)
         edit_menu.addAction(self.redo_action)
         edit_menu.addSeparator()
+        self.select_all_action = self._action("Select &all", self.canvas.select_all, QKeySequence.StandardKey.SelectAll)
+        self.select_none_action = self._action("Select &none", lambda: self.canvas.set_selection(frozenset()),
+                                               "Ctrl+Shift+A")
+        self.select_none_action.setToolTip("Clear the selection (Esc on the canvas)")
+        edit_menu.addAction(self.select_all_action)
+        edit_menu.addAction(self.select_none_action)
+        edit_menu.addSeparator()
         edit_menu.addAction(self._action("&Crop to pattern…", self.crop_dialog))
         self.repeat_action = self._action("R&epeat…", self.show_repeat_dialog)
         edit_menu.addAction(self.repeat_action)
@@ -248,8 +281,13 @@ class MainWindow(QMainWindow):
         self.tool_actions: dict[Tool, QAction] = {}
         tools_menu = bar.addMenu("&Tools")
         for tool in Tool:
+            if tool is Tool.SELECT_RECTANGLE:
+                tools.addSeparator()
+                tools_menu.addSeparator()
             action = self._action(tool.label, lambda checked, t=tool: self.set_tool(t), TOOL_KEYS[tool], checkable=True)
-            action.setToolTip(f"{tool.label} ({TOOL_KEYS[tool]}); the right button erases with it")
+            how = ("Shift adds to the selection, Alt or the right button takes away" if tool.is_select
+                   else "the right button erases with it")
+            action.setToolTip(f"{tool.label} ({TOOL_KEYS[tool]}); {how}")
             group.addAction(action)
             tools.addAction(action)
             tools_menu.addAction(action)
@@ -264,6 +302,13 @@ class MainWindow(QMainWindow):
                 self.brush_box.setItemData(self.brush_box.count() - 1, "Square grids only", Qt.ItemDataRole.ToolTipRole)
         self.brush_box.currentIndexChanged.connect(self._brush_chosen)
         tools.addWidget(self.brush_box)
+        #: The selection brush's size and the shape gap are set in the regions panel.
+        self.brush_size_box = self.region_panel.brush_size
+        self.gap_box = self.region_panel.gap
+        self.brush_size_box.currentIndexChanged.connect(
+            lambda: setattr(self.canvas, "brush_size", self.brush_size_box.currentData()))
+        self.gap_box.setValue(self.canvas.shape_gap)
+        self.gap_box.valueChanged.connect(lambda value: setattr(self.canvas, "shape_gap", value))
         help_menu = bar.addMenu("&Help")
         help_menu.addAction(self._action("&About", self.show_about))
 
@@ -301,6 +346,12 @@ class MainWindow(QMainWindow):
             return self._route
         return None
 
+    @property
+    def routed(self) -> Project:
+        """The pattern the route is of: the part in the selection it was computed for (amendment 28), or the
+        pattern as stitched."""
+        return self._route_part if self._route_part is not None else self.stitched
+
     def set_project(self, project: Project, path: Path | None = None) -> None:
         """Start editing ``project`` (undo history, route and selection start afresh)."""
         for dialog in (self.repeat_dialog, self.open_repeat_dialog):
@@ -309,7 +360,7 @@ class MainWindow(QMainWindow):
         self._path = path
         self.session = EditSession(project)
         self.session.listeners.append(self._project_changed)
-        self._route = self._stats = None
+        self._route = self._stats = self._route_part = None
         self._route_state = self._job_state = None
         self._deleted_note = None
         self._job += 1  # a route still being computed is for the old project
@@ -333,6 +384,7 @@ class MainWindow(QMainWindow):
         if not self.brush_box.currentData().available(p.width, p.height):
             self.set_brush(SymmetryBrush.OFF)
         self.canvas.highlight = None
+        self.canvas.set_selection(frozenset())  # its cells were on the grid before
         self.canvas.zoom_to_fit()
 
     def _project_changed(self) -> None:
@@ -340,11 +392,13 @@ class MainWindow(QMainWindow):
         shown = self.stitched
         if self._grid_size != (shown.width, shown.height):
             self._grid_resized()
+        if self.project.stretches and self.canvas.selection:
+            self.canvas.set_selection(frozenset())  # a pattern with open repeats has no selection
         route = self.route
         if route is None:
             self._stats = None
         elif self._stats is None:
-            self._stats = route_stats(shown, route)
+            self._stats = route_stats(self.routed, route)
         self.canvas.set_route(route)
         self.canvas.refresh()
         self.back_canvas.refresh()
@@ -356,12 +410,17 @@ class MainWindow(QMainWindow):
             self.palette_panel.refresh(shown, self._stats, self.project.fabric_count)
             self.route_panel.show_settings(self.project.route_settings)
             self.route_panel.show_route(shown, route, self._stats, self._route_status())
+            self.region_panel.refresh(self.project, len(self.canvas.selection))
+            self.canvas.current_region = self.region_panel.current
         self._refresh_actions()
 
     def _route_status(self) -> str:
         if self._job_state is not None:
             return "Computing the needle solution…"
         if self.route is not None:
+            if self._route_part is not None:
+                return ("The route of the selection is current: it routes only the stitches in the cells that were"
+                        " selected. Compute needle solution routes the whole pattern.")
             return "The route is current."
         if self._route is not None:
             return "The pattern or the settings changed since the last route: compute it again (undo brings it back)."
@@ -547,7 +606,7 @@ class MainWindow(QMainWindow):
             if answer != QMessageBox.StandardButton.Yes:
                 return False
         had_route = self._route is not None or self._job_state is not None
-        self._route = self._stats = None
+        self._route = self._stats = self._route_part = None
         self._route_state = self._job_state = None
         self._job += 1  # a route still being computed is for the grid before the crop
         self.route_panel.set_busy(False)
@@ -673,19 +732,35 @@ class MainWindow(QMainWindow):
 
     def compute_route(self) -> None:
         """Route the project as it is now, in the background; the result shows when it is done."""
+        self._start_route(None)
+
+    def compute_selection_route(self) -> bool:
+        """Route the stitches in the selected cells alone (amendment 28), in the background; true if it started."""
+        cells = self.canvas.selection
+        if not cells or self.project.stretches:
+            return False
+        part = selection_project(self.project, cells)
+        if not part.cells and not part.ornaments:
+            self.statusBar().showMessage("The selection holds no stitches: nothing to route.", 6000)
+            return False
+        return self._start_route(cells)
+
+    def _start_route(self, cells) -> bool:
         if self._job_state is not None or self.session.in_step:
-            return
+            return False
         self._job += 1
         self._job_state = self.session.state
+        self._job_part = cells is not None
         self._deleted_note = None
         self.route_panel.set_busy(True)
-        self.pool.start(RouteJob(self._job, self.project, self._signals))
+        self.pool.start(RouteJob(self._job, self.project, self._signals, cells))
+        return True
 
     def wait_for_route(self, msecs: int = 60000) -> bool:
         """Wait for the background route (for tests and scripts)."""
         return self.pool.waitForDone(msecs)
 
-    def _route_finished(self, number: int, route: Route) -> None:
+    def _route_finished(self, number: int, route: Route, part: Project | None = None) -> None:
         if number != self._job:
             return
         state, self._job_state = self._job_state, None
@@ -693,7 +768,7 @@ class MainWindow(QMainWindow):
         if state != self.session.state:
             self.statusBar().showMessage("The pattern changed while the route was computed; compute it again.", 8000)
         else:
-            self._route, self._route_state, self._stats = route, state, None
+            self._route, self._route_state, self._stats, self._route_part = route, state, None, part
         self._project_changed()
 
     def _route_failed(self, number: int, message: str) -> None:
@@ -704,6 +779,113 @@ class MainWindow(QMainWindow):
         self._project_changed()
         self.route_panel.status.setText(message)
         QMessageBox.warning(self, "No route", message)
+
+    # -- the selection and regions (amendment 28) -------------------------------------
+
+    def _selection_changed(self) -> None:
+        count = len(self.canvas.selection)
+        self.route_panel.set_selected(0 if self.project.stretches else count)
+        self.region_panel.set_selected(count)
+
+    def _region_chosen(self, index: int | None) -> None:
+        self.canvas.current_region = index
+        self.canvas.viewport().update()
+
+    def _region_edit(self, action, *args) -> tuple[bool, object]:
+        """Run a region edit; show why if it is refused. Returns whether it was made, and what it returned."""
+        if self.session.in_step:
+            return False, None
+        try:
+            result = action(*args)
+        except ModelError as exc:
+            QMessageBox.warning(self, "Regions", str(exc))
+            return False, None
+        return True, result
+
+    def _report_gone(self, gone) -> None:
+        if gone:
+            names = ", ".join(gone)
+            self.statusBar().showMessage(f"Left with no cells, so gone: region(s) {names}.", 8000)
+
+    def new_region(self, name: str) -> bool:
+        """Make a region of the selected cells, called ``name``, as one undo step."""
+        ok, gone = self._region_edit(self.session.make_region, self.canvas.selection, name)
+        if ok:
+            self.region_panel.choose(len(self.project.regions) - 1)
+            self._report_gone(gone)
+        return ok
+
+    def new_region_dialog(self) -> None:
+        if not self.canvas.selection:
+            return
+        suggested = next_region_name([r.name for r in self.project.regions])
+        name, ok = QInputDialog.getText(self, "New region", "Name of the region (a letter, say):", text=suggested)
+        if ok and name.strip():
+            self.new_region(name)
+
+    def add_to_region(self, index: int) -> bool:
+        """The selected cells join region ``index``, as one undo step."""
+        ok, gone = self._region_edit(self.session.add_to_region, index, self.canvas.selection)
+        if ok:
+            self._report_gone(gone)
+        return ok
+
+    def remove_from_regions(self) -> bool:
+        """The selected cells leave every region, as one undo step."""
+        ok, gone = self._region_edit(self.session.remove_from_regions, self.canvas.selection)
+        if ok:
+            self._report_gone(gone)
+        return ok
+
+    def split_into_regions(self, gap: int) -> bool:
+        """Put one region for each shape the stitches make, in place of the regions, as one undo step."""
+        regions = split_regions(self.project, gap)
+        if not regions:
+            self.statusBar().showMessage("The pattern has no stitches to split.", 6000)
+            return False
+        ok, _ = self._region_edit(self.session.set_regions, regions, "Split into regions")
+        if ok:
+            self.statusBar().showMessage(f"Split into {len(regions)} regions, numbered line by line.", 6000)
+        return ok
+
+    def split_regions_dialog(self) -> None:
+        if self.project.regions:
+            answer = QMessageBox.question(
+                self, "Split into regions",
+                f"The pattern has {len(self.project.regions)} region(s). Splitting puts new ones in their place"
+                " (undo brings them back). Split?")
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        gap, ok = QInputDialog.getInt(
+            self, "Split into regions", "Stitches this many empty cells apart, or nearer, stay in one region:",
+            self.canvas.shape_gap, 0, MAX_GAP)
+        if ok:
+            self.split_into_regions(gap)
+
+    def rename_region(self, index: int, name: str) -> bool:
+        ok, _ = self._region_edit(self.session.rename_region, index, name)
+        return ok
+
+    def rename_region_dialog(self, index: int) -> None:
+        region = self.project.regions[index]
+        name, ok = QInputDialog.getText(self, "Rename region", "Name of the region:", text=region.name)
+        if ok and name.strip() and name.strip() != region.name:
+            self.rename_region(index, name)
+
+    def move_region(self, index: int, offset: int) -> bool:
+        """Move region ``index`` up or down the order the regions are routed in, as one undo step."""
+        ok, moved = self._region_edit(self.session.move_region, index, offset)
+        if ok and moved:
+            self.region_panel.choose(index + offset)
+        return bool(ok and moved)
+
+    def delete_region(self, index: int) -> bool:
+        ok, _ = self._region_edit(self.session.delete_region, index)
+        return ok
+
+    def select_region(self, index: int) -> None:
+        """Select region ``index``'s cells."""
+        self.canvas.set_selection(self.project.regions[index].cells)
 
     # -- files --------------------------------------------------------------------
 
@@ -818,9 +1000,9 @@ class MainWindow(QMainWindow):
         except ImportError as exc:
             QMessageBox.critical(self, "Export PDF", f"PDF export needs ReportLab ({exc}): pip install 'stitchroute[pdf]'")
             return False
-        stitched = self.stitched
-        plan = plan_document(stitched, route, step_table=step_table, enlarged=enlarged)
-        data = render_pdf(stitched, route, tint=tint, plan=plan)
+        routed = self.routed
+        plan = plan_document(routed, route, step_table=step_table, enlarged=enlarged)
+        data = render_pdf(routed, route, tint=tint, plan=plan)
         temporary = Path(f"{path}.tmp")
         try:
             temporary.write_bytes(data)

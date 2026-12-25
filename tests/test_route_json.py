@@ -68,7 +68,7 @@ def first_move(doc):
         (lambda d: d.__setitem__("format", "stitchroute.project"), "$.format: expected 'stitchroute.route'"),
         (lambda d: d.__setitem__("schema_version", 1), "schema version 1 lists no copied or re-solved block ids"),
         (lambda d: d.__setitem__("schema_version", 2), "schema version 2 gives no band column ranges"),
-        (lambda d: d.__setitem__("schema_version", 4), "written by a newer stitchroute"),
+        (lambda d: d.__setitem__("schema_version", 5), "written by a newer stitchroute"),
         (lambda d: d["symmetry"]["bands"][0].pop("x_range"), "missing key 'x_range'"),
         (lambda d: d["symmetry"]["bands"][0].__setitem__("x_range", [0]), ".x_range: expected"),
         (lambda d: d["summary"].__setitem__("threads", 99), "$.summary.threads: expected"),

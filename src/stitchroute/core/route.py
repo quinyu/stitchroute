@@ -111,15 +111,21 @@ RouteItem = Segment | BacksideMove
 
 @dataclass(frozen=True, slots=True)
 class Thread:
-    """One continuous physical thread: ordered, alternating segments and backside moves."""
+    """One continuous physical thread: ordered, alternating segments and backside moves.
+
+    ``region`` names the region it stitches in a route by regions (amendment 28); ``None`` for the stitches in no
+    region, and in a pattern without regions."""
 
     colour_id: str
     items: tuple[RouteItem, ...]
     cost_breakdown: CostBreakdown = CostBreakdown()
+    region: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.colour_id, str):
             raise ModelError(f"thread colour must be a string, got {self.colour_id!r}")
+        if self.region is not None and not isinstance(self.region, str):
+            raise ModelError(f"thread region must be a string or None, got {self.region!r}")
         items = tuple(self.items)
         if not all(isinstance(item, (Segment, BacksideMove)) for item in items):
             raise ModelError("thread items must be Segment or BacksideMove objects")

@@ -2313,3 +2313,74 @@ Implementation choices made for amendment 27 (to confirm):
   source.
 - Tests: the corrected names, colours and pairs; every `CORRECTIONS` entry in the packaged catalogue, and its two
   errors; 448 pairs, Blanc and 603 among them; no pair 28 or more apart.
+
+### Amendment 28: regions and the selection, each routed on its own
+
+Ruling (from the user), for an alphabet book: "the optimization/search needs to restrict itself to single letters.
+Can we have something like that in the code and the GUI? Mark a (not necessarily rectangular) area - that works,
+but I imagine a "selection brush" could also come handy in cases, and the solve command would restrict itself only
+to that selection?" Of the design proposed (a selection, and regions kept with the project), "Build as proposed".
+
+Implementation choices made for amendment 28 (to confirm):
+
+- Model: a `Region` is a name (1 to 32 characters, no spaces at its ends, no control characters) and a set of cells,
+  stitched or not. `Project.regions` keeps them in order; their names differ, every cell is on the grid and in one
+  region at most. A project has regions or open repeats, not both, for now.
+- Which stitches go with a region: a full cross or a half stitch with the region that holds its cell; a back stitch
+  with a region that holds a cell on either side of it (cells off the grid count as in none). A back stitch between
+  two regions goes with the first of them in order, and a `region_border_stitch` warning names both: moving a
+  region's edge, or the regions' order, moves it. No choice is kept for a single stitch. Stitches in no region are
+  "outside the regions".
+- Routing: `route_project` routes a project with regions part by part: each region, in order, then the stitches in
+  none, each as a pattern of its own on the project's grid (its stitches alone, with the kept repeats wholly inside
+  it), so a thread never travels from one letter to another and each letter's own symmetry is found in it alone.
+  The threads follow in that order and each names its region (`Thread.region`, `None` for the rest); diagnostics
+  and the copied and re-solved blocks start with the part ("region 'A': ..."); a route by regions reports no band
+  symmetry of its own. A project without regions routes as before, so no fixture's route changed. Routing each part
+  on the whole grid, rather than cropped to its box, was tried against cropping with uneven empty margins: the same
+  routes for 31 fixtures of 31 in the same time, and every place in a message is the project's own.
+- A selection is routed the same way, as one part (`route_cells`): the crosses in its cells and the ornaments with a
+  cell in it, its threads in no region.
+- Splitting (`selection.split_regions`): one region for each shape, numbered line by line. Stitches no more than the
+  gap apart (0 to 5 empty cells, counted as a king moves, so diagonal neighbours touch at 0) are one shape, and its
+  region holds the cells they stitch and the empty cells they close in (an О's middle). A line is the shapes whose
+  rows overlap one another; lines go top to bottom and the shapes in a line left to right. They are named 1, 2, 3
+  and on, or with the names given. With a gap of 1, the dots of Ё and Й stay with their letters.
+- File: project schema version 7 adds `regions`, each `{"name": ..., "rows": [[y, first x, last x], ...]}`, the
+  cells as runs along rows, row by row, each as long as it goes; it is written only for a project with regions, so
+  every other file is saved as before. Versions 2 to 7 are read. Route schema version 4 adds a thread's `region`,
+  written only where one has it; versions 3 and 4 are read.
+- Command line: `route` routes by regions; `route --region NAME` routes that region alone and checks the route
+  against its stitches; `export-pdf --region NAME` charts the whole grid with only that region's stitches, for such
+  a route; `split-regions project -o out [--gap N] [--names A,B,...]` writes the project split; `validate` lists the
+  regions. An unknown region or a gap out of range exits 2. Found on the way: `route` routed a project without open
+  repeats through a stretched copy, which dropped its kept repeats; it now routes the project as loaded.
+- Editing: making a region of cells, adding cells to one, taking cells out of all, renaming, moving up or down, and
+  deleting are each one undo step. Cells given to a region leave any other; a region left with no cells goes, which
+  the status bar says. Cropping moves the regions with the grid and drops the cells cropped away and the regions
+  left with none.
+- Editor: four selection tools, Select rectangle (M), Select lasso (Q: the cells whose middles lie inside the outline
+  drawn), Selection brush (B: a square of 1, 2, 3 or 5 cells, an even size reaching a cell further right and down)
+  and Select shape (W: the shape at a click, by the shape gap). A press replaces the selection, Shift adds to it,
+  Alt or the right button takes away; the brush adds unless it takes away. Esc clears it; Edit > Select all (Ctrl+A)
+  and Select none (Ctrl+Shift+A). Selecting is no edit: no undo step, nothing saved, and the selection is cleared
+  when the grid changes size or an open repeat is kept. It is drawn tinted blue with a dashed outline. The Regions
+  layer (View, Ctrl+6) draws each region's outline and its name at its top left corner, the region chosen in the
+  panel bolder, and the status bar names the region under the pointer.
+- The Regions panel, under Colours, sets the selection brush's size and the shape gap, and lists the regions in the
+  order they are routed, with their crosses and ornaments: New from selection (it offers the letter after the last
+  one-letter name, else the smallest number not taken), Add selection, Take selection out, Split into regions (it
+  asks the gap, and asks before replacing regions), Select its cells, Rename (or a double-click), Up, Down and
+  Delete.
+- The route panel's Route selection routes the selected cells alone. Its route is the current route like any other,
+  replayed and exported to PDF (with only those stitches) and to JSON, and the status says it is the selection's;
+  Compute needle solution routes the whole pattern again. A route by regions lists its threads by region, then by
+  colour; a route page of the PDF names the thread's region ("Thread 1 of 14: region A, Baby Blue – Medium").
+- Risunki 47 split with a gap of 1 (10 regions) routes in 14 threads with a back cost of 754, against 14 and 766
+  routed whole; with a gap of 2 (7 regions), in 14 threads with a back cost of 762.
+- Not yet: regions together with open repeats; a choice kept for a back stitch between two regions.
+- Tests: the model's checks; schema 7 and the runs, and files without regions saved as before; cropping; the
+  session's region steps with undo; each region routed as it is alone, the rest after them, a border stitch with
+  its warning, the route file's version 4, a selection's route; the selection shapes (rectangle, brush, lasso, shape
+  with its gap and closed-in cells, the line order, names); the command line; the selection tools, the regions
+  panel, Route selection and the thread list by region in the editor.
