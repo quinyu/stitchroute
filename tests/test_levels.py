@@ -1,10 +1,10 @@
 """The user's own levels (SPEC amendment 21): runners kept as open repeats in their smallest form, motifs, the twelve
 signs of the zodiac among them, Hungarian Gyergyói patterns imported from the user's pictures (amendment 23),
 Ukrainian patterns read off redrawn charts of eleven pages of a book of 1930, five patterns from a book titled
-Russian Rushnik, the Jabberwock, patterns from a book of 1938, Risunki, and an alphabet from a book of 1899,
+Russian Rushnik, the Jabberwock, patterns from a book of 1938, Risunki, and alphabets from a book of 1899,
 Shaposhnikov, each read off a chart. Each routes validly, every stitch once, at no more than it did when it was added;
 each runner is drawn in its smallest form; the mirrored motifs, six florets among them, are found mirrored; mirror
-lanes lay black on one runner at the least it could cost; the alphabet is routed letter by letter.
+lanes lay black on one runner at the least it could cost; the alphabets are routed letter by letter.
 
 The levels are described in ``fixtures/levels/README.md``.
 """
@@ -240,6 +240,7 @@ COSTS = {
     "Risunki_51": {"red": 737, "baby-blue-medium": 468},
     "Risunki_52": {"red": 495, "baby-blue-medium": 331},
     "Shaposhnikov_1": {"red": 10028},
+    "Shaposhnikov_2": {"black": 3824, "red": 6025},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -380,12 +381,19 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
     assert min(per_period(band, c) for c in chain_options(band, "black")) > 124
 
 
-def test_the_alphabet_is_routed_letter_by_letter():
-    """Shaposhnikov 1 has a region for each of its 28 letters, in chart order; each thread stitches one letter's
-    crosses alone, the letters in turn, and no cross is left for the rest."""
-    project = load("Shaposhnikov_1")
+@pytest.mark.parametrize(
+    "name, letters, others",
+    [
+        ("Shaposhnikov_1", "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧЩѢЭЮЯ", []),
+        ("Shaposhnikov_2", "АБВГДЕЖЗИІКЛМНОПРСТУФХЦЧШѢЭЮЯ", [f"Crown {n}" for n in range(1, 6)]),
+    ],
+)
+def test_the_alphabets_are_routed_letter_by_letter(name, letters, others):
+    """Each Shaposhnikov page has a region for each of its letters, in chart order, and for each crown below them;
+    each thread stitches one region's crosses alone, the regions in turn, and no cross is left for the rest."""
+    project = load(name)
     names = [r.name for r in project.regions]
-    assert names == list("АБВГДЕЖЗИКЛМНОПРСТУФХЦЧЩѢЭЮЯ")
+    assert names == list(letters) + others
     owner = {c: r.name for r in project.regions for c in r.cells}
     assert all(c.position in owner for c in project.cells)
     _, route = routed(project)

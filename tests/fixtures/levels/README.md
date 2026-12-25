@@ -5,8 +5,8 @@ twelve runners, each kept as an open repeat in its smallest form, twenty-one mot
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
 of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
-1938, Risunki, and an alphabet from a book of 1899, Shaposhnikov, each read off a chart. `tests/test_levels.py` routes
-each one and holds it to the cost it had when it was added.
+1938, Risunki, and two alphabets from a book of 1899, Shaposhnikov, each read off a chart. `tests/test_levels.py`
+routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
 default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code, Virgo's
@@ -748,9 +748,9 @@ Patterns from a Moscow album of 1899, "Альбомъ азбуки и узоро
 patterns for embroidery on canvas), in the spelling of before 1918, named Shaposhnikov at the user's word, after the
 publisher on its cover, and numbered in chart order from its first page inside; the cover has no chart. As for the
 other books, the user sends each page twice, the book's page and a redrawn chart of it; the cells are read off the
-redrawn chart and checked against the book's page. Red is DMC 321, as for the other books. An alphabet is one pattern,
-keeping the page's layout, with a region for each letter (SPEC amendment 28), named after it, so that each letter is
-routed on its own.
+redrawn chart and checked against the book's page. Red is DMC 321 and black DMC 310, as for the other books. An
+alphabet is one pattern, keeping the page's layout, with a region for each letter, named after it, and for each motif
+beside the letters (SPEC amendment 28), so that each is routed on its own.
 
 Page 1's redrawn chart, 850 x 600 pixels, is drawn 5 pixels a cell, red on white. Each cell was read as red where the
 red of its middle 2 x 2 pixels exceeds their green by more than 60; none is in doubt, the excess being 30 or less or
@@ -773,6 +773,30 @@ Each letter routed on its own, the router finds its mirror image where it has on
 as the mirror image of others, В, И, Э and Ю top to bottom and the rest left to right, and the Н's half turn copies
 seven blocks' routes; on the page as a whole none is found.
 
+Page 2's redrawn chart, 850 x 590 pixels, is drawn 5 pixels a cell in red and black on white, its last rows taken by
+the redrawer's address. Each cell was read by the mean of its middle 2 x 2 pixels: white where every channel is above
+200, red where red exceeds green by more than 70, black where every channel is under 90; none is in doubt. The book's
+page, 970 x 683 pixels, its black ink brownish, was read between its own grid lines, found along strips of the page
+without ink: white where its darkness, 255 less the mean of the channels, is under 70, else red where its red exceeds
+its green by more than 0.45 of its darkness, else black. It is the redrawn chart moved down a row. The two readings
+disagree in five cells only, each faint in the book's page, its darkness 72 to 77 where white reads up to 77 and ink
+84 or more, and kept white as the redrawn chart has them; red is never read as black, nor black as red. The page has
+29 letters in three lines, А to К, Л to У and Ф, Х, Ц, Ч, Ш, Ѣ, Э, Ю, Я, and five crowns below them; it lacks Й, Щ, Ъ,
+Ы, Ь, Ѳ and Ѵ. Lines 1 and 3 are red with a black stripe down each stem, line 2 black with a red one, and the crowns
+red with black details. Н is drawn the old way, its bar slanting like a Latin N's, У as the old оу with a loop below,
+and Я as the small yus, Ѧ. The letters mirrored by their shape, Ж, І, П, Т, Ф, Х, Ш and Я, and Ц but for its tail, are
+mirrored exactly, colours and all, and so is each crown; every stripe is closed in by the other colour. Two places
+were called out first, both the book's own, and kept as drawn at the user's word; in the pattern's coordinates, from 0
+at the top left of its 162 x 110 cells, the redrawn chart's less 4 each way: the С's lower curl, the О's but a cross
+short at (107, 49), its stem a row longer; and the У's loop, its right side a row longer than its left, which leaves a
+cross open at (148, 54) between its bottom bar and that side. The regions, one for each letter and one for each crown,
+Crown 1 to Crown 5 from the left, were made as `split-regions --gap 1` makes them, all 34 shapes coming apart without
+help. Routed region by region, the page takes 193 threads at a cost of 9849 as the test counts it, black 3824 and red
+6025; routed whole, 193 threads at 9862, none of them running from one region to another. Each region taking its black
+and then its red, the thread changes colour 67 times, where the page routed whole changes once. The router copies
+routes by symmetry within 16 of the regions, crowns 1 to 3 among them.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
+| Shaposhnikov 2 | 162 x 110 | red 2458, black 1404 | no | an alphabet of 29 capitals in the old spelling, А to Я in three lines, red with black-striped stems in lines 1 and 3 and black with red-striped stems in line 2, and five crowns below, red with black details; Н, У and Я in old forms; a region for each letter and each crown, in chart order; the С's short curl and the У's open loop kept as the book draws them, at the user's word; 193 threads, each in one region |
