@@ -246,6 +246,7 @@ COSTS = {
     "Shaposhnikov_3": {"black": 1731, "red": 7406},
     "Shaposhnikov_4": {"red": 7427, "black": 5859},
     "Shaposhnikov_5": {"red": 6724, "black": 4972},
+    "Shaposhnikov_6": {"red": 7577, "black": 2663, "yellow": 819},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -387,22 +388,23 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
 
 
 @pytest.mark.parametrize(
-    "name, letters, others",
+    "name, expected",
     [
-        ("Shaposhnikov_1", "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧЩѢЭЮЯ", []),
-        ("Shaposhnikov_2", "АБВГДЕЖЗИІКЛМНОПРСТУФХЦЧШѢЭЮЯ", [f"Crown {n}" for n in range(1, 6)]),
-        ("Shaposhnikov_3", "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШѢЭЮЯ", []),
-        ("Shaposhnikov_4", "ABCDEFGабвгдежзиіHJKLMN", []),  # Latin capitals, small Cyrillic letters in lower case
-        ("Shaposhnikov_5", "OPQRSTUклмнопрстуфVXYZцх", []),
+        ("Shaposhnikov_1", [*"АБВГДЕЖЗИКЛМНОПРСТУФХЦЧЩѢЭЮЯ"]),
+        ("Shaposhnikov_2", [*"АБВГДЕЖЗИІКЛМНОПРСТУФХЦЧШѢЭЮЯ", *(f"Crown {n}" for n in range(1, 6))]),
+        ("Shaposhnikov_3", [*"АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШѢЭЮЯ"]),
+        ("Shaposhnikov_4", [*"ABCDEFGабвгдежзиіHJKLMN"]),  # Latin capitals, small Cyrillic letters in lower case
+        ("Shaposhnikov_5", [*"OPQRSTUклмнопрстуфVXYZцх"]),
+        ("Shaposhnikov_6", [*"АБВГДЕЖЗЧЩЫЪѢЭЮЯ", "Full stop", *"ИІКЛМНО", *"абвгдежзиклм"]),
     ],
 )
-def test_the_alphabets_are_routed_letter_by_letter(name, letters, others):
-    """Each Shaposhnikov page has a region for each of its letters, in chart order, and for each crown below them;
-    each thread stitches one region's crosses and back stitches alone, the regions in turn, and no stitch is left for
-    the rest."""
+def test_the_alphabets_are_routed_letter_by_letter(name, expected):
+    """Each Shaposhnikov page has a region for each of its letters, in chart order, and for each crown or full stop
+    beside them; each thread stitches one region's crosses and back stitches alone, the regions in turn, and no
+    stitch is left for the rest."""
     project = load(name)
     names = [r.name for r in project.regions]
-    assert names == list(letters) + others
+    assert names == expected
     owner = {c: r.name for r in project.regions for c in r.cells}
 
     def regions_of(cells):
