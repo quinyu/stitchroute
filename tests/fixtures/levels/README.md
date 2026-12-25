@@ -501,6 +501,25 @@ step short, against it, and two get the tails of two steps that the book draws t
 image of its curl under the band's turn, so the curls repeat with the band, and one copy that the book leaves out, its
 holes at x = 145 to 148, y = 16 to 19, is added. No line crosses or runs along a cross, and no cell has two diagonals.
 
+Page 5's redrawn chart, 740 x 469 pixels, was read the same way, in blue, red and yellow. Five patterns stand on it:
+an upright band of diamonds and hooks between toothed blue edges (18); a corner of a border along the top and down the
+right, red flowers and blue curls about a winding double blue line (19); an upright band of red stars and blue
+diamonds between blue keys (20); a square of red flowers in a blue lattice, inside the corner (21); and a band of red
+and yellow figures inside a blue frame (22). The book's plates are badly out of register on this page, its red up to
+1.3 cells above its blue and warped as well, so its red was not compared cell by cell; its blue lies on the redrawn
+chart's and settled the doubtful places. The odd places were called out first and settled as suggested, at the user's
+word. Pattern 18 is mirrored about row 41 but for its ends and a spur, as both charts draw it: its top row gets the
+blue crosses that the bottom row has, at x = 0, 1, 3, 6, 22 and 23, and its upper hook the two-cross blue spur that
+the lower one has, at (18, 28) and (19, 27). In pattern 19 the top arm's second repeat, 30 columns on, has 10 blue
+crosses that the first lacks, on the redrawn chart only, thickening its stem and the leaves at its base; (42, 2),
+(42, 3), (41, 4), (44, 5), (47, 6), (41, 7), (48, 7), (42, 8), (42, 9) and (48, 9) are empty. Pattern 21 is a lattice
+that repeats 8 cells right and 8 down. The redrawn chart has 7 blue crosses at its top right that the book and the
+lattice lack, now empty: (22, 5), (23, 5), (21, 6), (22, 6), (23, 6), (21, 7) and (22, 7); and its bottom left corner
+lacks, on both charts, the red hook of 5 crosses that the other three corners have, now added at (0, 22), (0, 23),
+(1, 23), (1, 24) and (2, 24). Pattern 22's nine greyish cells, blue smudged by the yellow beside them, are blue, as
+the book has them, and its seven pale cells white or yellow, as its repeat has them; pattern 18's one pale cell,
+(18, 20), is white, as its mirror image is.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Risunki 1 | 65 x 40 | blue 493, red 57 | no | a corner of a key border along the top and down the left, red bars in the keys and a red square in the corner; the top arm repeats every 26 columns, and the left arm is the top turned about the corner's diagonal, cut after two keys, its lowest key as the redrawn chart has it, at the user's word; 10 threads |
@@ -520,3 +539,8 @@ holes at x = 145 to 148, y = 16 to 19, is added. No line crosses or runs along a
 | Risunki 15 | 153 x 17 | blue 764, red 612 | no | red stripes two crosses wide slanting down to the right every 4 columns, joined at the top and the bottom in turn, between blue borders of two lines with two rows of dots between them; the top lines lengthened by a column, at the user's word; repeats every 8 columns; the router works the bottom border as the top's mirror image; 4 threads |
 | Risunki 16 | 151 x 25 | blue 952, red 600 | no | blue branches with red leaves and berries, every 24 columns, between blue lines, and under them a strip of red and blue pairs every 8; a red cross the book lacks removed from each repeat, at the user's word; repeats every 24 columns, and the router copies its route along the repeats; 86 threads |
 | Risunki 17 | 152 x 29 | blue 1422, red 577 | no | a wide blue zigzag with red sprigs and blue stems in the triangles above and below it, turned upside down every 40 columns, so that it repeats every 80; the middle part, drawn turned over, turned back and a stray red cross removed, at the user's word; 26 blue curls in lines, 108 diagonal and 131 straight, of one shape pooled from the book's and repeating with the band, one the book leaves out added; 63 threads |
+| Risunki 18 | 24 x 83 | blue 512, red 326 | no | an upright band between toothed blue edges: three red and blue diamonds 33 rows apart, and between them red squares in blue corners, blue hooks and a slanting red line, the lower ones the upper ones' mirror images; the top row and the upper hook's spur made like the bottom's, at the user's word; mirrored about row 41, and the router works the lower half's blocks as the upper half's mirror images, worked backwards; 37 threads |
+| Risunki 19 | 78 x 60 | blue 726, red 523 | no | a corner of a border along the top and down the right: a winding double blue line with red flowers and blue curls on either side, the top arm's two repeats 30 columns apart, a flower with blue curls in the corner and others down the right arm, drawn freely; the second repeat's extra blue crosses removed, at the user's word; 54 threads |
+| Risunki 20 | 17 x 75 | red 400, blue 318 | no | an upright band of red eight-pointed stars with blue centres and blue diamonds with red centres, in turn, between blue keys; repeats every 28 rows and is mirrored both ways, and the router copies its route along the repeat; 29 threads |
+| Risunki 21 | 25 x 25 | red 240, blue 150 | no | a square cut from a lattice of blue diagonal bars that cross every 16 cells, with red flowers with white centres between them, repeating 8 cells right and 8 down; the extra blue crosses at the top right removed and the bottom left corner's red hook added, at the user's word; the router copies the red's routes along the lattice and works the blue's lower blocks as the upper ones' mirror images about the middle row; 29 threads |
+| Risunki 22 | 77 x 11 | blue 318, yellow 232, red 143 | no | a blue frame about red H shapes with blue centres between yellow figures, and small yellow diamonds with red centres between them, every 18 columns; repeats every 18 columns and is mirrored both ways, and the router copies its route along the repeat; 27 threads |
