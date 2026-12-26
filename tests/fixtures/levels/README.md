@@ -5,7 +5,7 @@ twelve runners, each kept as an open repeat in its smallest form, twenty-one mot
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
 of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
-1938, Risunki, and thirteen pages of alphabets from a book of 1899, Shaposhnikov, with the frames that its eleventh
+1938, Risunki, and fourteen pages of alphabets from a book of 1899, Shaposhnikov, with the frames that its eleventh
 and twelfth pages set their letters in, each read off a chart. `tests/test_levels.py` routes each one and holds it to
 the cost it had when it was added.
 
@@ -1092,6 +1092,31 @@ at a cost of 6675 as the test counts it, red 3300 and black 3375, the thread cha
 regions: А, Е, Ж, З, И, І, К, Л, М, Н, О, П, Р, С, Т, У, Ф, Х, Ц, Ч, Ш, Щ, Ы, Э, Ю and Ѳ; it warns of seven seams
 between copied blocks, in the Ж, the Ф, the Х and the Щ, that take two or three travel steps where one would do.
 
+Page 14's redrawn chart, 815 x 545 pixels, 5 a cell, holds the Cyrillic capitals А to Р in black and С to Ѳ in red,
+with a red full stop; the Fraktur Latin capitals A to M in black and N to Y in red; the black digits 1 to 5 and 6 to 0
+with the Fraktur Z between them; and the saying НЕ НАДОБЕНЪ КЛАДЪ КОГДА ВЪ СЕМЬѢ ЛАДЪ, every letter red in its top
+four rows and black in its bottom four, each letter alike wherever it comes. The Latin alphabet has 25 letters again,
+its ninth named I as on page 13. The Cyrillic lines have no Ш, and no Ь though the saying has one, and there is no
+back stitch. The redrawn chart shows 162 x 105 of the book's 170 x 120 cells, moved 4 columns and 6 rows; the book has
+no ink outside them. Of the 2022 cells that either fills, 1952 agree. Of the 70 that do not, three are black cells
+that the book inks only faintly, two in the Fraktur K and one in the 4's slant, kept; the other 67 are pink cells
+beside red strokes, nearly all to the right of or below one, where the book's red is printed a little off the grid.
+Every red cross of the redrawn chart is in the book, and every black one. The odd places, all in the book itself, were
+called out and settled as proposed, at the user's word, all as the book; in the pattern's coordinates. The Ю's round
+part has the middle cell inside its right side, at (129, 20), but not the one inside its left, at (128, 20), where
+every other upright on its line splits a cell to each side at its middle row. The Е and the З have no middle cell
+outside their uprights, at (45, 3) and (70, 3), where Б, В, Г and Р have one. The Fraktur U's left upright and the V's
+left and middle ones stop a row above the foot, where N and W run theirs into it, so the U's left foot at (87, 61) is
+a lone cross. The redrawer's centre marks, border and web address are left out, and the pattern is cut at the ink, 155
+x 101 cells. The 68 letters, digits and full stop come apart without help when the regions are made as
+`split-regions --gap 1` makes them, the Ы's two strokes, the U's and the V's pieces and the M's last stroke each one
+shape with the rest; the saying's words, two empty columns apart where its letters are one, make 7 regions more, cut
+by the columns they take, since at gap 1 КЛАДЪ, КОГДА and ЛАДЪ fall in two shapes each. Routed region by region, the
+page takes 119 threads at a cost of 6135 as the test counts it, red 2826 and black 3309, the thread changing colour 18
+times; routed whole, 104 threads at 6146, 14 of them running from one region to another. The router copies routes by
+symmetry within 47 regions; it warns of 28 seams between copied blocks, 26 in letters and one each in КЛАДЪ and КОГДА,
+that take two or three travel steps, or once a thread break, where one would do.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
@@ -1110,3 +1135,4 @@ between copied blocks, in the Ж, the Ф, the Х and the Щ, that take two or th
 | Shaposhnikov 11c | 65 x 65 | black 373 | all eight ways | two by two of page 11's frames, open repeats across and down, for a grid of any size, T's along the edges and rings where lines cross; saved to stretch to the page's five by three, 161 x 97, 1186 crosses, 20 threads |
 | Shaposhnikov 12 | 159 x 110 | red 1781, black 751 | no | large Latin capitals Q to U and V to Z, with no W, red, their curls red back stitch, each with a black sprig whose stem is black back stitch, a Gothic K under a crown, and the Cyrillic capitals А to П and Р to Ѳ in a block letter, red above and black below, with a full stop; 254 diagonal steps and 269 straight in red back stitch, 16 and 21 in black; without the frames they stand in on the page, which are Shaposhnikov 11c's, from the frames' corner; a region for each letter, the crown and the full stop; the S's lower curl and the И's thin stroke, drawn off the grid, put on it as proposed, at the user's word; 137 threads, each in one region |
 | Shaposhnikov 13 | 154 x 90 | red 1144, black 1127 | no | Cyrillic capitals А to Н in black and О to Ъ in red, the black Ы, Ѣ, Э, Ю, Я and Ѳ, and the Latin capitals A to Z in red and black, 25 letters with I and J one, Y and Z beside the black letters; crosses only; a region for each letter; the С's and the Ф's crosses and the P's empty cell as the book has them, and the ninth Latin letter named I, at the user's word; 148 threads, each in one region |
+| Shaposhnikov 14 | 155 x 101 | red 913, black 1042 | no | Cyrillic capitals А to Р in black and С to Ѳ in red with a full stop, the Fraktur Latin capitals A to Y in black and red with the Z among the black digits 1 to 0, and the saying НЕ НАДОБЕНЪ КЛАДЪ КОГДА ВЪ СЕМЬѢ ЛАДЪ in red over black; crosses only; a region for each letter, digit and the full stop and one for each word of the saying; all as the book, at the user's word; 119 threads, each in one region |
