@@ -5,7 +5,7 @@ twelve runners, each kept as an open repeat in its smallest form, twenty-one mot
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
 of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
-1938, Risunki, and eight pages of alphabets from a book of 1899, Shaposhnikov, each read off a chart.
+1938, Risunki, and nine pages of alphabets from a book of 1899, Shaposhnikov, each read off a chart.
 `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
@@ -951,6 +951,31 @@ marks are left out. Routed letter by letter, the page takes 111 threads at a cos
 running from one region to another. The router copies routes by symmetry within 10 regions: the А, Б, В, Г, Е, Ж and И
 and the three crowns.
 
+Page 9's redrawn chart, 820 x 595 pixels, was read as page 6's, in red, black and yellow. It goes on with page 8's
+capitals, Л to П and Р to Ф in two lines, red, each stem crowned with a black flower and girt with a black ring, and
+under them stand three crowns again: the first drawn in single red crosses, the middle one with black crosses, the
+last with black clubs, the first and last with a band of net. Each letter and each crown is a region, the crowns named
+Crown 1 to Crown 3, and the palette is page 6's. The book's page, 970 x 683 pixels, is the redrawn chart moved two
+columns right and a row down. The book draws the two nets in thin black lines, an X in every other cell: the redrawn
+chart gives them as yellow crosses in those cells, with a pale glow in some of the cells between them, which the book
+leaves blank and which are left empty, as on page 8. No back stitch was found on the page. The odd places were called
+out and settled at the user's word; in the pattern's coordinates, from 0 at the top left of its 156 x 111 cells, the
+redrawn chart's less 4 each way. Where the book differs from the redrawn chart, it is followed: the М's top bar runs a
+cross further at its right end, to (59, 5), the mirror of its left end; the С's upper arm runs a cross further at its
+tip, to (57, 60), and its curl is a cross thinner, (50, 61) empty; the У's left drop is solid at (100, 60), leaving
+one empty cell below it. Where the book and the redrawn chart agree but a shape does not match its mirror or its like,
+it is made to: the Н's left ring gets the black cross at (68, 18) that its mirror and every other ring of its kind
+have; the third crown's net gets the X at (126, 101) that mirrors (134, 101); the middle crown's right arm gets the
+red cross at (92, 98) that mirrors (64, 98), and its base's left corner is made the mirror of its right one, (66, 107)
+red and (68, 107) and (70, 108) empty; the Л's right foot is made as the other six feet of its line, (23, 31) red and
+(23, 32) empty, and the П's two inner heels get the bottom crosses that the М's and Н's have, (138, 36), (139, 36),
+(145, 36) and (146, 36). The first crown's centre, (29, 104), darker in the book than its red, stays red, as drawn.
+The redrawer's centre marks are left out. The 13 shapes come apart without help when the regions are made as
+`split-regions --gap 1` makes them. Routed letter by letter, the page takes 115 threads at a cost of 8850 as the test
+counts it, red 6393, black 2280 and yellow 177, the thread changing colour 26 times; routed whole, 119 threads at
+8877, none of them running from one region to another. The router copies routes by symmetry within 8 regions: the М,
+Н, П, Т and Ф and the three crowns.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
@@ -961,3 +986,4 @@ and the three crowns.
 | Shaposhnikov 6 | 161 x 112 | red 2573, black 634, yellow 320 | no | large Cyrillic capitals in three lines, А to З, Ч to Я with Ы, Ъ and Ѣ and a full stop, and И to О, red, those of the first and third lines with yellow flowers on black sprigs, and below them small block capitals, а to м, in red and black; a region for each letter and one for the full stop, the small letters named in lower case; the book's grey hatching yellow, DMC 743, the И's and the І's top curls as the book draws them, and a yellow cross and a black one that the book lacks left out, at the user's word; 213 threads, each in one region |
 | Shaposhnikov 7 | 161 x 108 | red 2192, black 815, yellow 288 | no | the rest of page 6's large Cyrillic capitals, П to Х and Ц, Ч, Щ, Э, Ю, Я, red with yellow flowers on black sprigs, the small block capitals н to ш and ѣ, э, ю, я in red and black, and the digits 1 to 5 and 6 to 0, black edged with red; a region for each letter and digit, the small letters named in lower case; the Э's flower and the small я's top bar completed as the book has them, at the user's word; 221 threads, each in one region |
 | Shaposhnikov 8 | 162 x 114 | red 3016, black 877, yellow 26 | no | large Cyrillic capitals afresh, А to Д and Е to К, red, each stem crowned with a black flower and girt with a black ring, and three crowns beneath them, the middle one's yellow band with a cross and two end pieces outlined in black back stitch, 32 straight steps; a region for each letter and crown; the Б's bowl and the Д's left foot red where the book has them, and the middle crown moved down two rows from the curl of the З, at the user's word; 111 threads, each in one region |
+| Shaposhnikov 9 | 156 x 111 | red 2741, black 891, yellow 71 | no | large Cyrillic capitals Л to П and Р to Ф, red, each stem crowned with a black flower and girt with a black ring, and three crowns beneath them, the first and last with a yellow net; a region for each letter and crown; the М's bar, the С's arm and curl and the У's drop as the book has them, and a ring, a net, a crown's arm and base and the feet of the Л and П made as their mirrors or their like, at the user's word; 115 threads, each in one region |
