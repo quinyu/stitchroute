@@ -2,9 +2,10 @@
 signs of the zodiac among them, Hungarian Gyergyói patterns imported from the user's pictures (amendment 23),
 Ukrainian patterns read off redrawn charts of eleven pages of a book of 1930, five patterns from a book titled
 Russian Rushnik, the Jabberwock, patterns from a book of 1938, Risunki, and alphabets from a book of 1899,
-Shaposhnikov, each read off a chart. Each routes validly, every stitch once, at no more than it did when it was added;
-each runner is drawn in its smallest form; the mirrored motifs, six florets among them, are found mirrored; mirror
-lanes lay black on one runner at the least it could cost; the alphabets are routed letter by letter.
+Shaposhnikov, with the frames of one of its pages, each read off a chart. Each routes validly, every stitch once, at no
+more than it did when it was added; each runner is drawn in its smallest form; the mirrored motifs, six florets among
+them, are found mirrored; mirror lanes lay black on one runner at the least it could cost; the alphabets are routed
+letter by letter; the frames stretch to rows and grids of frames with the book's knots.
 
 The levels are described in ``fixtures/levels/README.md``.
 """
@@ -14,7 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from test_open_repeats import ACROSS, CLEAN, FLIPPED, routed
+from test_open_repeats import ACROSS, CLEAN, DOWN, FLIPPED, routed
 
 from stitchroute.core import serialization
 from stitchroute.core.geometry import HolePair
@@ -251,6 +252,10 @@ COSTS = {
     "Shaposhnikov_8": {"red": 6976, "black": 2208, "yellow": 75},
     "Shaposhnikov_9": {"red": 6393, "black": 2280, "yellow": 177},
     "Shaposhnikov_10": {"red": 5065, "black": 2198},
+    "Shaposhnikov_11": {"red": 6331, "black": 815},
+    "Shaposhnikov_11a": {"black": 289},
+    "Shaposhnikov_11b": {"black": 1116},
+    "Shaposhnikov_11c": {"black": 2661},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -262,7 +267,10 @@ def load(name: str) -> Project:
     return serialization.load(LEVELS / f"{name}.stitchroute.json")
 
 
-RUNNERS = [name for name in COSTS if load(name).stretches]
+#: Page 11 of Shaposhnikov's album: one frame, a row of frames (an open repeat across) and a grid of them (open repeats
+#: across and down).
+FRAMES = ["Shaposhnikov_11a", "Shaposhnikov_11b", "Shaposhnikov_11c"]
+RUNNERS = [name for name in COSTS if load(name).stretches and name not in FRAMES]
 
 
 def test_every_level_is_here_in_the_current_format():
@@ -404,6 +412,7 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
         ("Shaposhnikov_8", [*"АБВГДЕЖЗИК", *(f"Crown {n}" for n in range(1, 4))]),
         ("Shaposhnikov_9", [*"ЛМНОПРСТУФ", *(f"Crown {n}" for n in range(1, 4))]),
         ("Shaposhnikov_10", [*"ХЦЧШѢ", "Anchor 1", *"ЭЮЯ", "Anchor 2", *"1234567890"]),
+        ("Shaposhnikov_11", [*"ABCDEFGHJKLMNOP", *"1234567890", "Full stop"]),  # Latin capitals, no I
     ],
 )
 def test_the_alphabets_are_routed_letter_by_letter(name, expected):
@@ -429,3 +438,40 @@ def test_the_alphabets_are_routed_letter_by_letter(name, expected):
             cells = [s.cell] if s.cell else ornament_cells(project.ornament_at(HolePair(s.p1, s.p2)))
             found |= regions_of(cells)
         assert found == {thread.region}
+
+
+def frame_cells(across: int, down: int) -> set[tuple[int, int]]:
+    """``across`` by ``down`` frames as page 11 of Shaposhnikov's album draws them: black lines on every 32nd row and
+    column, the cells beside each place where lines meet left white along the lines and the four diagonal to it
+    filled, so that a corner turns on a diagonal step, an edge meets a line in a T and two lines cross in a ring."""
+    width, height = 32 * across, 32 * down
+    meets = {(x, y) for x in range(0, width + 1, 32) for y in range(0, height + 1, 32)}
+    lines = {(x, y) for x in range(width + 1) for y in range(height + 1) if x % 32 == 0 or y % 32 == 0}
+    beside = {(x + dx, y + dy) for x, y in meets for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))}
+    diagonal = {(x + dx, y + dy) for x, y in meets for dx in (1, -1) for dy in (1, -1)}
+    return (lines - beside) | {(x, y) for x, y in diagonal if 0 <= x <= width and 0 <= y <= height}
+
+
+@pytest.mark.parametrize(
+    "name, copies, frames",
+    [
+        ("Shaposhnikov_11a", None, (1, 1)),
+        ("Shaposhnikov_11b", {ACROSS: 1}, (2, 1)),
+        ("Shaposhnikov_11b", None, (5, 1)),  # as saved: a row of the page
+        ("Shaposhnikov_11b", {ACROSS: 8}, (9, 1)),
+        ("Shaposhnikov_11c", {ACROSS: 1, DOWN: 1}, (2, 2)),
+        ("Shaposhnikov_11c", None, (5, 3)),  # as saved: the page's grid
+        ("Shaposhnikov_11c", {ACROSS: 2, DOWN: 5}, (3, 6)),
+    ],
+)
+def test_the_frames_stretch_to_rows_and_grids_with_the_books_knots(name, copies, frames):
+    """Page 11's frames: one frame, and a row and a grid of them that open repeats stretch to any length, the corners
+    staying corners, the edges' meetings T's and the inner ones rings."""
+    project = load(name)
+    assert [r.axis for r in project.stretches] == [ACROSS, DOWN][: len(project.stretches)]
+    assert all((r.kind, r.start, r.end) == (CLEAN, 32, 96) for r in project.stretches)
+    stitched = stretched(project, copies=copies, bands=False).project
+    across, down = frames
+    assert (stitched.width, stitched.height) == (32 * across + 1, 32 * down + 1)
+    assert {c.position for c in stitched.cells} == frame_cells(across, down)
+    assert {c.colour_id for c in stitched.cells} == {"black"} and not stitched.ornaments
