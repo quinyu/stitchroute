@@ -8,7 +8,8 @@ of eleven of its pages, five patterns from a book titled Russian Rushnik, the Ja
 1938, Risunki, and fifteen pages of alphabets from a book of 1899, Shaposhnikov, with the frames that its eleventh and
 twelfth pages set their letters in, the borders and corners of its sixteenth page, the band, anchor, strip, corner and
 motto of its seventeenth, the square, band, corners and motto of its eighteenth, the corners, band, strip and motto of
-its nineteenth and the corners, plant, border and motto of its twentieth, each read off a chart.
+its nineteenth, the corners, plant, border and motto of its twentieth and the corner, star, border and motto of its
+twenty-first, each read off a chart.
 `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
@@ -1479,6 +1480,90 @@ test counts it, red 1292 and black 1748; 20b 8 at 698; 20c 65 at 4685; 20d 30 at
 red 2095, black 671 and yellow 1448. The router copies or mirrors routes within 12 of 20e's letters, all five А's, the
 three О's, the Я, the Н, the И and the Ш; it warns of no seams.
 
+Page 21's redrawn chart, 835 x 580 pixels, 5 a cell, holds a corner, a star, a border and a motto, in red, dark red,
+black and yellow. Each is made a pattern, named by the page's number and a letter in chart order: Shaposhnikov 21a,
+the corner at the top left; 21b, the star at the top right; 21c, the border along the bottom, turning up at the right;
+and 21d, the motto in the middle, СЧАСТЛИВЪ ТОТЪ, / КТО ВИНА НЕ ПЬЕТЪ., in today's spelling Счастлив тот, кто вина не
+пьёт: happy is he who drinks no wine. The cells of both charts were read as on page 20. Leaving out the redrawer's
+frame and the web address below the patterns, the redrawn chart leaves 13 cells undecided: 2 are its centre marks at
+the left edge, left out like its centre mark at the top, which it draws black and the book leaves white, luminance
+220; 2 are cells of the star, (18, 11) and (15, 20), drawn in a red between its bright red and its dark red, which the
+book prints bright red, luminance 131 and 128, as their mirror images are, and which are made bright red; 6 are pale
+cells beside ink in 21c, (123, 10), (125, 39), (115, 50), (101, 56), (147, 66) and (19, 68), which the book leaves
+white, luminance 213 to 235, and which are left out; and 3 are the cells that the motto's thin strokes cross, the two
+И's and the comma's. The redrawn chart draws the book's 170 x 120 cells where the book does. Of the 6241 cells that
+either fills, 5401 agree.
+
+The book marks its red with thin red X's, not filled squares, as the user points out, so a red cell's average reads
+paler than its ink: the redrawn chart's red, (160, 51, 50) on average over its 1859 cells, is (196, 95, 106) in the
+book, the page's bright red, DMC 321. 24 cells of the star, a ring round its black middle and four points inside it,
+are drawn darker in the redrawn chart, (109, 56, 52), and as a thinner red X in the book, which reads paler still,
+(199, 137, 146); they are dark red, DMC 498, as on page 17, at the user's word. The redrawn chart's black, (42, 45,
+32), is the book's black, (61, 44, 48), DMC 310. Its yellow, (215, 195, 26), is a thin black X in each cell in the
+book, (101, 86, 87) on average over its 1577 cells, and is made yellow, DMC 743, as on page 18. The book's red plate
+stands true to its black and grid on this page. Of the 840 cells that differ, 670 are red whose thin X reads pale,
+luminance 135 to 162; 144 are black that the book prints thin, read as grey, 46 to 125; 16 are yellow X's in
+red-ringed cells read as red, 76 to 116; 3 are yellow X's read as black where they crowd, 52 to 59; 1 is a mark on the
+book's heavier tenth grid line beside the top of 21c's arm, (153, 8), luminance 100, and 1 a pale red tint beside a
+red flower of 21c, (132, 54), 184, both left blank; and 5 are taken up below: a black cross of 21a that the book does
+not have, the comma's tail and three tints where the И's strokes seem to run on into the cells below them. The odd
+places were called out and settled at the user's word, all as proposed; in each pattern's coordinates.
+
+21a is cut at the ink, 123 x 56 cells, an L-shaped corner: an arm along the top, 123 columns long and 33 rows deep,
+cut at its end, and one down the left, 56 rows long and 33 columns wide, cut at its foot. Between a black and a red
+line outside and a red and a black line inside run black and red rosettes, one in the corner and every 36 cells along
+the arm, with smaller black and red flowers between them, over a row of black triangles in red outlines; past the
+corner the top arm repeats every 36 columns and is mirrored left to right about each rosette and each flower. The left
+arm is the top arm mirrored about the corner's diagonal, but for its cut last row, which lacks the red (25, 55) where
+the top arm has (55, 25); the book lacks it too, luminance 231, and it is kept as a cut end. The black (10, 5), which
+the book leaves white, luminance 231, and which its mirror image (5, 10) lacks in both charts, is taken out, at the
+user's word. 21b, 25 x 25 cells, is the star: a small black cross with four dark red points round it, in a dark red
+ring and a black ring, each broken at the middle of each side; out from them, on each side a black V opening outward
+round a red and yellow tip, and on each diagonal a red corner with a yellow wedge beyond it. It is its own mirror
+image all eight ways, and has no other odd places.
+
+21c is cut at the ink, 156 x 72 cells, a border: a band along the bottom, 35 rows deep, of yellow scrolls and black
+curls and leaves round red flowers with yellow middles, two flowers to each repeat of 63 columns, and at its right end
+an arm up the right, 35 columns wide and cut at its top, joined to the band by a row of five red 2 x 2 dots. The arm
+is the band's first repeat mirrored about a diagonal, its (x, y) the band's (y + 22, x - 84). Of the slips both charts
+share, made whole by the majority of the band's repeats and the arm, at the user's word: the second repeat's curl tip,
+a row low, is moved up, the yellow (104, 41) put in and (105, 42), (106, 42) and (104, 43) taken out, as the first
+repeat has it at (41, 41) and the arm at (125, 19); the gap (84, 51) in the second repeat's curl is filled, as the
+first and third have it at (21, 51) and (147, 51), the book white, luminance 224; the first repeat's yellow (53, 61),
+(54, 61) and (55, 61), which the second lacks at (116, 61) to (118, 61) and the arm at (145, 31) and (145, 32), are
+taken out; the third repeat's six holes in two yellow curls, (127, 63), (128, 63), (127, 64), (128, 64), (135, 63) and
+(136, 63), are filled, its black (135, 60) taken out and its yellow (142, 71) made black, as the first two repeats
+have them, the book white, 219 to 237, black, 69, and yellow, 101, there; and the arm's black (127, 5) is made yellow
+and its yellow (136, 30) black, as the band has them at (27, 43), (90, 43) and (153, 43) and at (52, 52) and (115,
+52), the book black, 67, and yellow, 86. The second repeat is given the yellow (118, 51) and (119, 50) that the first
+has at (55, 51) and (56, 50), which the book leaves out as the redrawn chart does, so that its curl is whole, at the
+user's word. The ends are kept as drawn, as on page 19, at the user's word: the left end, its yellow curl a cell right
+of where the repeat puts it; the right end, without the black stroke that the repeat puts at (155, 62), (154, 63),
+(153, 64) to (155, 64) and (155, 65), the book white there, 210 to 233, and with a yellow (153, 63) where the first
+two repeats are blank, as the arm has at (147, 5); and the arm's top, with a short black stroke edged with yellow
+beside its stem, 8 cells from (150, 3) to (152, 8), which the band lacks and the book inks too.
+
+21d, 80 x 23 cells, is the motto in two lines, red letters whose lower rows are black, two words and a comma in the
+first line and four words and a full stop in the second. A region for each letter, named after it, those met more than
+once numbered in reading order (Т 1 to 5, Ъ 1 to 3, and А, В, Е, И, Н, О and С 1 and 2), one for the comma and one for
+the full stop, 29 in all; the cells are given to the regions by their columns. Each И's thin stroke, across the blank
+cell between its stems in the third red row, (37, 2) and (23, 18), where the redrawn chart draws it, is a red back
+stitch across it, from its top right to its bottom left, (38, 2) to (37, 3) and (24, 18) to (23, 19), as on pages 17
+to 20, at the user's word, the cell in its letter's region; in the book each stroke seems to run on into the cell
+below, tinted pink, luminance 189 and 163, the second on into the black rows at (23, 20), 148, which cannot be told
+from red spread there. The comma after ТОТЪ, a black cross at (75, 6) with a tail across (75, 7) in both charts,
+luminance 123 in the book, is a black cross and a black back stitch from (76, 7) to (75, 8), at the user's word, the
+tail's cell in the comma's region; the full stop is a black cross, (79, 22). A test checks each pattern's repeats and
+mirrors, as above, and the pieces put in and taken out.
+
+The redrawer's centre marks, frame and web address are left out. Routed, 21a takes 102 threads at a cost of 6550 as
+the test counts it, red 3060 and black 3490; 21b 22 at 766, red 221, dark red 77, black 268 and yellow 200; 21c 110 at
+7405, red 845, black 2946 and yellow 3614; and 21d, region by region, 56 at 1226, red 646 and black 580, each thread
+in one region and the thread changing colour 53 times. The router copies the routes of 20 of 21b's blocks to 42 others
+across its half turn and diagonals, and copies or mirrors routes within 12 of 21d's letters, both С's, both А's, both
+И's, both О's, both Н's, the К and the П; it warns of six seams in 21b, two each in black, yellow and dark red, where
+the symmetry fixed the ports and the seam takes 2 or 3 travel steps where one step would do.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
@@ -1526,3 +1611,7 @@ three О's, the Я, the Н, the И and the Ш; it warns of no seams.
 | Shaposhnikov 20d | 74 x 104 | red 442, black 329 | no | the narrow border round 20c, down the right and along the bottom: a black key between red lines, broken every 24 cells by a black knot in a red frame, mirrored about the corner's diagonal; a pattern of its own at the user's word; crosses only; 30 threads |
 | Shaposhnikov 20e | 83 x 27 | red 230, black 187 | no | the motto ДОБРАЯ СЛАВА — / НАИЛУЧШЕЕ БОГАТСТВО in two lines, red over black, with a dash; a region for each letter, those met more than once numbered, and one for the dash, 30 in all; the И's thin stroke one red back stitch, at the user's word; 61 threads, each in one region |
 | Shaposhnikov 20f | 74 x 54 | red 801, black 319, yellow 523 | no | an L-shaped corner, an arm up the left and one along the bottom: an edge strip of black hooks and red blocks with yellow hearts, and red lozenges in a yellow lattice between black and red lines, both every 8 cells; its own mirror image about its diagonal once a yellow cross that the book does not have is taken out, at the user's word; the book's thin X yellow, DMC 743; crosses only; 66 threads |
+| Shaposhnikov 21a | 123 x 56 | red 1220, black 1402 | no | an L-shaped corner, an arm along the top and one down the left, between black and red lines: black and red rosettes, one in the corner and every 36 cells along the arm, with smaller flowers between them, over a row of black triangles in red outlines, the arm mirrored left to right about each; its left arm its top arm mirrored about the corner's diagonal but for one cross of its cut last row, kept as drawn; a black cross that the book does not have taken out, at the user's word; crosses only; 102 threads |
+| Shaposhnikov 21b | 25 x 25 | red 64, dark red 24, black 89, yellow 56 | no | the star: a small black cross in a dark red and a black ring, black V's round red and yellow tips on its sides and red corners with yellow wedges on its diagonals, its own mirror image all eight ways; its middle ring and points, the book's thinner red X, dark red, DMC 498, at the user's word; crosses only; 22 threads |
+| Shaposhnikov 21c | 156 x 72 | red 379, black 1132, yellow 1524 | no | a border: a band along the bottom of yellow scrolls, black curls and red flowers, every 63 columns, and an arm up the right, the band's first repeat mirrored about a diagonal, joined to it by red dots; the slips both charts share made whole by the majority of the repeats, 10 yellow crosses put in, 6 yellow and 1 black taken out and 3 changed between black and yellow, at the user's word; its ends kept as drawn; the book's thin X yellow, DMC 743; crosses only; 110 threads |
+| Shaposhnikov 21d | 80 x 23 | red 196, black 151 | no | the motto СЧАСТЛИВЪ ТОТЪ, / КТО ВИНА НЕ ПЬЕТЪ. in two lines, red over black, with a comma and a full stop; a region for each letter, those met more than once numbered, one for the comma and one for the full stop, 29 in all; each И's thin stroke one red back stitch and the comma's tail one black, at the user's word; 56 threads, each in one region |

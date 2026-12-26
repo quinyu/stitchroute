@@ -3,13 +3,13 @@ signs of the zodiac among them, Hungarian Gyergyói patterns imported from the u
 patterns read off redrawn charts of eleven pages of a book of 1930, five patterns from a book titled Russian Rushnik,
 the Jabberwock, patterns from a book of 1938, Risunki, and alphabets from a book of 1899, Shaposhnikov, with the frames
 of one of its pages, the borders and corners of another and the band, anchor, strip, corner and motto of a third, the
-square, band, corners and motto of a fourth, the corners, band, strip and motto of a fifth and the corners, plant,
-border and motto of a sixth, each read off a chart.
+square, band, corners and motto of a fourth, the corners, band, strip and motto of a fifth, the corners, plant, border
+and motto of a sixth and the corner, star, border and motto of a seventh, each read off a chart.
 Each routes validly, every stitch once, at no more than it did when it was added; each runner is drawn in its smallest
 form; the mirrored motifs, six florets among them, are found mirrored; mirror lanes lay black on one runner at the least
 it could cost; the alphabets are routed letter by letter; the frames stretch to rows and grids of frames with the book's
 knots; the borders turn their corners true and repeat; the third page's patterns repeat and mirror as it draws them, and
-the fourth's, fifth's and sixth's as their slips, made whole, mean them to.
+the fourth's to seventh's as their slips, made whole, mean them to.
 
 The levels are described in ``fixtures/levels/README.md``.
 """
@@ -291,6 +291,10 @@ COSTS = {
     "Shaposhnikov_20d": {"red": 1249, "black": 822},
     "Shaposhnikov_20e": {"red": 759, "black": 659},
     "Shaposhnikov_20f": {"red": 2095, "black": 671, "yellow": 1448},
+    "Shaposhnikov_21a": {"red": 3060, "black": 3490},
+    "Shaposhnikov_21b": {"red": 221, "black": 268, "yellow": 200, "red-dark": 77},
+    "Shaposhnikov_21c": {"red": 845, "black": 2946, "yellow": 3614},
+    "Shaposhnikov_21d": {"red": 646, "black": 580},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -482,12 +486,18 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
             + ["Н", "А 4", "И", "Л 2", "У", "Ч", "Ш", "Е 1", "Е 2"]
             + ["Б 2", "О 2", "Г", "А 5", "Т 1", "С 2", "Т 2", "В 2", "О 3"],
         ),
+        (
+            "Shaposhnikov_21d",  # the motto, a letter met again numbered
+            ["С 1", "Ч", "А 1", "С 2", "Т 1", "Л", "И 1", "В 1", "Ъ 1", "Т 2", "О 1", "Т 3", "Ъ 2", "Comma"]
+            + ["К", "Т 4", "О 2", "В 2", "И 2", "Н 1", "А 2", "Н 2", "Е 1", "П", "Ь", "Е 2", "Т 5", "Ъ 3"]
+            + ["Full stop"],
+        ),
     ],
 )
 def test_the_alphabets_are_routed_letter_by_letter(name, expected):
     """Each Shaposhnikov page has a region for each of its letters, digits and numerals, in chart order, for each
-    crown, dash or full stop beside them and for each word of a saying; each thread stitches one region's crosses and
-    back stitches alone, the regions in turn, and no stitch is left for the rest."""
+    crown, dash, comma or full stop beside them and for each word of a saying; each thread stitches one region's
+    crosses and back stitches alone, the regions in turn, and no stitch is left for the rest."""
     project = load(name)
     names = [r.name for r in project.regions]
     assert names == expected
@@ -770,3 +780,48 @@ def test_the_patterns_of_page_20_repeat_and_mirror_with_their_slips_made_whole()
     assert all(f.get((x, y)) == f.get((x + 8, y)) for x in range(26, 66) for y in range(28, 54))
     assert all(f.get((x, y)) == f.get((53 - y, 53 - x)) for x in range(54) for y in range(54))
     assert (15, 42) not in f and f[(14, 42)] == "yellow"
+
+
+def test_the_patterns_of_page_21_repeat_and_mirror_with_their_slips_made_whole():
+    """Shaposhnikov 21a to 21d as page 21 means them, with the user's rulings. 21a, the top left corner: the black
+    cross the book lacks taken out, its left arm its top arm mirrored about the corner's diagonal but where the left
+    arm is cut off, and its top arm's rosettes every 36 columns, mirrored about each and about the flowers between.
+    21b, the star: its own mirror image four ways, its middle ringed in dark red. 21c, the border: its band every 63
+    columns, the slips both charts share made whole, but at its ends, kept as drawn, and its arm the band turned about
+    a diagonal but at the arm's top. 21d, the motto: each И's stroke one red back stitch and the comma's tail one
+    black."""
+
+    def cells(project):
+        return {(c.x, c.y): c.colour_id for c in project.cells}
+
+    def ends(ornament):
+        return frozenset({(ornament.p1.x, ornament.p1.y), (ornament.p2.x, ornament.p2.y)})
+
+    a = cells(load("Shaposhnikov_21a"))
+    assert {(x, y) for x in range(56) for y in range(56) if a.get((x, y)) != a.get((y, x))} == {(25, 55), (55, 25)}
+    assert all(a.get((x, y)) == a.get((x + 36, y)) for x in range(55, 87) for y in range(33))
+    assert all(a.get((x, y)) == a.get((188 - x, y)) for x in range(72, 95) for y in range(33))
+    assert (10, 5) not in a and (5, 10) not in a  # the black that the book does not have, taken out
+    b = cells(load("Shaposhnikov_21b"))
+    four = [(x, y) for x in range(25) for y in range(25)]
+    assert all(b.get((x, y)) == b.get((24 - x, y)) == b.get((x, 24 - y)) == b.get((y, x)) for x, y in four)
+    ring = {(x, y) for x in range(9, 16) for y in range(9, 16) if 9 in (x, y) or 15 in (x, y)}
+    ring = ring - {(12, 9), (12, 15), (9, 12), (15, 12)} | {(12, 10), (10, 12), (14, 12), (12, 14)}
+    assert {k for k, v in b.items() if v == "red-dark"} == ring and b[(12, 9)] == b[(12, 12)] == "black"
+    c = cells(load("Shaposhnikov_21c"))
+    assert all(c.get((x, y)) == c.get((x + 63, y)) for x in range(6, 90) for y in range(40, 72))
+    top = {(147, 5), (150, 3), (150, 4), (150, 5), (150, 6), (151, 6), (151, 7), (152, 7), (152, 8)}
+    assert {(x, y) for x in range(121, 156) for y in range(33) if c.get((x, y)) != c.get((y + 22, x - 84))} == top
+    assert c[(104, 41)] == c[(84, 51)] == c[(127, 63)] == c[(127, 5)] == c[(119, 50)] == c[(118, 51)] == "yellow"
+    assert c[(142, 71)] == c[(136, 30)] == "black"
+    assert all(k not in c for k in [(105, 42), (104, 43), (53, 61), (55, 61), (135, 60)])
+    assert c[(5, 53)] == "black" and c[(153, 63)] == c[(147, 5)] == "yellow"  # the ends, as drawn
+    assert not {(155, 62), (154, 63), (153, 64), (154, 64), (155, 64), (155, 65)} & c.keys()
+    motto = load("Shaposhnikov_21d")
+    assert {(o.colour_id, ends(o)) for o in motto.ornaments} == {
+        ("red", frozenset({(38, 2), (37, 3)})),
+        ("red", frozenset({(24, 18), (23, 19)})),
+        ("black", frozenset({(76, 7), (75, 8)})),
+    }
+    m = cells(motto)
+    assert m[(75, 6)] == m[(79, 22)] == "black" and (75, 7) not in m
