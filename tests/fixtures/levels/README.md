@@ -8,8 +8,8 @@ of eleven of its pages, five patterns from a book titled Russian Rushnik, the Ja
 1938, Risunki, and fifteen pages of alphabets from a book of 1899, Shaposhnikov, with the frames that its eleventh and
 twelfth pages set their letters in, the borders and corners of its sixteenth page, the band, anchor, strip, corner and
 motto of its seventeenth, the square, band, corners and motto of its eighteenth, the corners, band, strip and motto of
-its nineteenth, the corners, plant, border and motto of its twentieth and the corner, star, border and motto of its
-twenty-first, each read off a chart.
+its nineteenth, the corners, plant, border and motto of its twentieth, the corner, star, border and motto of its
+twenty-first and the corners, two strips and motto of its twenty-second, each read off a chart.
 `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
@@ -1564,6 +1564,94 @@ across its half turn and diagonals, and copies or mirrors routes within 12 of 21
 И's, both О's, both Н's, the К and the П; it warns of six seams in 21b, two each in black, yellow and dark red, where
 the symmetry fixed the ports and the seam takes 2 or 3 travel steps where one step would do.
 
+Page 22's redrawn chart, 850 x 600 pixels, 5 a cell, holds two corners, two strips and a motto, in red, dark red,
+black and yellow. Each is made a pattern, named by the page's number and a letter in chart order, by first row and
+then by column: Shaposhnikov 22a, the corner at the top right; 22b, the narrow lattice strip at the left; 22c, the
+scroll strip beside it; 22d, the motto in the middle, ЖИЗНЬ ДАНА / НА ДОБРЫЯ ДѢЛА., in today's spelling Жизнь дана на
+добрые дела: life is given for good deeds, a proverb; and 22e, the corner at the bottom right. 22b stands one blank
+column from 22c's black line and is made a pattern of its own, like the narrow border of page 20, at the user's word.
+The cells of both charts were read as on page 21. Leaving out the redrawer's frame and the web address below the
+patterns, the redrawn chart leaves 5 cells undecided: 4 are its centre marks, two at the top and two at the left edge,
+which the book leaves white, luminance 207 to 220, and which are left out; and 1 is a pale yellow, not its yellow, in
+a rose's heart in 22e, (90, 31), which the book leaves white, 205, and which is left out. The redrawn chart draws the
+book's 170 x 120 cells where the book does. Of the 6083 cells that either fills, 5471 agree.
+
+The redrawn chart's red, (158, 52, 52) on average over its 2058 cells, is (181, 80, 79) in the book, its thin red X's,
+the page's bright red, DMC 321. It fills the scrolls of 22c with a darker red, (117, 54, 47) over its 563 cells, which
+the book prints paler and pinker than its red, (188, 104, 100), as it printed the star's dark red on page 21; it is
+dark red, DMC 498, as on pages 17 and 21, at the user's word, and is used in 22c only. The redrawn chart's black, (42,
+44, 34), is the book's black, (57, 46, 46), DMC 310. Its yellow, (216, 195, 25), is a thin black X in each cell in the
+book, (90, 79, 77) on average over its 805 cells, and is made yellow, DMC 743, as on pages 6 to 21. Of the 612 cells
+that differ, 386 are dark red that reads, by its luminance alone, as the red, 102 to 135; 187 are black that the book
+prints thin, read as grey, 38 to 162, 168 of them the lattice lines of 22e taken up below; 7 are yellow X's in
+red-ringed cells read as red, 75 to 100; 4 are yellow X's read as black where they crowd, 22c's (2, 16), (20, 32) and
+(2, 86) and 22e's (9, 28), 50 to 60; 4 are red whose thin X reads pale, 22a's (3, 2), 22b's (9, 70), 22d's (51, 13)
+and 22e's (88, 24), 136 to 141; 2 are marks on the book's heavier tenth grid lines, 22a's (60, 23) and 22c's (13,
+103), 158 and 174, left blank; 1 is a pale red tint in 22c, (23, 85), 180, left blank; and 1 is a pale dark red in
+22c, (22, 81), 184, kept as redrawn, as its repeat has it; and 20 are taken up below. The odd places were called out
+and settled at the user's word, all as proposed; in each pattern's coordinates.
+
+22a is cut at the ink, 116 x 43 cells, the top right corner of a border. Along the top runs a black line and a strip
+of small red and black flowers every 12 columns, which turns down the right side at the corner and repeats there every
+12 rows, cut at its foot; inside it, between black lines, a band 27 rows deep of black flowers and red flowers in red
+hexagons, every 42 columns, each flower its own mirror image, so that the band is mirrored left to right about columns
+11, 32, 53 and 74; and at the corner a black scroll with red flowers, drawn once. The band's left end is cut through a
+red flower at columns 0 and 1, in both charts, and is kept as a cut end, as on page 19, at the user's word. The slips
+are made whole, at the user's word: the red (19, 8) and (18, 9), which the book has, luminance 122 and 117, as have
+the other three copies of the arc, are put in; the black (48, 16) and (48, 17), a scroll's tip that both charts leave
+blank where the other three tips, (6, 16), (16, 16) and (58, 16), have it, are put in; the red (22, 24), blank in both
+charts where the next copy at (64, 24) and the flower's mirror half at (42, 24) have it, is put in; the red (11, 28),
+black in the book, 38, and in the next copy at (53, 28), is made black; and the black (110, 32), which the book does
+not have, 222, and which breaks the right strip's 12-row repeat, is taken out.
+
+22b, 10 x 105 cells, is the lattice strip: a red zigzag key with small black diamonds, every 8 rows. The black (4,
+85), which the book has, luminance 33, and the red (6, 14) and (8, 16), thin red X's in the book, 165 and 140, all
+three in every other copy of the repeat, are put in; the red (1, 11), which the book lacks, 231, but which the redrawn
+chart and every copy of the repeat have, is kept as redrawn. 22c, 30 x 106 cells, is the scroll strip: red scrolls
+filled with dark red, yellow leaves edged in black and black dots with yellow middles, every 35 rows, between black
+lines. Its slips are made whole by the majority of its three copies of the repeat, at the user's word: the leaf cells
+(1, 54), (2, 55) and (5, 58), yellow in the redrawn chart, black in the book, 35 to 40, and in the other two copies,
+are made black; the red (9, 64), in neither the book, 222, nor the other copies, is taken out; the dark red (17, 0)
+and (14, 9), blank in the redrawn chart, a faint pink mark in the book, 173 and 162, and dark red in the other copies,
+are put in; and where the two reds break the repeat, 15 times, the majority is taken: red to dark red at (16, 0), (9,
+12), (14, 14), (27, 85), (10, 26) to (13, 26), (9, 27), (14, 62), (15, 63) and (14, 64), and dark red to red at (24,
+54), (10, 62) and (14, 28). Read from how pale and speckled each cell is, the book's own reading, right for 91% of the
+cells where all three copies agree, sides with the majority in 11 of the 15 and with both cells put in.
+
+22d, 76 x 21 cells, is the motto in two lines, red letters whose lower rows are black, two words in the first line and
+three words and a full stop in the second. A region for each letter, named after it, those met more than once numbered
+in reading order (Н 1 to 3, А 1 to 4 and Д 1 to 3), and one for the full stop, 22 in all; the cells are given to the
+regions by their columns, line by line. The letters met more than once are drawn alike. The И's thin stroke runs, in
+both charts, from the top of the blank cell (18, 3) in the fourth red row, nearly upright, into the first black row,
+where the book prints it black, (18, 4), luminance 145: a row lower than on pages 17 to 21. The cell reading took it
+for a red cross at (18, 3), 166 in the book; it is one red back stitch across that cell, from its top right to its
+bottom left, (19, 3) to (18, 4), where both charts draw it, at the user's word; otherwise the И is drawn as the Н,
+without its bar. The З has a short red bar in both charts on the top edge of (23, 3), against its right stem, 127 on
+that grid line against 185 on its neighbours; it is one red back stitch from (23, 3) to (24, 3), at the user's word.
+Each back stitch is in its letter's region. The full stop is a black cross, (75, 19).
+
+22e is cut at the ink, 116 x 56 cells, the bottom right corner of a border: along the bottom and up the right, red
+roses and small flowers on black stems with yellow leaves, inside red-dotted and black lines, and outside them a black
+lattice with red dots. The roses come about every 63 columns, but their leaves and stems differ from rose to rose, 84%
+of the cells agreeing at the best shift, so the band is taken as drawn, with no repeat, at the user's word; its lines
+and lattice repeat every 4 cells. Along the outer edge the book draws the lattice as black crosses at its corners
+joined by thin black diagonal lines, one across each cell between them, luminance 78 to 162 against 32 to 58 at the
+corners, where the redrawn chart draws all of them as crosses. Those 168 cells, in rows 52 and 54 along the bottom and
+columns 112 and 114 up the right, are each one black back stitch across the cell, the way the book's line runs, at the
+user's word: in each of the 164 cells with a corner on both sides, the diagonal joining them, and at the lattice's
+four ends as the book draws it; the 125 corners stay crosses. The black (115, 21) and the red (69, 21), which the book
+has, 45 and 104, missing from the redrawn chart in the lattice and the dotted red line, which have them every 4 cells,
+are put in. A test checks each pattern's repeats and mirrors, as above, and the pieces put in and taken out.
+
+The redrawer's centre marks, frame and web address are left out. Routed, 22a takes 71 threads at a cost of 4947 as the
+test counts it, red 1815 and black 3132; 22b 27 at 1310, red 1063 and black 247; 22c 57 at 3915, red 1017, dark red
+1274, black 1050 and yellow 574; 22d, region by region, 43 at 1077, red 548 and black 529, each thread in one region
+and the thread changing colour 41 times; and 22e 60 at 5521, red 2028, black 2033 and yellow 1460. The router copies
+the routes of 10 of 22b's blocks to 121 others down its 8-row repeat and, for the black, across its half turn, and of
+71 of 22c's blocks to 137 others down its 35-row repeat; it copies none in 22a or 22e. It copies or mirrors routes
+within 11 of 22d's letters, the Ж, the И, the three Н's, the four А's, the О and the Я; it warns of one seam, in the
+Ж's black, where the symmetry fixed the ports and the seam takes 5 travel steps where one step would do.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
@@ -1615,3 +1703,8 @@ the symmetry fixed the ports and the seam takes 2 or 3 travel steps where one st
 | Shaposhnikov 21b | 25 x 25 | red 64, dark red 24, black 89, yellow 56 | no | the star: a small black cross in a dark red and a black ring, black V's round red and yellow tips on its sides and red corners with yellow wedges on its diagonals, its own mirror image all eight ways; its middle ring and points, the book's thinner red X, dark red, DMC 498, at the user's word; crosses only; 22 threads |
 | Shaposhnikov 21c | 156 x 72 | red 379, black 1132, yellow 1524 | no | a border: a band along the bottom of yellow scrolls, black curls and red flowers, every 63 columns, and an arm up the right, the band's first repeat mirrored about a diagonal, joined to it by red dots; the slips both charts share made whole by the majority of the repeats, 10 yellow crosses put in, 6 yellow and 1 black taken out and 3 changed between black and yellow, at the user's word; its ends kept as drawn; the book's thin X yellow, DMC 743; crosses only; 110 threads |
 | Shaposhnikov 21d | 80 x 23 | red 196, black 151 | no | the motto СЧАСТЛИВЪ ТОТЪ, / КТО ВИНА НЕ ПЬЕТЪ. in two lines, red over black, with a comma and a full stop; a region for each letter, those met more than once numbered, one for the comma and one for the full stop, 29 in all; each И's thin stroke one red back stitch and the comma's tail one black, at the user's word; 56 threads, each in one region |
+| Shaposhnikov 22a | 116 x 43 | red 593, black 1202 | no | the top right corner of a border: a black line and a strip of small red and black flowers along the top, every 12 columns, and down the right, every 12 rows; inside, a band of black flowers and red flowers in red hexagons, every 42 columns, mirrored about each flower; a black scroll with red flowers at the corner, drawn once; the band's cut left end kept; 5 crosses put in, 1 made black and 1 that the book does not have taken out, at the user's word; crosses only; 71 threads |
+| Shaposhnikov 22b | 10 x 105 | red 329, black 65 | no | the lattice strip: a red zigzag key with small black diamonds, every 8 rows, one blank column from 22c and a pattern of its own, at the user's word; 3 crosses that the book and every copy of the repeat have put in; crosses only; 27 threads |
+| Shaposhnikov 22c | 30 x 106 | red 297, dark red 574, black 376, yellow 227 | no | the scroll strip: red scrolls filled with dark red, DMC 498, at the user's word, yellow leaves edged in black and black dots with yellow middles, every 35 rows, between black lines; the slips made whole by the majority of its three copies, 3 yellow made black, 1 red taken out, 2 dark red put in and 15 changed between the two reds, at the user's word; the book's thin X yellow, DMC 743; crosses only; 57 threads |
+| Shaposhnikov 22d | 76 x 21 | red 168, black 157 | no | the motto ЖИЗНЬ ДАНА / НА ДОБРЫЯ ДѢЛА. in two lines, red over black, with a full stop; a region for each letter, those met more than once numbered, and one for the full stop, 22 in all; the И's thin stroke, a row lower than on pages 17 to 21, one red back stitch and the З's short bar another, at the user's word; 43 threads, each in one region |
+| Shaposhnikov 22e | 116 x 56 | red 665, black 683, yellow 575 | no | the bottom right corner of a border: red roses and small flowers on black stems with yellow leaves, inside red-dotted and black lines, taken as drawn, the roses differing; a black lattice with red dots along the outer edge, its sides 168 black back stitches joining its 125 corner crosses, as the book draws them, at the user's word; 2 crosses that the book has put in; the book's thin X yellow, DMC 743; 60 threads |

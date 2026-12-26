@@ -4,12 +4,13 @@ patterns read off redrawn charts of eleven pages of a book of 1930, five pattern
 the Jabberwock, patterns from a book of 1938, Risunki, and alphabets from a book of 1899, Shaposhnikov, with the frames
 of one of its pages, the borders and corners of another and the band, anchor, strip, corner and motto of a third, the
 square, band, corners and motto of a fourth, the corners, band, strip and motto of a fifth, the corners, plant, border
-and motto of a sixth and the corner, star, border and motto of a seventh, each read off a chart.
+and motto of a sixth, the corner, star, border and motto of a seventh and the corners, two strips and motto of an
+eighth, each read off a chart.
 Each routes validly, every stitch once, at no more than it did when it was added; each runner is drawn in its smallest
 form; the mirrored motifs, six florets among them, are found mirrored; mirror lanes lay black on one runner at the least
 it could cost; the alphabets are routed letter by letter; the frames stretch to rows and grids of frames with the book's
 knots; the borders turn their corners true and repeat; the third page's patterns repeat and mirror as it draws them, and
-the fourth's to seventh's as their slips, made whole, mean them to.
+the fourth's to eighth's as their slips, made whole, mean them to.
 
 The levels are described in ``fixtures/levels/README.md``.
 """
@@ -295,6 +296,11 @@ COSTS = {
     "Shaposhnikov_21b": {"red": 221, "black": 268, "yellow": 200, "red-dark": 77},
     "Shaposhnikov_21c": {"red": 845, "black": 2946, "yellow": 3614},
     "Shaposhnikov_21d": {"red": 646, "black": 580},
+    "Shaposhnikov_22a": {"red": 1815, "black": 3132},
+    "Shaposhnikov_22b": {"red": 1063, "black": 247},
+    "Shaposhnikov_22c": {"red": 1017, "black": 1050, "yellow": 574, "red-dark": 1274},
+    "Shaposhnikov_22d": {"red": 548, "black": 529},
+    "Shaposhnikov_22e": {"red": 2028, "black": 2033, "yellow": 1460},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -491,6 +497,11 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
             ["С 1", "Ч", "А 1", "С 2", "Т 1", "Л", "И 1", "В 1", "Ъ 1", "Т 2", "О 1", "Т 3", "Ъ 2", "Comma"]
             + ["К", "Т 4", "О 2", "В 2", "И 2", "Н 1", "А 2", "Н 2", "Е 1", "П", "Ь", "Е 2", "Т 5", "Ъ 3"]
             + ["Full stop"],
+        ),
+        (
+            "Shaposhnikov_22d",  # the motto, a letter met again numbered
+            ["Ж", "И", "З", "Н 1", "Ь", "Д 1", "А 1", "Н 2", "А 2"]
+            + ["Н 3", "А 3", "Д 2", "О", "Б", "Р", "Ы", "Я", "Д 3", "Ѣ", "Л", "А 4", "Full stop"],
         ),
     ],
 )
@@ -825,3 +836,66 @@ def test_the_patterns_of_page_21_repeat_and_mirror_with_their_slips_made_whole()
     }
     m = cells(motto)
     assert m[(75, 6)] == m[(79, 22)] == "black" and (75, 7) not in m
+
+
+def test_the_patterns_of_page_22_repeat_and_mirror_with_their_slips_made_whole():
+    """Shaposhnikov 22a to 22e as page 22 means them, with the user's rulings. 22a, the top corner: its outer strip
+    every 12 columns and 12 rows, its band every 42 columns, mirrored about each flower, but at its cut left end,
+    the slips made whole. 22b, the lattice strip, every 8 rows; 22c, the scroll strip, every 35 rows, by majority.
+    22d, the motto: the И's stroke and the З's bar one red back stitch each, the И otherwise the Н. 22e, the rose
+    corner: its lines and lattice every 4 cells, the lattice's sides black back stitches joining its corners."""
+
+    def cells(project):
+        return {(c.x, c.y): c.colour_id for c in project.cells}
+
+    def ends(ornament):
+        return frozenset({(ornament.p1.x, ornament.p1.y), (ornament.p2.x, ornament.p2.y)})
+
+    def off(grid, pairs):
+        return {s for s, t in pairs if grid.get(s) != grid.get(t)}
+
+    a = cells(load("Shaposhnikov_22a"))
+    cut = {(0, 13), (0, 20), (0, 22), (0, 24), (1, 14), (1, 21), (1, 23)}  # the band's left end, cut
+    assert off(a, [((x, y), (x + 42, y)) for x in range(37) for y in range(7, 37)]) == cut
+    assert off(a, [((x, y), (22 - x, y)) for x in range(23) for y in range(7, 37)]) == cut | {
+        (22 - x, y) for x, y in cut
+    }
+    assert not off(a, [((x, y), (106 - x, y)) for x in range(32, 75) for y in range(7, 37)])
+    assert not off(a, [((x, y), (x + 12, y)) for x in range(97) for y in range(7)])
+    assert not off(a, [((x, y), (x, y + 12)) for x in range(109, 116) for y in range(6, 31)])
+    assert a[(19, 8)] == a[(18, 9)] == a[(22, 24)] == "red" and a[(48, 16)] == a[(48, 17)] == a[(11, 28)] == "black"
+    assert (110, 32) not in a and not cut & a.keys()
+    b = cells(load("Shaposhnikov_22b"))
+    assert not off(b, [((x, y), (x, y + 8)) for x in range(10) for y in range(97)])
+    assert b[(4, 85)] == "black" and b[(6, 14)] == b[(8, 16)] == b[(1, 11)] == "red"
+    c = cells(load("Shaposhnikov_22c"))
+    assert not off(c, [((x, y), (x, y + 35)) for x in range(30) for y in range(71)])
+    assert c[(1, 54)] == c[(2, 55)] == c[(5, 58)] == "black" and (9, 64) not in c
+    assert c[(17, 0)] == c[(14, 9)] == "red-dark" and sum(v == "red-dark" for v in c.values()) == 574
+    motto = load("Shaposhnikov_22d")
+    assert {(o.colour_id, o.kind.value, ends(o)) for o in motto.ornaments} == {
+        ("red", "diagonal", frozenset({(19, 3), (18, 4)})),
+        ("red", "orthogonal", frozenset({(23, 3), (24, 3)})),
+    }
+    m = cells(motto)
+    assert off(m, [((17 + x, y), (27 + x, y)) for x in range(3) for y in range(7)]) == {(18, 3)}
+    assert not off(m, [((27 + x, y), (53 + x, y)) for x in range(3) for y in range(7)])  # Н 1 and Н 2
+    assert not off(m, [((27 + x, y), (x, y + 13)) for x in range(3) for y in range(7)])  # Н 1 and Н 3
+    assert all(m.get((46 + x, y)) == m.get((58 + x, y)) == m.get((5 + x, y + 13)) == m.get((68 + x, y + 13))
+               for x in range(5) for y in range(7))  # А 1 to 4
+    assert all(m.get((39 + x, y)) == m.get((13 + x, y + 13)) == m.get((49 + x, y + 13)) for x in range(5)
+               for y in range(8))  # Д 1 to 3
+    assert m[(75, 19)] == "black"  # the full stop
+    rose = load("Shaposhnikov_22e")
+    e = cells(rose)
+    assert not off(e, [((x, y), (x + 4, y)) for x in range(75) for y in range(19, 22)])
+    assert not off(e, [((x, y), (x + 4, y)) for x in range(100) for y in range(48, 56)])
+    assert not off(e, [((x, y), (x, y + 4)) for x in range(107, 116) for y in range(44)])
+    assert e[(115, 21)] == "black" and e[(69, 21)] == "red" and (90, 31) not in e
+    joined = 0
+    for o in rose.ornaments:
+        (x, y), (u, v) = sorted([(o.p1.x, o.p1.y), (o.p2.x, o.p2.y)])
+        corners = [(x - 1, y - 1), (u, v)] if v > y else [(x - 1, y), (u, v - 1)]  # the crosses it runs between
+        assert o.colour_id == "black" and o.kind.value == "diagonal" and (x, min(y, v)) not in e
+        joined += all(e.get(k) == "black" for k in corners)
+    assert len(rose.ornaments) == 168 and joined == 164  # the four at the lattice's ends join one corner
