@@ -1344,25 +1344,25 @@ line of small red crosses and a red line; inside, black eight-petalled flowers w
 leaf sprigs on black stems that slant up and down by turns, every 24 cells, so the same every 48; then a red saw-tooth
 edge every 6. The left arm is the top arm mirrored about the corner's diagonal, on which a sprig lies, but for two red
 crosses of the line of small crosses, (3, 45) and (5, 45), that the left arm's last row lacks where the book cuts it
-off, kept as drawn. Two of the key's hooks along the top lack the black cross under their turn, (18, 0) and (26, 0),
-which every other hook along the top has and their mirror images down the left have; the redrawn chart has neither,
-and the book is blank at the first and faintly grey at the second, luminance 158. They are put in, at the user's word.
-19b, 43 x 23 cells, is a band hung from a black line: red flowers in black squares, black arrows hung with red crosses
-and black bells, every 12 columns and mirrored about each motif; it has no odd places.
+off, kept as drawn at the user's word. Two of the key's hooks along the top lack the black cross under their turn,
+(18, 0) and (26, 0), which every other hook along the top has and their mirror images down the left have; the redrawn
+chart has neither, and the book is blank at the first and faintly grey at the second, luminance 158. They are put in,
+at the user's word. 19b, 43 x 23 cells, is a band hung from a black line: red flowers in black squares, black arrows
+hung with red crosses and black bells, every 12 columns and mirrored about each motif; it has no odd places.
 
 19c is cut at the ink, 55 x 110 cells, an L-shaped corner: a strip down the right, 27 columns wide, and a foot along
 the bottom, 27 rows deep and 55 columns long, cut short at its left. Between a red line on the strip's inner side and,
 on its outer, a frame of a red line, black dots and another red line, a black stepped meander winds round red
 three-pronged flowers and red herringbone leaves, the same every 42 rows but for (44, 40), where the meander turns
 into the corner. The foot is the strip mirrored about the corner's diagonal but for three crosses, two red and one
-black, that its first column lacks where the book cuts it off, (0, 87) to (0, 89), kept as drawn. Its slips are put
-right, at the user's word: the first flower's two outer prongs, (48, 31) and (48, 33), which the redrawn chart drops
-and the book and the next flower have, are put in, red, and the book's third red cross between them left out, as the
-next flower has none; the corner's (11, 99), which the book has and its mirror image (44, 66) has in both charts, is
-put in, black; and the foot's red (8, 93) and black (8, 101), which both charts lack and the strip has, at (38, 63)
-and (46, 63), in each of its repeats, are put in. The herringbone's red at (40, 52) and (40, 54), which the book
-leaves white, is kept, as the leaf's other rows step and as the strip's earlier repeat has it at (40, 10) and (40,
-12).
+black, that its first column lacks where the book cuts it off, (0, 87) to (0, 89), kept as drawn at the user's word.
+Its slips are put right, at the user's word: the first flower's two outer prongs, (48, 31) and (48, 33), which the
+redrawn chart drops and the book and the next flower have, are put in, red, and the book's third red cross between
+them left out, as the next flower has none; the corner's (11, 99), which the book has and its mirror image (44, 66)
+has in both charts, is put in, black; and the foot's red (8, 93) and black (8, 101), which both charts lack and the
+strip has, at (38, 63) and (46, 63), in each of its repeats, are put in. The herringbone's red at (40, 52) and (40,
+54), which the book leaves white, is kept, as the leaf's other rows step and as the strip's earlier repeat has it at
+(40, 10) and (40, 12).
 
 19d, 72 x 30 cells, is the motto in two lines, red letters whose lower rows are black, three words in the first line
 and two in the second, with a full stop. The redrawn chart draws the second line a row lower than the book does, whose
@@ -1381,15 +1381,15 @@ inside, between black lines, black-framed rosettes with red diamond hearts, one 
 bottom with a red lyre between them. Where the zigzags meet, the corner is its own mirror image about its diagonal.
 The left arm's rosette is mirrored top to bottom, and the bottom arm's two are mirror images about the lyre, each of
 itself, but for two black crosses, (94, 32) and (94, 36), that the bottom arm's last column lacks where the book cuts
-it off, kept as drawn. The two arms are near mirror images only: the bottom rosettes have pairs of red leaves at their
-sides that the left one lacks, and the small black X knots below them are drawn the other way round, 24 pairs of cells
-in all, kept as drawn. Its slips are put right, at the user's word: the black (18, 17), which the redrawn chart drops
-and the book and its mirror image (18, 5) have, is put in, and the stray black just below the bottom zigzag's point at
-(6, 54), which the book does not have and no other point has, is taken out; and of those both charts share, the left
-rosette's (25, 3), (25, 4) and (26, 15) are put in, black, as their mirror images have them, the first bottom
-rosette's heart (43, 31) put in and its (40, 33) taken out, black, as the second rosette has them, and the red (5, 51)
-where the zigzags meet put in, as the bottom zigzag's run has it and the left zigzag's has its mirror image (3, 49). A
-test checks each pattern's repeats and mirrors, as above, and the pieces put in and taken out.
+it off, kept as drawn at the user's word. The two arms are near mirror images only: the bottom rosettes have pairs of
+red leaves at their sides that the left one lacks, and the small black X knots below them are drawn the other way
+round, 24 pairs of cells in all, kept as drawn. Its slips are put right, at the user's word: the black (18, 17), which
+the redrawn chart drops and the book and its mirror image (18, 5) have, is put in, and the stray black just below the
+bottom zigzag's point at (6, 54), which the book does not have and no other point has, is taken out; and of those both
+charts share, the left rosette's (25, 3), (25, 4) and (26, 15) are put in, black, as their mirror images have them,
+the first bottom rosette's heart (43, 31) put in and its (40, 33) taken out, black, as the second rosette has them,
+and the red (5, 51) where the zigzags meet put in, as the bottom zigzag's run has it and the left zigzag's has its
+mirror image (3, 49). A test checks each pattern's repeats and mirrors, as above, and the pieces put in and taken out.
 
 The redrawer's centre marks, frame and web address are left out. Routed, 19a takes 54 threads at a cost of 3178 as the
 test counts it, red 1565 and black 1613; 19b 20 at 1456; 19c 48 at 4225; 19d, region by region, 62 at 1483, red 801
