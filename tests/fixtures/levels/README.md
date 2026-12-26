@@ -5,9 +5,9 @@ twelve runners, each kept as an open repeat in its smallest form, twenty-one mot
 three others and six florets, four Hungarian Gyergyói patterns, imported from the user's pictures (amendment 23), and
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
 of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
-1938, Risunki, and fourteen pages of alphabets from a book of 1899, Shaposhnikov, with the frames that its eleventh
-and twelfth pages set their letters in, each read off a chart. `tests/test_levels.py` routes each one and holds it to
-the cost it had when it was added.
+1938, Risunki, and fifteen pages of alphabets from a book of 1899, Shaposhnikov, with the frames that its eleventh and
+twelfth pages set their letters in, each read off a chart. `tests/test_levels.py` routes each one and holds it to the
+cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
 default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code, Virgo's
@@ -1117,6 +1117,28 @@ times; routed whole, 104 threads at 6146, 14 of them running from one region to 
 symmetry within 47 regions; it warns of 28 seams between copied blocks, 26 in letters and one each in КЛАДЪ and КОГДА,
 that take two or three travel steps, or once a thread break, where one would do.
 
+Page 15's redrawn chart, 815 x 540 pixels, 5 a cell, holds the Cyrillic capitals А to У and Ф to Ѳ in red, followed by
+the red digits 1 to 7; the script Latin capitals A to K, L to T and U to Z in black, with the black digits 8, 9 and 10
+and a red crown beside the last of them; and the red Roman numerals I. to IX., each with its full stop. The Latin
+alphabet has 25 letters again, its ninth named I as on pages 13 and 14. The Cyrillic lines have no Щ, as page 14's
+have no Ш, and there is no back stitch. The redrawn chart shows 162 x 105 of the book's 170 x 120 cells, moved 6
+columns and 6 rows; the book has no ink outside them. Of the 2255 cells that either fills, 1914 agree. Of the 341 that
+do not, one is the A's black cross below; the other 340 are red in the book and white in the redrawn chart, 337 of
+them pale cells beside red strokes, where the book's red spreads about half a cell to either side, and three inked
+nearly as strongly as the strokes: in the 4 at (132, 16), on the right arm of VIII's V at (119, 97), which the other
+four V's do not have, and between the feet of IX's X at (144, 99). The odd places were called out and settled at the
+user's word; in the pattern's coordinates. The A's black cross at (5, 38), which the redrawn chart has and the book
+does not, is taken out, the black being printed with the grid; the three strong red crosses are left out, as the
+redrawn chart has them. The redrawer's centre marks, border and web address are left out, and the pattern is cut at
+the ink, 155 x 100 cells. The 69 letters, digits and the crown come apart without help when the regions are made as
+`split-regions --gap 1` makes them, the Ы's two strokes, the W's two parts and the 10's two digits each one shape; the
+Roman numerals make 9 regions more, each with its full stop and named with it, I. to IX., the names I, V and X being
+the Latin letters'. They are cut by the columns they take, since at gap 1 the stops after IV, V and IX stand apart.
+Routed region by region, the page takes 132 threads at a cost of 5708 as the test counts it, red 2867 and black 2841,
+the thread changing colour twice; routed whole, 124 threads at 5703, 7 of them running from one region to another. The
+router copies routes by symmetry within 17 regions, the crown among them; it warns of four seams between copied
+blocks, two in the Х, one in the К and one in V., that take two to four travel steps where one would do.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
@@ -1136,3 +1158,4 @@ that take two or three travel steps, or once a thread break, where one would do.
 | Shaposhnikov 12 | 159 x 110 | red 1781, black 751 | no | large Latin capitals Q to U and V to Z, with no W, red, their curls red back stitch, each with a black sprig whose stem is black back stitch, a Gothic K under a crown, and the Cyrillic capitals А to П and Р to Ѳ in a block letter, red above and black below, with a full stop; 254 diagonal steps and 269 straight in red back stitch, 16 and 21 in black; without the frames they stand in on the page, which are Shaposhnikov 11c's, from the frames' corner; a region for each letter, the crown and the full stop; the S's lower curl and the И's thin stroke, drawn off the grid, put on it as proposed, at the user's word; 137 threads, each in one region |
 | Shaposhnikov 13 | 154 x 90 | red 1144, black 1127 | no | Cyrillic capitals А to Н in black and О to Ъ in red, the black Ы, Ѣ, Э, Ю, Я and Ѳ, and the Latin capitals A to Z in red and black, 25 letters with I and J one, Y and Z beside the black letters; crosses only; a region for each letter; the С's and the Ф's crosses and the P's empty cell as the book has them, and the ninth Latin letter named I, at the user's word; 148 threads, each in one region |
 | Shaposhnikov 14 | 155 x 101 | red 913, black 1042 | no | Cyrillic capitals А to Р in black and С to Ѳ in red with a full stop, the Fraktur Latin capitals A to Y in black and red with the Z among the black digits 1 to 0, and the saying НЕ НАДОБЕНЪ КЛАДЪ КОГДА ВЪ СЕМЬѢ ЛАДЪ in red over black; crosses only; a region for each letter, digit and the full stop and one for each word of the saying; all as the book, at the user's word; 119 threads, each in one region |
+| Shaposhnikov 15 | 155 x 100 | red 985, black 929 | no | Cyrillic capitals А to Ѳ without Щ and the digits 1 to 7 in red, the script Latin capitals A to Z with the digits 8, 9 and 10 in black, a red crown and the red Roman numerals I. to IX.; crosses only; a region for each letter, digit and the crown and one for each numeral with its full stop; the A's black cross taken out as the book, the book's three strong red crosses left out as the redrawn chart, at the user's word; 132 threads, each in one region |

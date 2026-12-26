@@ -259,6 +259,7 @@ COSTS = {
     "Shaposhnikov_12": {"red": 5990, "black": 2124},
     "Shaposhnikov_13": {"red": 3300, "black": 3375},
     "Shaposhnikov_14": {"red": 2826, "black": 3309},
+    "Shaposhnikov_15": {"red": 2867, "black": 2841},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -423,12 +424,18 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
             [*"АБВГДЕЖЗИІКЛМНОПР", *"СТУФХЦЧЩЪЫѢЭЮЯѲ", "Full stop", *"ABCDEFGHIKLMNOPQRSTUVWXY", *"12345Z67890"]
             + ["НЕ", "НАДОБЕНЪ", "КЛАДЪ", "КОГДА", "ВЪ", "СЕМЬѢ", "ЛАДЪ"],  # the saying by its words
         ),
+        (
+            "Shaposhnikov_15",
+            [*"АБВГДЕЖЗИІКЛМНОПРСТУ", *"ФХЦЧШЪЫЬѢЭЮЯѲ", *"1234567", *"ABCDEFGHIKLMNOPQRSTUVWXYZ"]
+            + ["8", "9", "10", "Crown"]
+            + ["I.", "II.", "III.", "IV.", "V.", "VI.", "VII.", "VIII.", "IX."],  # Roman numerals with their stops
+        ),
     ],
 )
 def test_the_alphabets_are_routed_letter_by_letter(name, expected):
-    """Each Shaposhnikov page has a region for each of its letters and digits, in chart order, for each crown or full
-    stop beside them and for each word of a saying; each thread stitches one region's crosses and back stitches
-    alone, the regions in turn, and no stitch is left for the rest."""
+    """Each Shaposhnikov page has a region for each of its letters, digits and numerals, in chart order, for each
+    crown or full stop beside them and for each word of a saying; each thread stitches one region's crosses and
+    back stitches alone, the regions in turn, and no stitch is left for the rest."""
     project = load(name)
     names = [r.name for r in project.regions]
     assert names == expected
