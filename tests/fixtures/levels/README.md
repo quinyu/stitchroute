@@ -1019,11 +1019,11 @@ pattern's coordinates, the redrawn chart's less 4 each way. Where the E's eye me
 a cell, (148, 19), where the book has only the lines: it is left empty, the stem running on from (148, 19) to (148,
 20) and the eye closing onto it at (148, 20). Where the J's two lower curls cross, (116, 57), the book draws two lines
 crossing and the redrawn chart a cross: the user chose the two diagonals in back stitch, but a cell takes one diagonal
-back stitch, so the cross stays, which looks the same. The redrawer's mark at the left edge is left out. The 26 shapes
-come apart without help when the regions are made as `split-regions --gap 1` makes them. Routed region by region, the
-page takes 108 threads at a cost of 7146 as the test counts it, red 6331 and black 815, the thread changing colour 30
-times; routed whole, 109 threads at 7137, none of them running from one region to another. No letter is symmetric, and
-the router copies no route.
+back stitch, so the cross stays, at the user's word, which looks the same. The redrawer's mark at the left edge is
+left out. The 26 shapes come apart without help when the regions are made as `split-regions --gap 1` makes them.
+Routed region by region, the page takes 108 threads at a cost of 7146 as the test counts it, red 6331 and black 815,
+the thread changing colour 30 times; routed whole, 109 threads at 7137, none of them running from one region to
+another. No letter is symmetric, and the router copies no route.
 
 The frames are black lines of crosses on every 32nd row and column, 31 cells inside. The page's last column of frames,
 round the E, the K and the P, is 32 inside, its line a cell further out, in the book and the redrawn chart alike; the
