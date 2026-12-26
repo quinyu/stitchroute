@@ -3,12 +3,13 @@ signs of the zodiac among them, Hungarian Gyergyói patterns imported from the u
 patterns read off redrawn charts of eleven pages of a book of 1930, five patterns from a book titled Russian Rushnik,
 the Jabberwock, patterns from a book of 1938, Risunki, and alphabets from a book of 1899, Shaposhnikov, with the frames
 of one of its pages, the borders and corners of another and the band, anchor, strip, corner and motto of a third, the
-square, band, corners and motto of a fourth and the corners, band, strip and motto of a fifth, each read off a chart.
+square, band, corners and motto of a fourth, the corners, band, strip and motto of a fifth and the corners, plant,
+border and motto of a sixth, each read off a chart.
 Each routes validly, every stitch once, at no more than it did when it was added; each runner is drawn in its smallest
 form; the mirrored motifs, six florets among them, are found mirrored; mirror lanes lay black on one runner at the least
 it could cost; the alphabets are routed letter by letter; the frames stretch to rows and grids of frames with the book's
 knots; the borders turn their corners true and repeat; the third page's patterns repeat and mirror as it draws them, and
-the fourth's and fifth's as their slips, made whole, mean them to.
+the fourth's, fifth's and sixth's as their slips, made whole, mean them to.
 
 The levels are described in ``fixtures/levels/README.md``.
 """
@@ -284,6 +285,12 @@ COSTS = {
     "Shaposhnikov_19c": {"red": 2765, "black": 1460},
     "Shaposhnikov_19d": {"red": 801, "black": 682},
     "Shaposhnikov_19e": {"red": 2087, "black": 2303},
+    "Shaposhnikov_20a": {"red": 1292, "black": 1748},
+    "Shaposhnikov_20b": {"red": 345, "black": 353},
+    "Shaposhnikov_20c": {"red": 2617, "black": 2068},
+    "Shaposhnikov_20d": {"red": 1249, "black": 822},
+    "Shaposhnikov_20e": {"red": 759, "black": 659},
+    "Shaposhnikov_20f": {"red": 2095, "black": 671, "yellow": 1448},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -468,6 +475,12 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
             "Shaposhnikov_19d",  # the motto, a letter met again numbered
             ["Н", "А", "Х", "О 1", "Р", "О 2", "Ш", "І", "Й", "Ц", "В", "Ѣ", "Т 1", "О 3", "К 1", "Ъ 1"]
             + ["Л 1", "Е 1", "Т 2", "И", "Т 3", "Ъ 2", "М", "О 4", "Т 4", "Ы", "Л 2", "Е 2", "К 2", "Ъ 3", "Full stop"],
+        ),
+        (
+            "Shaposhnikov_20e",  # the motto, a letter met again numbered
+            ["Д", "О 1", "Б 1", "Р", "А 1", "Я", "С 1", "Л 1", "А 2", "В 1", "А 3", "Dash"]
+            + ["Н", "А 4", "И", "Л 2", "У", "Ч", "Ш", "Е 1", "Е 2"]
+            + ["Б 2", "О 2", "Г", "А 5", "Т 1", "С 2", "Т 2", "В 2", "О 3"],
         ),
     ],
 )
@@ -716,3 +729,44 @@ def test_the_patterns_of_page_19_repeat_and_mirror_with_their_slips_made_whole()
     assert len(arms) == 48 and all((8 <= x <= 30 and y <= 24) or (35 <= x <= 53 and 25 <= y) for x, y in arms)
     assert e[(5, 51)] == "red" and (40, 33) not in e
     assert e[(18, 17)] == e[(25, 3)] == e[(25, 4)] == e[(26, 15)] == e[(43, 31)] == "black"
+
+
+def test_the_patterns_of_page_20_repeat_and_mirror_with_their_slips_made_whole():
+    """Shaposhnikov 20a to 20f as page 20 means them, with the user's rulings. 20a, the top left corner: its scroll
+    bands every 7 columns, the hook both charts leave without its cross given it, its diamonds every 20, its arm
+    mirrored top to bottom and its left arm its top arm mirrored about the corner's diagonal. 20c, the right corner:
+    its arm mirrored left to right and, below its cut top, top to bottom, the slips both charts share made whole, and
+    its foot the arm mirrored about the corner's diagonal but where the foot is cut off. 20d, the key border round it:
+    every 24 cells and mirrored about its corner's diagonal. 20e, the motto: the И's stroke one red back stitch. 20f,
+    the bottom left corner: its lattice every 8 cells, the stray yellow taken out, mirrored about its diagonal."""
+
+    def cells(project):
+        return {(c.x, c.y): c.colour_id for c in project.cells}
+
+    def ends(ornament):
+        return frozenset({(ornament.p1.x, ornament.p1.y), (ornament.p2.x, ornament.p2.y)})
+
+    a = cells(load("Shaposhnikov_20a"))
+    for period, rows in ((7, range(9)), (20, range(8, 19)), (7, range(18, 27))):
+        assert all(a.get((x, y)) == a.get((x + period, y)) for x in range(27, 74 - period) for y in rows)
+    assert all(a.get((x, y)) == a.get((x, 26 - y)) for x in range(27, 74) for y in range(27))
+    assert all(a.get((x, y)) == a.get((y, x)) for x in range(44) for y in range(44))
+    assert a[(72, 3)] == a[(72, 23)] == "black"
+    c = cells(load("Shaposhnikov_20c"))
+    assert all(c.get((x, y)) == c.get((100 - x, y)) for x in range(36, 64) for y in range(66))
+    assert all(c.get((x, y)) == c.get((x, 72 - y)) for x in range(35, 64) for y in range(9, 64))
+    assert all(c.get((x, y)) == c.get((x, 160 - y)) for x in range(35) for y in range(66, 94))
+    cut = {(45, 30), (44, 31), (55, 30), (56, 31)}
+    assert {(x, y) for x in range(35, 64) for y in range(30, 94) if c.get((x, y)) != c.get((y - 30, x + 30))} == cut
+    assert all(c[k] == "black" for k in cut) and (43, 11) in c and (41, 20) in c and (57, 4) not in c
+    d = cells(load("Shaposhnikov_20d"))
+    assert all(d.get((x, y)) == d.get((x, y + 24)) for x in range(65, 74) for y in range(71))
+    assert all(d.get((x, y)) == d.get((x + 24, y)) for x in range(41) for y in range(95, 104))
+    assert all(d.get((x, y)) == d.get((y - 30, x + 30)) for x in range(65, 74) for y in range(30, 104))
+    motto = load("Shaposhnikov_20e")
+    assert {(o.colour_id, ends(o)) for o in motto.ornaments} == {("red", frozenset({(12, 22), (11, 23)}))}
+    f = cells(load("Shaposhnikov_20f"))
+    assert all(f.get((x, y)) == f.get((x, y + 8)) for x in range(26) for y in range(20))
+    assert all(f.get((x, y)) == f.get((x + 8, y)) for x in range(26, 66) for y in range(28, 54))
+    assert all(f.get((x, y)) == f.get((53 - y, 53 - x)) for x in range(54) for y in range(54))
+    assert (15, 42) not in f and f[(14, 42)] == "yellow"
