@@ -6,8 +6,8 @@ three others and six florets, four Hungarian Gyergyói patterns, imported from t
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
 of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
 1938, Risunki, and fifteen pages of alphabets from a book of 1899, Shaposhnikov, with the frames that its eleventh and
-twelfth pages set their letters in, the borders and corners of its sixteenth page and the band, anchor, strip, corner
-and motto of its seventeenth, each read off a chart.
+twelfth pages set their letters in, the borders and corners of its sixteenth page, the band, anchor, strip, corner and
+motto of its seventeenth and the square, band, corners and motto of its eighteenth, each read off a chart.
 `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
@@ -1245,6 +1245,75 @@ at 1279, red 697 and black 582, each thread in one region and the thread changin
 17a's routes along its repeats and across its middle strip's half turns, and within 7 of 17e's letters, both А's and
 Н's, the П, the Й and the Я; it warns of no seams.
 
+Page 18's redrawn chart, 820 x 570 pixels, 5 a cell, holds a square, a band, two corners and a motto, in red, black
+and yellow. Each is made a pattern, named by the page's number and a letter in chart order: Shaposhnikov 18a, the
+square at the top left; 18b, the band beside it; 18c, the corner at the bottom right, its arm running up the right
+side; 18d, the motto below the band, БЫЛО БЫ СЧАСТІЕ / А ДНИ ВПЕРЕДИ, if only there were happiness, the days are
+ahead; and 18e, the corner at the bottom left. The cells of both charts were read as on page 17; none of the redrawn
+chart's falls in its second red. Of the 179 cells it leaves undecided inside the redrawer's frame, 151 are cells that
+a diagonal back stitch crosses, 22 are pale cells inside yellow leaves, tinted by the yellow round them and blank in
+the book, 2 are the cells that the И's thin red strokes cross and 4 are the redrawer's centre marks; none has a cross.
+The redrawn chart draws the book's 170 x 120 cells 3 columns to the left and 3 rows higher than the book does. Of the
+5945 cells that either fills, 5505 agree.
+
+The book prints the redrawn chart's red, (166, 54, 52) on average over its 2323 cells, in a full red, (180, 76, 77),
+and none of them pale: the page has one red, DMC 321. Its black, (43, 46, 36), is the book's black, (60, 48, 52), DMC
+310. The redrawn chart's yellow, (224, 202, 30), is a thin black X in each cell in the book, (109, 96, 97) on average
+over its 889 cells, and is made yellow, DMC 743, as on pages 6 and 17. Of the 440 cells that differ, 176 are the
+band's white blocks, taken up below; 157 are blank cells that the book greys where a back stitch crosses them or runs
+along their edge, luminance 77 to 175; 49 are black that the book prints thin, luminance 52 to 81, read as grey, and 3
+yellow read as black; 26 are red beside red strokes, where the book's red spreads, among them 3 where the book prints
+the И's thin strokes; 28 are faint marks read as grey, all but one of luminance 134 or more; and 1 is a yellow cross
+that the book does not have. Four of them, 2 of the red, the darkest grey mark and the yellow cross, are taken up
+below. The odd places were called out and settled at the user's word, all as proposed; in each pattern's coordinates.
+
+18a is cut at the ink, 32 x 32 cells: a red eight-armed star in a red frame, yellow sprigs at the frame's corners and
+the middles of its sides, a black and white checker ring round the frame, and black blocks round the edge outlined in
+black back stitch, 188 steps, 100 diagonal and 88 straight. Its crosses are exactly the same about both diagonals and
+turned half way round, but not mirrored straight or turned a quarter, which the checker ring, an even number of cells
+along each side, cannot be. Its back stitch is the same all eight ways but that both charts lack two pieces: one of
+the eight small chevrons along the edges, at the top right, three steps, (23, 1) to (22, 0) to (21, 1) and (22, 1) to
+(21, 1); and the diagonal at the top left corner, (3, 3) to (4, 4), that the other three corners have. The book has no
+ink at either. Both are put in, at the user's word. 18b, 67 x 31 cells, is a band: along the top and the bottom a red
+line, two rows of red crosses every 3 columns with a white 2 x 2 block between each two, and another red line,
+mirrored top to bottom; between them a black scroll with red flowers, every 38 columns. The book draws each white
+block as one thin black X from corner to corner, which the redrawn chart fills with four black crosses; each is made
+four black diagonal back stitches, its cells blank, 44 blocks and 176 steps, at the user's word. The scroll's second
+repeat lacks three black crosses that the first has, (52, 23), (59, 14) and (66, 17), in both charts; they are put in,
+at the user's word, so that it repeats exactly.
+
+18c is cut at the ink, 63 x 106 cells, an L-shaped corner between black frame lines: an arm down the right, 35 columns
+wide and 106 rows long, and a foot along the bottom, 35 rows deep and 63 columns long. Down the arm's middle run red
+interlace, yellow leaves and red-striped yellow flowers with black curls in back stitch, mirrored left to right every
+26 rows, so the same every 52; down its side lanes, small yellow sprigs every 12 rows; and the foot is the arm
+mirrored about the corner's diagonal, back stitch and all, but for two red crosses where the foot is cut off at its
+left end. Five slips are put right, at the user's word: the yellow cross at (55, 32), which the book does not have and
+the repeat does not want, is taken out, and one at (55, 87), which the book has and the mirror wants, put in; and of
+those that both charts share, the extra yellow cross by the inner lane's last sprig, (32, 66), is taken out, the
+corner leaf's (51, 96), the mirror image of (53, 94), put in, and the curl at the inner corner, which both draw a row
+low and a step short, given the loop of its mirror image in the foot, 6 steps for 5. Its back stitch is 82 steps, 54
+diagonal and 28 straight.
+
+18d, 60 x 23 cells, is the motto in two lines, red letters whose lower rows are black, three in the first line and
+four in the second, without stops; a region for each letter, named after it, those met more than once numbered in
+reading order (Б, Ы, С, А, Д and И 1 and 2, and Е 1 to 3), 24 in all. The letters stand a column apart, so they come
+apart at gap 0, the parts of the Ы's, the И's and the І put together. Each И's thin stroke, drawn across the one blank
+cell between its stems, is a red back stitch across it, (22, 17) to (21, 18) and (54, 17) to (53, 18), as on page 17,
+at the user's word, the cell in its letter's region. 18e is cut at the ink, 83 x 53 cells, an L-shaped corner: an arm
+down the left, 41 columns wide, and one along the bottom, 41 rows deep; along the outer edge a black Greek key every 8
+cells between red lines, and inside black eight-pointed stars about rosettes of red diamonds every 22 cells, with red
+T-sprigs and crosses between them. It is exactly its own mirror image about the corner's diagonal once the corner
+star's two red crosses at (30, 24) and (31, 24), which the book has and the redrawn chart drops, are put in, at the
+user's word. A test checks each pattern's repeats and mirrors, as above, and the pieces put in and taken out.
+
+The redrawer's centre marks, frame and web address are left out. Routed, 18a takes 27 threads at a cost of 1536 as the
+test counts it, red 509, black 855 and yellow 172; 18b 20 at 2579; 18c 79 at 5293; 18d, region by region, 48 at 1154,
+red 613 and black 541, each thread in one region and the thread changing colour 47 times; and 18e 54 at 4803. The
+router copies the routes of 21 of 18a's blocks across its half turn and diagonals, works 18b's lower red line as the
+mirror image of its upper, and copies routes within 7 of 18d's letters, the О, both А's, the Н, both И's and the П; it
+warns of three seams in 18a, two in red and one in yellow, where the symmetry fixed the ports and the seam takes 2 or
+4 travel steps or a thread break where one step would do.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
@@ -1276,3 +1345,8 @@ at 1279, red 697 and black 582, each thread in one region and the thread changin
 | Shaposhnikov 17c | 44 x 108 | red 435, dark red 700, black 137, yellow 462 | no | a strip down the right of red and dark red scrolls, yellow leaves, black sprigs and a red flower, drawn freely and cut to a rectangle, not repeating; its right-edge scroll drawn again 68 rows down but for three cells, as in the book; crosses only; kept as drawn, at the user's word; 63 threads |
 | Shaposhnikov 17d | 103 x 63 | red 438, black 736, yellow 379 | no | a corner: black scrolls up the left with a red flower spray and a black ring round yellow leaves, and along the bottom red flowers, a ring round yellow leaves and black curls every 58 columns, the two units differing in 11 cells as in the book; crosses only; kept as drawn, at the user's word; 41 threads |
 | Shaposhnikov 17e | 68 x 23 | red 214, black 165 | no | the motto СЧАСТЬЮ НЕ ВѢРЬ — БѢДЫ НЕ ПУГАЙСЯ. in two lines, red over black, with a dash and a full stop; a region for each letter, those met more than once numbered, and one each for the dash and the full stop; the Й's breve line and its И's thin stroke one red back stitch each, at the user's word; 54 threads, each in one region |
+| Shaposhnikov 18a | 32 x 32 | red 188, black 150, yellow 44 | no | a square: a red eight-armed star in a red frame with yellow sprigs at its corners and the middles of its sides, a black and white checker ring, and black blocks round the edge outlined in black back stitch, 188 steps, 100 diagonal and 88 straight; its crosses the same about both diagonals and turned half way round, its back stitch all eight ways; a chevron and a corner diagonal that both charts lack put in, at the user's word; the book's thin X yellow, DMC 743; the router copies 21 blocks' routes across the half turn and diagonals and warns of three seams; 27 threads |
+| Shaposhnikov 18b | 67 x 31 | red 424, black 463 | no | a band: red lines along the top and the bottom with white 2 x 2 blocks between red crosses every 3 columns, mirrored top to bottom, about a black scroll with red flowers every 38 columns; each white block one thin black X as the book draws it, four black diagonal back stitches, 44 blocks and 176 steps, and the three black crosses that both charts' second repeat of the scroll lacks put in, at the user's word; the router works the lower red line as the mirror image of the upper; 20 threads |
+| Shaposhnikov 18c | 63 x 106 | red 561, black 536, yellow 845 | no | an L-shaped corner between black frame lines, an arm down the right and a foot along the bottom: red interlace, yellow leaves and red-striped yellow flowers with black curls in back stitch, mirrored left to right every 26 rows, yellow sprigs every 12 rows in the side lanes, and the foot the arm mirrored about the corner's diagonal; 82 back stitch steps, 54 diagonal and 28 straight; a yellow cross that the book does not have taken out and one that it has put in, and of the slips both charts share an extra yellow cross taken out, the corner leaf made whole and the inner corner's curl given its mirror image's loop, at the user's word; 79 threads |
+| Shaposhnikov 18d | 60 x 23 | red 187, black 154 | no | the motto БЫЛО БЫ СЧАСТІЕ / А ДНИ ВПЕРЕДИ in two lines, red over black; a region for each letter, those met more than once numbered; each И's thin stroke one red back stitch across the blank cell between its stems, at the user's word; 48 threads, each in one region |
+| Shaposhnikov 18e | 83 x 53 | red 965, black 1051 | no | an L-shaped corner, an arm down the left and one along the bottom: a black Greek key every 8 cells between red lines along the outer edge, and black eight-pointed stars about rosettes of red diamonds every 22 cells, with red T-sprigs and crosses between them; crosses only; its own mirror image about the corner's diagonal once the corner star's two red crosses that the redrawn chart drops are put in as the book has them, at the user's word; 54 threads |
