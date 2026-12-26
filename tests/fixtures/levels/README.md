@@ -7,7 +7,8 @@ one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of t
 of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
 1938, Risunki, and fifteen pages of alphabets from a book of 1899, Shaposhnikov, with the frames that its eleventh and
 twelfth pages set their letters in, the borders and corners of its sixteenth page, the band, anchor, strip, corner and
-motto of its seventeenth and the square, band, corners and motto of its eighteenth, each read off a chart.
+motto of its seventeenth, the square, band, corners and motto of its eighteenth and the corners, band, strip and motto
+of its nineteenth, each read off a chart.
 `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
@@ -1314,6 +1315,88 @@ mirror image of its upper, and copies routes within 7 of 18d's letters, the О, 
 warns of three seams in 18a, two in red and one in yellow, where the symmetry fixed the ports and the seam takes 2 or
 4 travel steps or a thread break where one step would do.
 
+Page 19's redrawn chart, 840 x 595 pixels, 5 a cell, holds two corners, a band, a strip turning a corner and a motto,
+in red and black. Each is made a pattern, named by the page's number and a letter in chart order: Shaposhnikov 19a,
+the corner at the top left; 19b, the band of bells beside it; 19c, the strip down the right, turning the corner at the
+bottom right; 19d, the motto in the middle, НА ХОРОШІЙ ЦВѢТОКЪ / ЛЕТИТЪ МОТЫЛЕКЪ., onto a fine flower flies the
+butterfly (мотылёк is a small butterfly or a moth); and 19e, the corner at the bottom left. The cells of both charts
+were read as on page 18. Leaving out the redrawer's frame and the web address below the patterns, the redrawn chart
+leaves 22 cells undecided: 19 are red crosses of 19e's bottom zigzag, which the redrawer draws in a duller red than
+the page's other red, as it draws the zigzag's other 5, and which the book prints red, as they are made; 2 are the
+redrawer's centre mark at the top, left out like its other centre marks, one of them a black cell at the left edge;
+and 1 is the cell that the Й's thin red stroke crosses. The redrawn chart draws the book's 170 x 120 cells 1 column to
+the left and 1 row higher than the book does, but for the motto's second line, which it draws a further row lower
+(taken up below). Of the 6181 cells that either fills, the second line compared a row apart, 5320 agree.
+
+The book prints the redrawn chart's red, (165, 54, 53) on average over its 2876 cells, in one full red, (187, 74, 83):
+the page has one red, DMC 321. Its black, (44, 46, 36), is the book's black, (60, 40, 42), DMC 310. The book's red
+plate stands up to a third of a cell to the left of its black and grid, more on the right half of the page, so a
+cell's middle still reads true. Of the 861 cells that differ, 655 are red beside red strokes, where the book's red
+spreads, luminance 141 to 190; 91 are red that the book prints pale, 135 to 155; 63 are black that it prints thin,
+read as grey, 47 to 122; 42 are faint marks read as grey, 24 of them specks of luminance 138 to 173 and 18 on the
+book's heavier tenth grid lines, 164 to 175; and 10 are taken up below: 5 full red crosses where the redrawn chart is
+blank, 2 red crosses that the book lacks, 2 black crosses that the redrawn chart lacks and 1 black cross that the book
+lacks. The odd places were called out and settled at the user's word, all as proposed; in each pattern's coordinates.
+
+19a is cut at the ink, 81 x 46 cells, an L-shaped corner: an arm along the top, 81 columns long and 26 rows deep, and
+one down the left, 46 rows long and 26 columns wide. Along the outer edge runs a black Greek key every 8 cells over a
+line of small red crosses and a red line; inside, black eight-petalled flowers with red hearts and, between them, red
+leaf sprigs on black stems that slant up and down by turns, every 24 cells, so the same every 48; then a red saw-tooth
+edge every 6. The left arm is the top arm mirrored about the corner's diagonal, on which a sprig lies, but for two red
+crosses of the line of small crosses, (3, 45) and (5, 45), that the left arm's last row lacks where the book cuts it
+off, kept as drawn. Two of the key's hooks along the top lack the black cross under their turn, (18, 0) and (26, 0),
+which every other hook along the top has and their mirror images down the left have; the redrawn chart has neither,
+and the book is blank at the first and faintly grey at the second, luminance 158. They are put in, at the user's word.
+19b, 43 x 23 cells, is a band hung from a black line: red flowers in black squares, black arrows hung with red crosses
+and black bells, every 12 columns and mirrored about each motif; it has no odd places.
+
+19c is cut at the ink, 55 x 110 cells, an L-shaped corner: a strip down the right, 27 columns wide, and a foot along
+the bottom, 27 rows deep and 55 columns long, cut short at its left. Between a red line on the strip's inner side and,
+on its outer, a frame of a red line, black dots and another red line, a black stepped meander winds round red
+three-pronged flowers and red herringbone leaves, the same every 42 rows but for (44, 40), where the meander turns
+into the corner. The foot is the strip mirrored about the corner's diagonal but for three crosses, two red and one
+black, that its first column lacks where the book cuts it off, (0, 87) to (0, 89), kept as drawn. Its slips are put
+right, at the user's word: the first flower's two outer prongs, (48, 31) and (48, 33), which the redrawn chart drops
+and the book and the next flower have, are put in, red, and the book's third red cross between them left out, as the
+next flower has none; the corner's (11, 99), which the book has and its mirror image (44, 66) has in both charts, is
+put in, black; and the foot's red (8, 93) and black (8, 101), which both charts lack and the strip has, at (38, 63)
+and (46, 63), in each of its repeats, are put in. The herringbone's red at (40, 52) and (40, 54), which the book
+leaves white, is kept, as the leaf's other rows step and as the strip's earlier repeat has it at (40, 10) and (40,
+12).
+
+19d, 72 x 30 cells, is the motto in two lines, red letters whose lower rows are black, three words in the first line
+and two in the second, with a full stop. The redrawn chart draws the second line a row lower than the book does, whose
+black is printed with its grid; it is set a row higher, as the book has it, at the user's word. A region for each
+letter, named after it, those met more than once numbered in reading order (О and Т 1 to 4, Ъ 1 to 3, and К, Л and Е 1
+and 2), and one for the full stop, 31 in all; the cells are given to the regions by their columns, as Ц's tail touches
+В at a corner. Each И's thin stroke, across the one blank cell between its stems in the third red row, is a red back
+stitch across it, from its top right to its bottom left, as on pages 17 and 18, at the user's word, the cell in its
+letter's region: ХОРОШІЙ's Й, (38, 5) to (37, 6), and ЛЕТИТЪ's И, (18, 25) to (17, 26), whose stroke the redrawn chart
+leaves out and the book tints. НА's А is left open between its legs, as the redrawn chart draws it and as on page 18;
+the book's red there is only its red plate out of register.
+
+19e is cut at the ink, 95 x 55 cells, an L-shaped corner: an arm up the left, cut at its top, and one along the
+bottom, cut at its right end, each 31 cells across. Outside runs a black zigzag with red crosses every 4 cells;
+inside, between black lines, black-framed rosettes with red diamond hearts, one up the left arm and two along the
+bottom with a red lyre between them. Where the zigzags meet, the corner is its own mirror image about its diagonal.
+The left arm's rosette is mirrored top to bottom, and the bottom arm's two are mirror images about the lyre, each of
+itself, but for two black crosses, (94, 32) and (94, 36), that the bottom arm's last column lacks where the book cuts
+it off, kept as drawn. The two arms are near mirror images only: the bottom rosettes have pairs of red leaves at their
+sides that the left one lacks, and the small black X knots below them are drawn the other way round, 24 pairs of cells
+in all, kept as drawn. Its slips are put right, at the user's word: the black (18, 17), which the redrawn chart drops
+and the book and its mirror image (18, 5) have, is put in, and the stray black just below the bottom zigzag's point at
+(6, 54), which the book does not have and no other point has, is taken out; and of those both charts share, the left
+rosette's (25, 3), (25, 4) and (26, 15) are put in, black, as their mirror images have them, the first bottom
+rosette's heart (43, 31) put in and its (40, 33) taken out, black, as the second rosette has them, and the red (5, 51)
+where the zigzags meet put in, as the bottom zigzag's run has it and the left zigzag's has its mirror image (3, 49). A
+test checks each pattern's repeats and mirrors, as above, and the pieces put in and taken out.
+
+The redrawer's centre marks, frame and web address are left out. Routed, 19a takes 54 threads at a cost of 3178 as the
+test counts it, red 1565 and black 1613; 19b 20 at 1456; 19c 48 at 4225; 19d, region by region, 62 at 1483, red 801
+and black 682, each thread in one region and the thread changing colour 59 times; and 19e 49 at 4390. The router
+copies 19b's routes along its 12-column repeat, solving its mirrored blocks on their own, and copies or mirrors routes
+within 10 of 19d's letters, the Н, А, Х, Ш, Й, Ц, И, М and both К's; it warns of no seams.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
@@ -1350,3 +1433,8 @@ warns of three seams in 18a, two in red and one in yellow, where the symmetry fi
 | Shaposhnikov 18c | 63 x 106 | red 561, black 536, yellow 845 | no | an L-shaped corner between black frame lines, an arm down the right and a foot along the bottom: red interlace, yellow leaves and red-striped yellow flowers with black curls in back stitch, mirrored left to right every 26 rows, yellow sprigs every 12 rows in the side lanes, and the foot the arm mirrored about the corner's diagonal; 82 back stitch steps, 54 diagonal and 28 straight; a yellow cross that the book does not have taken out and one that it has put in, and of the slips both charts share an extra yellow cross taken out, the corner leaf made whole and the inner corner's curl given its mirror image's loop, at the user's word; 79 threads |
 | Shaposhnikov 18d | 60 x 23 | red 187, black 154 | no | the motto БЫЛО БЫ СЧАСТІЕ / А ДНИ ВПЕРЕДИ in two lines, red over black; a region for each letter, those met more than once numbered; each И's thin stroke one red back stitch across the blank cell between its stems, at the user's word; 48 threads, each in one region |
 | Shaposhnikov 18e | 83 x 53 | red 965, black 1051 | no | an L-shaped corner, an arm down the left and one along the bottom: a black Greek key every 8 cells between red lines along the outer edge, and black eight-pointed stars about rosettes of red diamonds every 22 cells, with red T-sprigs and crosses between them; crosses only; its own mirror image about the corner's diagonal once the corner star's two red crosses that the redrawn chart drops are put in as the book has them, at the user's word; 54 threads |
+| Shaposhnikov 19a | 81 x 46 | red 631, black 544 | no | an L-shaped corner, an arm along the top and one down the left: a black Greek key every 8 cells over red crosses and a red line, black eight-petalled flowers with red hearts between red leaf sprigs that slant up and down by turns every 24 cells, and a red saw-tooth edge; its left arm its top arm mirrored about the corner's diagonal; the two crosses that both charts lack under the key's hooks put in, at the user's word; crosses only; 54 threads |
+| Shaposhnikov 19b | 43 x 23 | red 128, black 412 | no | a band hung from a black line: red flowers in black squares, black arrows hung with red crosses and black bells, every 12 columns, mirrored about each motif; crosses only; the router copies routes along the repeat; 20 threads |
+| Shaposhnikov 19c | 55 x 110 | red 1201, black 608 | no | an L-shaped corner, a strip down the right and a foot along the bottom: a black stepped meander round red three-pronged flowers and herringbone leaves, every 42 rows, inside red lines and a strip of black dots; the foot the strip mirrored about the corner's diagonal; two red prongs that the redrawn chart drops and a black cross put in as the book has them, and two crosses that both charts' foot lacks put in from the strip, at the user's word; crosses only; 48 threads |
+| Shaposhnikov 19d | 72 x 30 | red 242, black 192 | no | the motto НА ХОРОШІЙ ЦВѢТОКЪ / ЛЕТИТЪ МОТЫЛЕКЪ. in two lines, red over black, with a full stop, its second line a row higher than the redrawn chart has it, as the book prints it, at the user's word; a region for each letter, those met more than once numbered, and one for the full stop, 31 in all; each И's thin stroke a red back stitch, 2 steps; 62 threads, each in one region |
+| Shaposhnikov 19e | 95 x 55 | red 678, black 852 | no | an L-shaped corner, an arm up the left and one along the bottom: a black zigzag with red crosses every 4 cells outside, black-framed rosettes with red diamond hearts inside, and a red lyre between the bottom arm's two; mirrored about the diagonal where the zigzags meet, the arms' rosettes alike but for their leaves and knots; a black cross that the redrawn chart drops put in and a stray one taken out, as the book has them, and the rosettes' and the corner's shared slips made whole, at the user's word; crosses only; 49 threads |

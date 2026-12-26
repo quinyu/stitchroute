@@ -2,13 +2,13 @@
 signs of the zodiac among them, Hungarian Gyergyói patterns imported from the user's pictures (amendment 23), Ukrainian
 patterns read off redrawn charts of eleven pages of a book of 1930, five patterns from a book titled Russian Rushnik,
 the Jabberwock, patterns from a book of 1938, Risunki, and alphabets from a book of 1899, Shaposhnikov, with the frames
-of one of its pages, the borders and corners of another and the band, anchor, strip, corner and motto of a third and the
-square, band, corners and motto of a fourth, each read off a chart. Each routes validly, every stitch once, at no more
-than it did when it was added; each runner is drawn in its smallest form; the mirrored motifs, six florets among them,
-are found mirrored; mirror lanes lay black on one runner at the least it could cost; the alphabets are routed letter by
-letter; the frames stretch to rows and grids of frames with the book's knots; the borders turn their corners true and
-repeat; the third page's patterns repeat and mirror as it draws them, and the fourth's as its slips, made whole, mean
-them to.
+of one of its pages, the borders and corners of another and the band, anchor, strip, corner and motto of a third, the
+square, band, corners and motto of a fourth and the corners, band, strip and motto of a fifth, each read off a chart.
+Each routes validly, every stitch once, at no more than it did when it was added; each runner is drawn in its smallest
+form; the mirrored motifs, six florets among them, are found mirrored; mirror lanes lay black on one runner at the least
+it could cost; the alphabets are routed letter by letter; the frames stretch to rows and grids of frames with the book's
+knots; the borders turn their corners true and repeat; the third page's patterns repeat and mirror as it draws them, and
+the fourth's and fifth's as their slips, made whole, mean them to.
 
 The levels are described in ``fixtures/levels/README.md``.
 """
@@ -279,6 +279,11 @@ COSTS = {
     "Shaposhnikov_18c": {"red": 1530, "black": 1395, "yellow": 2368},
     "Shaposhnikov_18d": {"red": 613, "black": 541},
     "Shaposhnikov_18e": {"red": 2481, "black": 2322},
+    "Shaposhnikov_19a": {"red": 1565, "black": 1613},
+    "Shaposhnikov_19b": {"red": 393, "black": 1063},
+    "Shaposhnikov_19c": {"red": 2765, "black": 1460},
+    "Shaposhnikov_19d": {"red": 801, "black": 682},
+    "Shaposhnikov_19e": {"red": 2087, "black": 2303},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -458,6 +463,11 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
             "Shaposhnikov_18d",  # the motto, a letter met again numbered
             ["Б 1", "Ы 1", "Л", "О", "Б 2", "Ы 2", "С 1", "Ч", "А 1", "С 2", "Т", "І", "Е 1"]
             + ["А 2", "Д 1", "Н", "И 1", "В", "П", "Е 2", "Р", "Е 3", "Д 2", "И 2"],
+        ),
+        (
+            "Shaposhnikov_19d",  # the motto, a letter met again numbered
+            ["Н", "А", "Х", "О 1", "Р", "О 2", "Ш", "І", "Й", "Ц", "В", "Ѣ", "Т 1", "О 3", "К 1", "Ъ 1"]
+            + ["Л 1", "Е 1", "Т 2", "И", "Т 3", "Ъ 2", "М", "О 4", "Т 4", "Ы", "Л 2", "Е 2", "К 2", "Ъ 3", "Full stop"],
         ),
     ],
 )
@@ -648,3 +658,61 @@ def test_the_patterns_of_page_18_repeat_and_mirror_with_their_slips_made_whole()
     assert all(key.get((x, y)) == key.get((x + 8, y)) for x in range(41, 75) for y in range(39, 53))
     assert all(key.get((x, y)) == key.get((52 - y, 52 - x)) for x in range(53) for y in range(53))
     assert key[(30, 24)] == key[(31, 24)] == "red"
+
+
+def test_the_patterns_of_page_19_repeat_and_mirror_with_their_slips_made_whole():
+    """Shaposhnikov 19a to 19e as page 19 means them, with the user's rulings. 19a, the top left corner: its Greek key
+    every 8 columns, with the two crosses both charts lack under its hooks put in, its flowers and sprigs every 24
+    columns, the sprigs turned over, its saw-tooth every 6, and its left arm its top arm mirrored about the corner's
+    diagonal but where the arm is cut off. 19b, the bell band: every 12 columns, mirrored about each motif. 19c, the
+    right strip and corner: down the strip the same every 42 rows but where the corner turns, and its foot the strip
+    mirrored about the corner's diagonal but where the foot is cut off. 19d, the motto: its second line a row higher
+    than the redrawn chart has it, as the book prints it, and each И's stroke one red back stitch. 19e, the bottom left
+    corner: its zigzags every 4 cells and, where they meet, mirrored about the corner's diagonal; each arm's rosettes
+    mirrored as the book means them but where it is cut off; and the two arms' rosettes the same but for their leaves
+    and knots."""
+
+    def cells(project):
+        return {(c.x, c.y): c.colour_id for c in project.cells}
+
+    def ends(ornament):
+        return frozenset({(ornament.p1.x, ornament.p1.y), (ornament.p2.x, ornament.p2.y)})
+
+    a = cells(load("Shaposhnikov_19a"))
+    assert all(a.get((x, y)) == a.get((x + 8, y)) for x in range(8, 73) for y in range(9))
+    assert a[(18, 0)] == a[(26, 0)] == "black"
+    assert all(a.get((x, y)) == a.get((x + 24, 30 - y)) for x in range(27, 57) for y in range(9, 22))
+    assert all(a.get((x, y)) == a.get((x + 6, y)) for x in range(26, 75) for y in range(23, 26))
+    cut = {(45, 3), (45, 5)}
+    assert {(x, y) for x in range(46) for y in range(46) if a.get((x, y)) != a.get((y, x))} == cut | {
+        (y, x) for x, y in cut
+    }
+    b = cells(load("Shaposhnikov_19b"))
+    assert all(b.get((x, y)) == b.get((x + 12, y)) == b.get((42 - x, y)) for x in range(31) for y in range(23))
+    assert all(b.get((x, y)) == b.get((6 - x, y)) for x in range(7) for y in range(23))
+    c = cells(load("Shaposhnikov_19c"))
+    assert {(x, y) for x in range(28, 55) for y in range(41) if c.get((x, y)) != c.get((x, y + 42))} == {(44, 40)}
+    cut = {(32, 55), (33, 55), (34, 55)}
+    assert {(x, y) for x in range(55) for y in range(55, 110) if c.get((x, y)) != c.get((y - 55, x + 55))} == cut | {
+        (y - 55, x + 55) for x, y in cut
+    }
+    assert c[(48, 31)] == c[(48, 33)] == c[(8, 93)] == "red" and c[(11, 99)] == c[(8, 101)] == "black"
+    motto = load("Shaposhnikov_19d")
+    assert sorted({cell.y for cell in motto.cells}) == [0, 1, *range(3, 12), *range(23, 30)]
+    assert {(o.colour_id, ends(o)) for o in motto.ornaments} == {
+        ("red", frozenset({(18, 25), (17, 26)})),
+        ("red", frozenset({(38, 5), (37, 6)})),
+    }
+    corner = load("Shaposhnikov_19e")
+    e = cells(corner)
+    assert corner.height == 55
+    assert all(e.get((x, y)) == e.get((x, y + 4)) for x in range(8) for y in range(42))
+    assert all(e.get((x, y)) == e.get((x + 4, y)) for x in range(8, 91) for y in range(47, 55))
+    assert all(e.get((x, y)) == e.get((54 - y, 54 - x)) for x in range(55) for y in range(46, 55))
+    assert all(e.get((x, y)) == e.get((x, 22 - y)) for x in range(8, 31) for y in range(23))
+    lyre = {(x, y) for x in range(38, 67) for y in range(25, 46) if e.get((x, y)) != e.get((132 - x, y))}
+    assert lyre == {(38, 32), (38, 36)} and (94, 32) not in e and (94, 36) not in e
+    arms = {(x, y) for x in range(55) for y in range(55) if e.get((x, y)) != e.get((54 - y, 54 - x))}
+    assert len(arms) == 48 and all((8 <= x <= 30 and y <= 24) or (35 <= x <= 53 and 25 <= y) for x, y in arms)
+    assert e[(5, 51)] == "red" and (40, 33) not in e
+    assert e[(18, 17)] == e[(25, 3)] == e[(25, 4)] == e[(26, 15)] == e[(43, 31)] == "black"
