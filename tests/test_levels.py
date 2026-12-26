@@ -2,11 +2,12 @@
 signs of the zodiac among them, Hungarian Gyergyói patterns imported from the user's pictures (amendment 23),
 Ukrainian patterns read off redrawn charts of eleven pages of a book of 1930, five patterns from a book titled
 Russian Rushnik, the Jabberwock, patterns from a book of 1938, Risunki, and alphabets from a book of 1899,
-Shaposhnikov, with the frames of one of its pages and the borders and corners of another, each read off a chart. Each
-routes validly, every stitch once, at no more than it did when it was added; each runner is drawn in its smallest
-form; the mirrored motifs, six florets among them, are found mirrored; mirror lanes lay black on one runner at the
-least it could cost; the alphabets are routed letter by letter; the frames stretch to rows and grids of frames with
-the book's knots; the borders turn their corners true and repeat.
+Shaposhnikov, with the frames of one of its pages, the borders and corners of another and the band, anchor, strip,
+corner and motto of a third, each read off a chart. Each routes validly, every stitch once, at no more than it did
+when it was added; each runner is drawn in its smallest form; the mirrored motifs, six florets among them, are found
+mirrored; mirror lanes lay black on one runner at the least it could cost; the alphabets are routed letter by
+letter; the frames stretch to rows and grids of frames with the book's knots; the borders turn their corners true
+and repeat; the third page's patterns repeat and mirror as it draws them.
 
 The levels are described in ``fixtures/levels/README.md``.
 """
@@ -267,6 +268,11 @@ COSTS = {
     "Shaposhnikov_16d": {"red": 2231, "black": 1308},
     "Shaposhnikov_16e": {"red": 489, "black": 469},
     "Shaposhnikov_16f": {"red": 446, "black": 430},
+    "Shaposhnikov_17a": {"red": 1806, "black": 1616},
+    "Shaposhnikov_17b": {"red-dark": 199, "yellow": 685},
+    "Shaposhnikov_17c": {"red": 1423, "red-dark": 1616, "black": 383, "yellow": 1043},
+    "Shaposhnikov_17d": {"red": 1035, "black": 1785, "yellow": 872},
+    "Shaposhnikov_17e": {"red": 697, "black": 582},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -437,11 +443,16 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
             + ["8", "9", "10", "Crown"]
             + ["I.", "II.", "III.", "IV.", "V.", "VI.", "VII.", "VIII.", "IX."],  # Roman numerals with their stops
         ),
+        (
+            "Shaposhnikov_17e",  # the motto, a letter met again numbered
+            ["С 1", "Ч", "А 1", "С 2", "Т", "Ь 1", "Ю", "Н 1", "Е 1", "В", "Ѣ 1", "Р", "Ь 2", "Dash"]
+            + ["Б", "Ѣ 2", "Д", "Ы", "Н 2", "Е 2", "П", "У", "Г", "А 2", "Й", "С 3", "Я", "Full stop"],
+        ),
     ],
 )
 def test_the_alphabets_are_routed_letter_by_letter(name, expected):
     """Each Shaposhnikov page has a region for each of its letters, digits and numerals, in chart order, for each
-    crown or full stop beside them and for each word of a saying; each thread stitches one region's crosses and
+    crown, dash or full stop beside them and for each word of a saying; each thread stitches one region's crosses and
     back stitches alone, the regions in turn, and no stitch is left for the rest."""
     project = load(name)
     names = [r.name for r in project.regions]
@@ -528,3 +539,41 @@ def test_the_borders_of_page_16_turn_their_corners_true_and_repeat():
     chain = {(x, y): k for (x, y), k in cells.items() if 12 <= x <= 27 and y >= 22}
     assert chain == {(40 - x, y): k for (x, y), k in chain.items()}
     assert all(chain.get((x, y)) == chain.get((x, y + 17)) for x in range(12, 28) for y in range(22, 105 - 17))
+
+
+def test_the_patterns_of_page_17_repeat_and_mirror_as_drawn():
+    """Shaposhnikov 17a to 17e as page 17 draws them, with the user's rulings. 17a, the band: flowers along the top
+    every 16 columns, the black cross the redrawn chart drops put back, and mirrored top to bottom; between them a strip
+    every 28 columns, each repeat its own half turn. 17b: the anchor's yellow is its own mirror image, the rope in the
+    second red apart. 17c, the right strip, does not repeat, but the scroll down its right edge, with the sprig and
+    scroll above it, is drawn again 68 rows down but for three cells, as in the book, and its flower is the same turned
+    a quarter or mirrored. 17d, the corner: its bottom arm repeats every 58 columns but for eleven cells, as in the
+    book. 17e, the motto: the Й's breve and its И's stroke one red back stitch each."""
+
+    def cells(name):
+        return {(c.x, c.y): c.colour_id for c in load(name).cells}
+
+    band = cells("Shaposhnikov_17a")
+    assert band[(30, 1)] == "black" and set(band.values()) == {"red", "black"}
+    assert all(band.get((x, y)) == band.get((x + 16, y)) for x in range(65) for y in range(10))
+    assert all(band.get((x, y)) == band.get((x, 41 - y)) for x in range(81) for y in range(42) if not 15 <= y <= 26)
+    assert all(band.get((x, y)) == band.get((x + 28, y)) for x in range(53) for y in range(15, 27))
+    assert all(band.get((x, y)) == band.get((25 - x, 41 - y)) for x in range(26) for y in range(15, 27))
+    anchor = cells("Shaposhnikov_17b")
+    yellow = {c for c, k in anchor.items() if k == "yellow"}
+    assert yellow == {(26 - x, y) for x, y in yellow} and set(anchor.values()) == {"yellow", "red-dark"}
+    strip = cells("Shaposhnikov_17c")
+    scroll = [(x, y) for x in range(18, 44) for y in range(28) if x >= 35 or y < 12]
+    assert {(x, y) for x, y in scroll if strip.get((x, y)) != strip.get((x, y + 68))} == {(41, 8), (42, 8), (37, 17)}
+    flower = {(x, y): k for (x, y), k in strip.items() if abs(x - 27) <= 4 and abs(y - 59) <= 4}
+    assert flower == {(86 - y, 32 + x): k for (x, y), k in flower.items()}
+    assert flower == {(54 - x, y): k for (x, y), k in flower.items()}
+    corner = cells("Shaposhnikov_17d")
+    arm = {(x, y) for x in range(10, 45) for y in range(38, 63) if corner.get((x, y)) != corner.get((x + 58, y))}
+    stroke = {(35, 55), (36, 56), (37, 57), (38, 58)}  # into the first roundel, missing from the second
+    assert arm == stroke | {(17, 54), (18, 51), (26, 50), (30, 58), (27, 60), (28, 61)} | {(37, 43)}
+    motto = load("Shaposhnikov_17e")
+    assert {(o.colour_id, frozenset({(o.p1.x, o.p1.y), (o.p2.x, o.p2.y)})) for o in motto.ornaments} == {
+        ("red", frozenset({(56, 14), (57, 13)})),
+        ("red", frozenset({(56, 18), (55, 19)})),
+    }

@@ -6,13 +6,15 @@ three others and six florets, four Hungarian Gyergyói patterns, imported from t
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
 of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
 1938, Risunki, and fifteen pages of alphabets from a book of 1899, Shaposhnikov, with the frames that its eleventh and
-twelfth pages set their letters in and the borders and corners of its sixteenth page, each read off a chart.
+twelfth pages set their letters in, the borders and corners of its sixteenth page and the band, anchor, strip, corner
+and motto of its seventeenth, each read off a chart.
 `tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
 default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code, Virgo's
 colour change costs 3 (it has one colour, so that changes nothing), gyergyoi 02 is pink-red, Anchor 28, gyergyoi 03
-blue, DMC 30, and Russian Rushnik 5 and the Risunki patterns have colours of their own (see below).
+blue, DMC 30, and Russian Rushnik 5, the Risunki patterns and some of Shaposhnikov's have colours of their own
+(see below).
 
 ## Runners
 
@@ -1183,6 +1185,66 @@ redrawn chart has it, as on page 15. 16c, 16e and 16f are as both charts have th
 others, and copies routes across the diagonals of 16c, 16e and 16f, about which parts of them are mirrored; it warns
 of one seam between copied blocks, in 16a's yellow, that takes two travel steps where one would do.
 
+Page 17's redrawn chart, 825 x 600 pixels, 5 a cell, holds a band, an anchor, a strip, a corner and a motto, in red, a
+second red, black and yellow. Each is made a pattern, named by the page's number and a letter in chart order:
+Shaposhnikov 17a, the band along the top; 17b, the anchor beside it; 17c, the strip down the right; 17d, the corner
+below the band; and 17e, the motto inside the corner, СЧАСТЬЮ НЕ ВѢРЬ — БѢДЫ НЕ ПУГАЙСЯ, don't trust good fortune,
+don't be afraid of misfortune. A cell was read by the mean of its middle 2 x 2 pixels: white where all three channels
+are above 200, yellow where red is above 180, green above 150 and blue under 110, red where red exceeds green by more
+than 40 and is 144 or more, the second red where red exceeds green by more than 30 and is above 90 and at most 136,
+and black where all three are under 90. Of the rest, outside the redrawer's frame, centre marks and web address, 11
+are pale cells inside yellow leaves, tinted by the yellow round them and blank in the book, and 2 are cells that the
+Й's thin red lines cross; none has a cross. The redrawn chart draws the book's 170 x 120 cells 3 columns to the left
+and 2 rows lower than the book does. A book cell was read as paper where its luminance is 190 or more, or 175 or more
+with red exceeding green by under 45; as red where red exceeds green by 40 or more and luminance is 75 or more, full
+red under 135 and pale red from 135; and otherwise as black where flat and dark, luminance under 60 with a spread
+under 25 or under 75 with a spread under 15, the spread being the standard deviation of the luminance of the pixels
+sampled, and as grey where not. Of the 5578 cells that either fills, 5330 agree.
+
+The book prints the redrawn chart's two reds as its full red, (189, 72, 78) on average over the 1831 cells the redrawn
+chart draws in its red, (166, 54, 53), and a pale red, (208, 131, 132), over the 777 it draws in its dark red, (120,
+57, 50): the same cells, the lightness the other way round. The full red is DMC 321, as everywhere; the second is DMC
+498, Red – Dark (#970b2c, Anchor 1005), darker than 321 as the redrawn chart draws it, at the user's word, and is
+called dark red here. The redrawn chart's yellow, (225, 203, 26), is the book's grey stipple, (110, 91, 88), and is
+made yellow, DMC 743, as page 6's grey hatching was. Of the 248 cells that differ, 89 are black that the book prints
+thin, luminance 56 to 105, read as grey, and 6 grey read as black; 59 are red near the line between the book's full
+and pale reds; 64 are pale red beside red strokes, where the book's red spreads, among them the cells the Й's thin
+lines cross; 22 are faint marks read as grey, all but one paler than luminance 135; 2 are cells of the anchor's rope
+that the book prints too pale to tell from grey and 5, 4 of the strip's dark red and 1 of the corner's yellow, too
+pale to tell from the paper; and 1 is taken up below. The odd places were called out and settled at the user's word;
+in each pattern's coordinates.
+
+17a is cut at the ink, 81 x 42 cells: along the top, red flowers between black buds over a black zigzag, every 16
+columns, cut through a bud at each end; a black line and a red; a strip of red scrolls and black slanting bars every
+28 columns, each repeat its own half turn; a red line and a black; and the top strip mirrored. The redrawn chart
+leaves out a black cross at the top of the second whole bud, (30, 1), which the book has, as do the other buds and the
+bud's mirror image at (30, 40); it is put in. 17b, 27 x 41 cells, is a yellow anchor, exactly its own mirror image
+left to right, with a rope in dark red winding round its shank. 17c, 44 x 108 cells, the strip down the right, does
+not repeat: it is a panel of red and dark red scrolls, yellow leaves, black sprigs and a red flower, drawn freely and
+cut to a rectangle, scrolls and a sprig poking in at its left edge; of the 545 crosses in its top 40 rows, only 305
+are matched 68 rows down, where its scroll comes again. That scroll, down its right edge, with the sprig and scroll
+above it, is drawn again 68 rows down but for three cells, (41, 8), (42, 8) and (37, 17), where the book's copies
+differ as the redrawn chart's do; and its flower, within 4 cells of the yellow cross at its heart, (27, 59), is the
+same turned a quarter or mirrored. It is kept as drawn. 17d, 103 x 63 cells, is a corner: up the left, black scrolls
+with a red flower spray and a black ring round yellow leaves; along the bottom, red flowers, a ring round yellow
+leaves and black curls every 58 columns, the second unit cut short at the corner's end. The two units differ in 11
+cells, as in the book: a slanting black stroke of 4 cells into the first ring is missing from the second, 6 black
+crosses on the curls stand in one unit only, and a flower of the first unit has a red cross fewer. It is kept as
+drawn. A test checks 17a's repeats, mirror and half turn, 17b's mirror, 17c's copies and flower, and 17d's 11 cells.
+
+17e, 68 x 23 cells, is the motto in two lines, red letters whose lower three rows are black, a red dash after the
+first line and a black full stop after the second; a region for each letter, named after it, those met more than once
+numbered in reading order (С 1 to С 3, and А, Е, Н, Ь and Ѣ 1 and 2), one for the dash and one for the full stop, 28
+in all. The letters stand a column apart, so they come apart at gap 0, the Ы's two strokes put together. The Й's
+breve, a red cross with a short red line beside it, keeps the cross and makes the line a red back stitch across the
+cell beside it, (56, 14) to (57, 13); its И's thin stroke, which runs two rows down for each column across, is a red
+back stitch across the one blank cell it crosses, (55, 18), from (56, 18) to (55, 19), at the user's word. The
+redrawer's centre marks, frame and web address are left out. Routed, 17a takes 38 threads at a cost of 3422 as the
+test counts it, red 1806 and black 1616; 17b 6 at 884; 17c 63 at 4465; 17d 41 at 3692; and 17e, region by region, 54
+at 1279, red 697 and black 582, each thread in one region and the thread changing colour 51 times. The router copies
+17a's routes along its repeats and across its middle strip's half turns, and within 7 of 17e's letters, both А's and
+Н's, the П, the Й and the Я; it warns of no seams.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
@@ -1209,3 +1271,8 @@ of one seam between copied blocks, in 16a's yellow, that takes two travel steps 
 | Shaposhnikov 16d | 31 x 105 | red 805, black 432 | no | the corner of a border along the top and down the right: a chain of black diamonds and red petals, every 17 rows, between strips of red and black every 6, cut by the page; crosses only; the six red crosses of a row of petals that the redrawn chart drops put in as the book has them, and a black cross that both charts have, against the corner's mirror and the chain's, taken out, at the user's word; 34 threads |
 | Shaposhnikov 16e | 39 x 39 | red 200, black 218 | no | a corner: black scrolls from the top left to the bottom right about red flowers, more red flowers in the bottom left; crosses only; parts mirrored about its diagonal; 11 threads |
 | Shaposhnikov 16f | 40 x 40 | red 196, black 198 | no | a corner: a black scroll from the bottom left to the top right with two black rings about red flowers, and red flowers in the bottom right; crosses only; parts mirrored about its diagonal; 8 threads |
+| Shaposhnikov 17a | 81 x 42 | red 744, black 667 | no | a band: red flowers between black buds over a black zigzag, every 16 columns, mirrored top to bottom about a strip of red scrolls and black slanting bars every 28 columns, each repeat its own half turn; crosses only; the black cross the redrawn chart drops from a bud put in as the book has it, at the user's word; 38 threads |
+| Shaposhnikov 17b | 27 x 41 | dark red (DMC 498) 77, yellow 338 | no | a yellow anchor, its own mirror image left to right, with a rope in dark red winding round its shank; crosses only; the book's pale red dark red, DMC 498, and its grey yellow, DMC 743, at the user's word; 6 threads |
+| Shaposhnikov 17c | 44 x 108 | red 435, dark red 700, black 137, yellow 462 | no | a strip down the right of red and dark red scrolls, yellow leaves, black sprigs and a red flower, drawn freely and cut to a rectangle, not repeating; its right-edge scroll drawn again 68 rows down but for three cells, as in the book; crosses only; kept as drawn, at the user's word; 63 threads |
+| Shaposhnikov 17d | 103 x 63 | red 438, black 736, yellow 379 | no | a corner: black scrolls up the left with a red flower spray and a black ring round yellow leaves, and along the bottom red flowers, a ring round yellow leaves and black curls every 58 columns, the two units differing in 11 cells as in the book; crosses only; kept as drawn, at the user's word; 41 threads |
+| Shaposhnikov 17e | 68 x 23 | red 214, black 165 | no | the motto СЧАСТЬЮ НЕ ВѢРЬ — БѢДЫ НЕ ПУГАЙСЯ. in two lines, red over black, with a dash and a full stop; a region for each letter, those met more than once numbered, and one each for the dash and the full stop; the Й's breve line and its И's thin stroke one red back stitch each, at the user's word; 54 threads, each in one region |
