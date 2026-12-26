@@ -257,6 +257,7 @@ COSTS = {
     "Shaposhnikov_11b": {"black": 1116},
     "Shaposhnikov_11c": {"black": 2661},
     "Shaposhnikov_12": {"red": 5990, "black": 2124},
+    "Shaposhnikov_13": {"red": 3300, "black": 3375},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -415,6 +416,7 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
         ("Shaposhnikov_10", [*"ХЦЧШѢ", "Anchor 1", *"ЭЮЯ", "Anchor 2", *"1234567890"]),
         ("Shaposhnikov_11", [*"ABCDEFGHJKLMNOP", *"1234567890", "Full stop"]),  # Latin capitals, no I
         ("Shaposhnikov_12", [*"QRSTUVXYZ", "Crown", "Gothic K", *"АБВГДЕЖЗІИКЛМНОП", *"РСТУФХЦЧШЪѢЭЮЯѲ", "Full stop"]),
+        ("Shaposhnikov_13", [*"АБВГДЕЖЗИІКЛМН", *"ОПРСТУФХЦЧШЩЪ", "Y", *"ЫѢЭЮЯѲ", "Z", *"ABCDEFGHIKLMNOPQRSTUVWX"]),
     ],
 )
 def test_the_alphabets_are_routed_letter_by_letter(name, expected):
