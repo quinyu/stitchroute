@@ -256,6 +256,7 @@ COSTS = {
     "Shaposhnikov_11a": {"black": 289},
     "Shaposhnikov_11b": {"black": 1116},
     "Shaposhnikov_11c": {"black": 2661},
+    "Shaposhnikov_12": {"red": 5990, "black": 2124},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -413,6 +414,7 @@ def test_black_on_runner_15_is_laid_at_two_a_cross_in_mirror_lanes():
         ("Shaposhnikov_9", [*"ЛМНОПРСТУФ", *(f"Crown {n}" for n in range(1, 4))]),
         ("Shaposhnikov_10", [*"ХЦЧШѢ", "Anchor 1", *"ЭЮЯ", "Anchor 2", *"1234567890"]),
         ("Shaposhnikov_11", [*"ABCDEFGHJKLMNOP", *"1234567890", "Full stop"]),  # Latin capitals, no I
+        ("Shaposhnikov_12", [*"QRSTUVXYZ", "Crown", "Gothic K", *"АБВГДЕЖЗІИКЛМНОП", *"РСТУФХЦЧШЪѢЭЮЯѲ", "Full stop"]),
     ],
 )
 def test_the_alphabets_are_routed_letter_by_letter(name, expected):
@@ -462,11 +464,12 @@ def frame_cells(across: int, down: int) -> set[tuple[int, int]]:
         ("Shaposhnikov_11c", {ACROSS: 1, DOWN: 1}, (2, 2)),
         ("Shaposhnikov_11c", None, (5, 3)),  # as saved: the page's grid
         ("Shaposhnikov_11c", {ACROSS: 2, DOWN: 5}, (3, 6)),
+        ("Shaposhnikov_11c", {ACROSS: 4, DOWN: 1}, (5, 2)),  # page 12's grid
     ],
 )
 def test_the_frames_stretch_to_rows_and_grids_with_the_books_knots(name, copies, frames):
-    """Page 11's frames: one frame, and a row and a grid of them that open repeats stretch to any length, the corners
-    staying corners, the edges' meetings T's and the inner ones rings."""
+    """Page 11's frames, and page 12's: one frame, and a row and a grid of them that open repeats stretch to any
+    length, the corners staying corners, the edges' meetings T's and the inner ones rings."""
     project = load(name)
     assert [r.axis for r in project.stretches] == [ACROSS, DOWN][: len(project.stretches)]
     assert all((r.kind, r.start, r.end) == (CLEAN, 32, 96) for r in project.stretches)
