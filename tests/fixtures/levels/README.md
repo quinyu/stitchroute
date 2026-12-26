@@ -6,8 +6,8 @@ three others and six florets, four Hungarian Gyergyói patterns, imported from t
 one hundred and sixteen Ukrainian patterns from a book of 1930, thirty-five of them letters, read off redrawn charts
 of eleven of its pages, five patterns from a book titled Russian Rushnik, the Jabberwock, patterns from a book of
 1938, Risunki, and fifteen pages of alphabets from a book of 1899, Shaposhnikov, with the frames that its eleventh and
-twelfth pages set their letters in, each read off a chart. `tests/test_levels.py` routes each one and holds it to the
-cost it had when it was added.
+twelfth pages set their letters in and the borders and corners of its sixteenth page, each read off a chart.
+`tests/test_levels.py` routes each one and holds it to the cost it had when it was added.
 
 All are black (#1a1a1a, DMC 310, Anchor 403) and red (#bd1136, DMC 321, Anchor 47) on 14-count fabric, routed with the
 default settings, except that runner 5 keeps travel to 2 cells, motif 2's red is #ff1500 with no floss code, Virgo's
@@ -1139,6 +1139,50 @@ the thread changing colour twice; routed whole, 124 threads at 5703, 7 of them r
 router copies routes by symmetry within 17 regions, the crown among them; it warns of four seams between copied
 blocks, two in the Х, one in the К and one in V., that take two to four travel steps where one would do.
 
+Page 16's redrawn chart, 850 x 590 pixels, 5 a cell, holds two borders and four corners in red, black and yellow round
+an alphabet of tall, interlaced letters, which is left out at the user's word, being too calligraphic to be of use.
+Each border and corner is made a pattern, named by the page's number and a letter in chart order: Shaposhnikov 16a,
+the corner of a border along the top and down the left; 16b and 16c, the top left and top right corners; 16d, the
+corner of a border along the top and down the right; and 16e and 16f, the bottom left and bottom right corners. A cell
+was read by the mean of its middle 2 x 2 pixels: white where all three channels are above 200, yellow where red is
+above 180, green above 150 and blue under 110, red where red is above 110, green under 130 and red exceeds green by
+more than 45, and black where all three are under 90; the rest, in the left border the 188 cells whose middles its
+diagonal back stitches cross and the like in the alphabet, were read as having no cross. The left border's black back
+stitch is drawn 1 pixel wide along the grid lines and the cells' diagonals; a cell edge or diagonal was read where all
+4 of the pixels along it are dark (luminance under 100, red exceeding green by under 40), outside black crosses: 415
+of them, 227 straight and 188 diagonal, each on a line of the book's. The redrawn chart draws the book's 170 x 120
+cells a row higher than the book does, and the book has no ink outside what it shows. Of the 5237 cells that either
+fills with a cross, yellow counted, 5047 agree. Of the 190 that do not, 71 are in the alphabet; of the rest, 44 are
+cells of the left border whose middles its diagonal back stitches cross, dark in the book, 48 are its yellow, which
+the book prints as a pale pink stipple, read as red in 32 cells where it is thick and as white in 16, and which is
+made yellow, DMC 743, as page 6's hatching was, 15 are pale red cells beside red strokes, where the book's red
+spreads, and 12 are taken up below. The odd places were called out and settled at the user's word; in each pattern's
+coordinates.
+
+16a is cut at the ink, 36 x 106 cells. Down the left, between double frame lines, black and red outside and red and
+black inside, the red dotted, a large motif, a black back-stitched snowflake with a yellow heart of 2 x 2 in a ring of
+red, and a smaller one, four black back-stitched arrows pointing at a yellow ring between four red blocks, take turns
+every 30 rows, crosses and back stitch alike, the page cutting off the foot of the last large motif; along the top run
+the corner's large motif and one small one, the frame lines going two cells on. Inside its outer lines the top band
+had 1 blank row where the other sides have 2: at the user's word the three outer lines along the top are moved up a
+row, and the dots of the top's dotted line a cell along with them, so that the corner is its own mirror image about
+its diagonal, crosses and back stitch, as far as the top arm reaches, as its inner corner and its motifs already were;
+the dotted red line now runs 4 cells from the corner each way. 16d is cut at the ink, 31 x 105 cells: down the right,
+a chain of black diamonds and red petals, every 17 rows, between strips of red and black every 6, the page cutting it
+where two diamonds meet; along the top, the same border turned, cut 10 columns out. Its chain mirrors left to right
+and top to bottom and its corner is its own mirror image about its diagonal, but that the redrawn chart drops six red
+crosses of a row of petals, (17, 85) to (19, 85) and (21, 85) to (23, 85), which the book and every other repeat have,
+and that both charts have a black cross at (15, 21) whose mirror images and repeats are white: the six red crosses are
+put in and the black one taken out. A test checks both corners and both repeats. In 16b the book has five black
+crosses at the end of the top curl, (19, 3) to (20, 5), that the redrawn chart leaves white; the black being printed
+with the grid, they are put in, and the book's red cross at (8, 13), beside the flower's stem, is left out, as the
+redrawn chart has it, as on page 15. 16c, 16e and 16f are as both charts have them, 37, 39 and 40 cells square, and
+16b is 38. The redrawer's centre marks, border and web address are left out. Routed, 16a takes 65 threads at a cost of
+4201 as the test counts it, red 1914, black 2097 and yellow 190; 16b takes 4 at 906, 16c 11 at 923, 16d 34 at 3539,
+16e 11 at 958 and 16f 8 at 876. The router works parts of 16a's red and yellow and of 16d's red as mirror images of
+others, and copies routes across the diagonals of 16c, 16e and 16f, about which parts of them are mirrored; it warns
+of one seam between copied blocks, in 16a's yellow, that takes two travel steps where one would do.
+
 | Pattern | Canvas | Crosses | Mirrored | Notes |
 |---|---|---|---|---|
 | Shaposhnikov 1 | 162 x 114 | red 3715 | no | an alphabet of 28 capitals in the old spelling, А to Я in four lines: stems two crosses wide with split serifs, small plus-shaped crosses and bars inside the letters, tails below Д, Ц and Щ; a region for each letter, named after it, in chart order; the redrawn chart's slips in the О, К, Т and the Щ's tail put right as the book has them, and the Ж's lower left odd cross white, at the user's word; 186 threads, each in one letter |
@@ -1159,3 +1203,9 @@ blocks, two in the Х, one in the К and one in V., that take two to four travel
 | Shaposhnikov 13 | 154 x 90 | red 1144, black 1127 | no | Cyrillic capitals А to Н in black and О to Ъ in red, the black Ы, Ѣ, Э, Ю, Я and Ѳ, and the Latin capitals A to Z in red and black, 25 letters with I and J one, Y and Z beside the black letters; crosses only; a region for each letter; the С's and the Ф's crosses and the P's empty cell as the book has them, and the ninth Latin letter named I, at the user's word; 148 threads, each in one region |
 | Shaposhnikov 14 | 155 x 101 | red 913, black 1042 | no | Cyrillic capitals А to Р in black and С to Ѳ in red with a full stop, the Fraktur Latin capitals A to Y in black and red with the Z among the black digits 1 to 0, and the saying НЕ НАДОБЕНЪ КЛАДЪ КОГДА ВЪ СЕМЬѢ ЛАДЪ in red over black; crosses only; a region for each letter, digit and the full stop and one for each word of the saying; all as the book, at the user's word; 119 threads, each in one region |
 | Shaposhnikov 15 | 155 x 100 | red 985, black 929 | no | Cyrillic capitals А to Ѳ without Щ and the digits 1 to 7 in red, the script Latin capitals A to Z with the digits 8, 9 and 10 in black, a red crown and the red Roman numerals I. to IX.; crosses only; a region for each letter, digit and the crown and one for each numeral with its full stop; the A's black cross taken out as the book, the book's three strong red crosses left out as the redrawn chart, at the user's word; 132 threads, each in one region |
+| Shaposhnikov 16a | 36 x 106 | red 703, black 472, yellow 48 | no | the corner of a border along the top and down the left, between double frame lines with dotted red: black back-stitched snowflakes with yellow hearts in rings of red and black back-stitched arrows pointing at yellow rings between red blocks, taking turns every 30 rows, cut by the page; 415 black back stitches, 227 straight and 188 diagonal; the book's pale pink yellow, DMC 743; the outer lines along the top moved up a row and their dots a cell along, so that the top band has 2 blank rows like the other sides and the corner is its own mirror image, at the user's word; 65 threads |
+| Shaposhnikov 16b | 38 x 38 | red 160, black 269 | no | a corner: a red flower in the top left, black scrolls along the top and down the left and a red sprig between them on the diagonal; crosses only; the book's five black crosses at the end of the top curl put in and its red cross beside the flower's stem left out, at the user's word; 4 threads |
+| Shaposhnikov 16c | 37 x 37 | red 171, black 233 | no | a corner: a red flower in the top right with black scrolls along the top and down the right; crosses only; parts mirrored about its diagonal; 11 threads |
+| Shaposhnikov 16d | 31 x 105 | red 805, black 432 | no | the corner of a border along the top and down the right: a chain of black diamonds and red petals, every 17 rows, between strips of red and black every 6, cut by the page; crosses only; the six red crosses of a row of petals that the redrawn chart drops put in as the book has them, and a black cross that both charts have, against the corner's mirror and the chain's, taken out, at the user's word; 34 threads |
+| Shaposhnikov 16e | 39 x 39 | red 200, black 218 | no | a corner: black scrolls from the top left to the bottom right about red flowers, more red flowers in the bottom left; crosses only; parts mirrored about its diagonal; 11 threads |
+| Shaposhnikov 16f | 40 x 40 | red 196, black 198 | no | a corner: a black scroll from the bottom left to the top right with two black rings about red flowers, and red flowers in the bottom right; crosses only; parts mirrored about its diagonal; 8 threads |

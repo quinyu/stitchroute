@@ -2,10 +2,11 @@
 signs of the zodiac among them, Hungarian Gyergyói patterns imported from the user's pictures (amendment 23),
 Ukrainian patterns read off redrawn charts of eleven pages of a book of 1930, five patterns from a book titled
 Russian Rushnik, the Jabberwock, patterns from a book of 1938, Risunki, and alphabets from a book of 1899,
-Shaposhnikov, with the frames of one of its pages, each read off a chart. Each routes validly, every stitch once, at no
-more than it did when it was added; each runner is drawn in its smallest form; the mirrored motifs, six florets among
-them, are found mirrored; mirror lanes lay black on one runner at the least it could cost; the alphabets are routed
-letter by letter; the frames stretch to rows and grids of frames with the book's knots.
+Shaposhnikov, with the frames of one of its pages and the borders and corners of another, each read off a chart. Each
+routes validly, every stitch once, at no more than it did when it was added; each runner is drawn in its smallest
+form; the mirrored motifs, six florets among them, are found mirrored; mirror lanes lay black on one runner at the
+least it could cost; the alphabets are routed letter by letter; the frames stretch to rows and grids of frames with
+the book's knots; the borders turn their corners true and repeat.
 
 The levels are described in ``fixtures/levels/README.md``.
 """
@@ -260,6 +261,12 @@ COSTS = {
     "Shaposhnikov_13": {"red": 3300, "black": 3375},
     "Shaposhnikov_14": {"red": 2826, "black": 3309},
     "Shaposhnikov_15": {"red": 2867, "black": 2841},
+    "Shaposhnikov_16a": {"red": 1914, "black": 2097, "yellow": 190},
+    "Shaposhnikov_16b": {"red": 359, "black": 547},
+    "Shaposhnikov_16c": {"red": 396, "black": 527},
+    "Shaposhnikov_16d": {"red": 2231, "black": 1308},
+    "Shaposhnikov_16e": {"red": 489, "black": 469},
+    "Shaposhnikov_16f": {"red": 446, "black": 430},
     "gyergyoi_01": {"black": 6079},
     "gyergyoi_02": {"carnation-med-dk": 11376},
     "gyergyoi_03": {"blueberry-medium-light": 5127},
@@ -493,3 +500,31 @@ def test_the_frames_stretch_to_rows_and_grids_with_the_books_knots(name, copies,
     assert (stitched.width, stitched.height) == (32 * across + 1, 32 * down + 1)
     assert {c.position for c in stitched.cells} == frame_cells(across, down)
     assert {c.colour_id for c in stitched.cells} == {"black"} and not stitched.ornaments
+
+
+def test_the_borders_of_page_16_turn_their_corners_true_and_repeat():
+    """Shaposhnikov 16a and 16d, page 16's two borders, as set at the user's word: 16a's corner is its own mirror image
+    about its diagonal, crosses and back stitch, as far as its short top arm reaches, its top lines moved up a row for
+    that, and its left arm repeats every 30 rows; 16d's corner is its own mirror image about its diagonal, and its
+    chain of diamonds mirrors left to right and repeats every 17 rows, the row the redrawn chart drops put back."""
+    a = load("Shaposhnikov_16a")
+    cells = {(c.x, c.y): c.colour_id for c in a.cells}
+    sts = {frozenset({(o.p1.x, o.p1.y), (o.p2.x, o.p2.y)}) for o in a.ornaments}
+    assert (a.width, a.height) == (36, 106) and len(sts) == 415
+    assert {(x, y): k for (x, y), k in cells.items() if x < 35 and y < 35} == {
+        (y, x): k for (x, y), k in cells.items() if x < 35 and y < 35
+    }
+    near = {s for s in sts if all(x < 35 and y < 35 for x, y in s)}
+    assert near == {frozenset((y, x) for x, y in s) for s in near}
+    assert all(cells.get((x, y)) == cells.get((x, y + 30)) for x in range(24) for y in range(24, 76))
+    assert {s for s in sts if min(y for _, y in s) >= 24 and max(y for _, y in s) <= 76} == {
+        frozenset((x, y - 30) for x, y in s) for s in sts if min(y for _, y in s) >= 54
+    }
+    d = load("Shaposhnikov_16d")
+    cells = {(c.x, c.y): c.colour_id for c in d.cells}
+    assert (d.width, d.height) == (31, 105) and not d.ornaments
+    corner = {(x, y): k for (x, y), k in cells.items() if x >= 4 and y <= 26}  # the top arm cut at the page's edge
+    assert corner == {(30 - y, 30 - x): k for (x, y), k in corner.items()}
+    chain = {(x, y): k for (x, y), k in cells.items() if 12 <= x <= 27 and y >= 22}
+    assert chain == {(40 - x, y): k for (x, y), k in chain.items()}
+    assert all(chain.get((x, y)) == chain.get((x, y + 17)) for x in range(12, 28) for y in range(22, 105 - 17))
