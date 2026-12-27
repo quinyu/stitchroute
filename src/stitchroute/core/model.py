@@ -787,6 +787,7 @@ class Project:
         self._name = _require_text(name, "project name")
         self._colours: dict[str, Colour] = {}  # insertion order is palette order
         self._cells: dict[tuple[int, int], Cell] = {}
+        self._sorted_cells: tuple[Cell, ...] | None = None  # :attr:`cells`, until a cross is placed or removed
         self._ornaments: dict[HolePair, Ornament] = {}
         self._ornament_ids: dict[str, HolePair] = {}
         self._symmetry: SymmetryInfo | None = None
@@ -1052,7 +1053,9 @@ class Project:
     @property
     def cells(self) -> tuple[Cell, ...]:
         """All full crosses in canonical (row-major) order."""
-        return tuple(sorted(self._cells.values(), key=lambda c: c.key))
+        if self._sorted_cells is None:
+            self._sorted_cells = tuple(sorted(self._cells.values(), key=lambda c: c.key))
+        return self._sorted_cells
 
     def cell_at(self, x: int, y: int) -> Cell | None:
         return self._cells.get((x, y))
@@ -1070,6 +1073,7 @@ class Project:
                 f"cell ({x}, {y}) holds diagonal ornament {names}; remove it before placing a full cross there"
             )
         self._cells[(x, y)] = cell
+        self._sorted_cells = None
         self._pattern_changed()
         return cell
 
@@ -1077,6 +1081,7 @@ class Project:
         """Remove the full cross at ``(x, y)``, returning it (or ``None``)."""
         removed = self._cells.pop((x, y), None)
         if removed is not None:
+            self._sorted_cells = None
             self._pattern_changed()
         return removed
 

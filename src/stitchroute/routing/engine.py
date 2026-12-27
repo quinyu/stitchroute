@@ -113,10 +113,12 @@ def outline_precedence(
     colour's; if all of them are of later colours, a warning is reported and
     the ornament does not wait.
     """
+    block_of = {cell: block.id for block in cross_blocks for cell in block.cells}
+    if not any(b.ornament is not None and b.ornament.kind is OrnamentKind.ORTHOGONAL for b in ornament_blocks):
+        return Precedence({}, block_of), []  # no outline ornament: nothing waits
     used = colours_in_use(project)
     earlier = frozenset(used[: used.index(colour_id)])
     crosses = {cell.position: cell.colour_id for cell in project.cells}
-    block_of = {cell: block.id for block in cross_blocks for cell in block.cells}
     support = {}
     diagnostics: list[Diagnostic] = []
     for block in ornament_blocks:

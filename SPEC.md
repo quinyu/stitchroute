@@ -2384,3 +2384,33 @@ Implementation choices made for amendment 28 (to confirm):
   its warning, the route file's version 4, a selection's route; the selection shapes (rectangle, brush, lasso, shape
   with its gap and closed-in cells, the line order, names); the command line; the selection tools, the regions
   panel, Route selection and the thread list by region in the editor.
+
+### Amendment 29: faster routing on big charts
+
+Ruling (from the user), after a picture chart of 131 x 87 cells in 69 colours was tried: "use that to look into the
+possible optimisations, and how much rewriting it would need to actually execute that last pic", then, of the four
+changes found that leave every route as it was, "Commit the speed-ups".
+
+Implementation choices made for amendment 29 (to confirm):
+
+- `Project.cells` keeps its sorted crosses until one is placed, repainted or removed; they were sorted afresh on
+  every call, about a sixth of the routing time on a big chart.
+- The translation search rules more out before it checks one in full: eight more anchor tokens each way, and the
+  two-period rule on the eight tokens nearest the middle of the box, which also bounds the shifts no anchor
+  constrains to about half the box. Each is a condition `TokenSet.translation_holds` checks anyway, so what is found
+  is the same. On the picture chart tiled 3 x 3, the search checked 756,234 shifts in full; it now checks none.
+- The block order's cost tables (2-opt, or-opt, moving threads) are filled from the holes each bounded search
+  reaches; every other entry is a thread break, as it was priced before.
+- `outline_precedence` returns at once for a colour with no straight ornament: nothing waits.
+- Routes: all 267 fixture patterns, stretched as the tests stretch them, route byte for byte as before. Times, on a
+  machine whose runs vary by about 15%: the picture chart's full crosses (with the palette limit lifted for the
+  trial) 4.1 s to 2.1-2.4 s; tiled 2 x 2, 17.7 s to 10.1-11.0 s; tiled 3 x 3 (97,677 crosses), 68.8 s to
+  25.9-29.1 s. The fixtures together, 210 s to 163-189 s; Russian Rushnik 3, 35.2 s to 24.2-28.7 s; Shaposhnikov 4,
+  17.0 s to 9.2-10.9 s. The test suite's time did not change measurably (5 min 57 s before; 6 min 9 s and 6 min
+  53 s after): its patterns are mostly small.
+- Not yet: the block and thread orders are O(n^2) a step, and the ornament placer rebuilds its tables after each
+  move; making those incremental, or 2-opt work from near neighbours only, could change routes.
+- Tests: the kept crosses after placing, repainting and removing; a cost row priced entry by entry as before, some
+  entries sharing a hole; a colour with no straight ornament waiting for nothing; the translation search against
+  brute force on motifs laid on a lattice of two periods, cut to a window, with strays; a field with nothing
+  repeated leaving no translation to check.

@@ -51,6 +51,7 @@ amendment 25), and is then no longer re-solved.
 from __future__ import annotations
 
 import dataclasses
+import heapq
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from math import gcd
@@ -484,20 +485,39 @@ class TokenSet:
         return pairs
 
 
+#: Anchors, each way, besides the first two (see :func:`_translation_candidates`).
+EXTRA_ANCHORS = 8
+#: Tokens nearest the middle of the box whose two-period rule bounds the translations.
+CENTRAL_TOKENS = 8
+
+
 def _translation_candidates(tokens: TokenSet) -> list[tuple[int, int]]:
     """Every translation that can hold, by ``tx + ty``, then ``ty``, then ``tx``.
 
     Candidates are pruned with two anchor tokens: if anchor ``a`` shifted by
     ``T`` lies in the box, it must land on a token of its class, so ``T`` is
     one of the offsets from ``a`` to those tokens; likewise backwards for
-    anchor ``b``. Only translations no anchor rules out are left.
+    anchor ``b``. :data:`EXTRA_ANCHORS` more each way, the next in the same
+    order, prune the same way. The two-period rule prunes too: each of the
+    :data:`CENTRAL_TOKENS` tokens nearest the middle must stay in the box
+    shifted one way or the other, so no translation reaches much past half
+    the box. Only translations none of them rules out are left; each rule is
+    one :meth:`TokenSet.translation_holds` checks, so the result is the same.
     """
     x0, y0, x1, y1 = tokens.box
     width, height = x1 - x0, y1 - y0
     extents = {t: _extent(t) for t in tokens.tokens}
-    # Forward anchor: the token whose shift stays in the box for the most T.
-    a = max(tokens.tokens, key=lambda t: ((x1 - extents[t][2] + 1) * (y1 - extents[t][3] + 1), t))
-    b = max(tokens.tokens, key=lambda t: ((extents[t][0] - x0 + 1) * (extents[t][1] - y0 + 1), t))
+
+    def a_room(t: Token) -> tuple:
+        """For how many T ``t + T`` stays in the box: the forward anchor has the most."""
+        return ((x1 - extents[t][2] + 1) * (y1 - extents[t][3] + 1), t)
+
+    def b_room(t: Token) -> tuple:
+        """For how many T ``t - T`` stays in the box: the backward anchor has the most."""
+        return ((extents[t][0] - x0 + 1) * (extents[t][1] - y0 + 1), t)
+
+    a = max(tokens.tokens, key=a_room)
+    b = max(tokens.tokens, key=b_room)
     fx, fy = x1 - extents[a][2], y1 - extents[a][3]  # a + T stays inside iff tx <= fx and ty <= fy
     bx, by = extents[b][0] - x0, extents[b][1] - y0  # b - T stays inside iff tx <= bx and ty <= by
     ca, cb = _token_class(a), _token_class(b)
@@ -508,17 +528,47 @@ def _translation_candidates(tokens: TokenSet) -> list[tuple[int, int]]:
         (extents[b][0] - extents[t][0], extents[b][1] - extents[t][1]) for t in tokens.tokens if _token_class(t) == cb
     }
 
+    def offsets(t0: Token, sign: int) -> set[tuple[int, int]]:
+        """The offsets from ``t0`` to the tokens of its class (``sign`` 1), or from them to ``t0`` (``sign`` -1)."""
+        c0, (ex0, ey0, _, _) = _token_class(t0), extents[t0]
+        return {
+            (sign * (extents[t][0] - ex0), sign * (extents[t][1] - ey0)) for t in tokens.tokens if _token_class(t) == c0
+        }
+
+    extra = []  # (how far a shift keeps the anchor in the box across, and down; the offsets it may take)
+    for t0 in [t for t in heapq.nlargest(EXTRA_ANCHORS + 1, tokens.tokens, key=a_room) if t != a][:EXTRA_ANCHORS]:
+        extra.append((x1 - extents[t0][2], y1 - extents[t0][3], offsets(t0, 1)))
+    for t0 in [t for t in heapq.nlargest(EXTRA_ANCHORS + 1, tokens.tokens, key=b_room) if t != b][:EXTRA_ANCHORS]:
+        extra.append((extents[t0][0] - x0, extents[t0][1] - y0, offsets(t0, -1)))
+
+    # Two-period rule: a central token shifted forwards stays in the box iff tx <= f_x and ty <= f_y, backwards iff
+    # tx <= b_x and ty <= b_y; one of the two must hold.
+    def off_middle(t: Token) -> tuple:
+        """How far ``t`` is from the middle of the box, in the box's proportions."""
+        across = abs(2 * extents[t][0] - x0 - x1) * max(height, 1)
+        down = abs(2 * extents[t][1] - y0 - y1) * max(width, 1)
+        return (max(across, down), t)
+
+    central = heapq.nsmallest(CENTRAL_TOKENS, tokens.tokens, key=off_middle)
+    reach = [(x1 - extents[t][2], y1 - extents[t][3], extents[t][0] - x0, extents[t][1] - y0) for t in central]
+    most_x = min(max(f_x, b_x) for f_x, _, b_x, _ in reach)
+    most_y = min(max(f_y, b_y) for _, f_y, _, b_y in reach)
+
     def allowed(t: tuple[int, int]) -> bool:
         tx, ty = t
         if not (0 <= tx <= width and 0 <= ty <= height) or t == (0, 0):
             return False
+        if not all((tx <= f_x and ty <= f_y) or (tx <= b_x and ty <= b_y) for f_x, f_y, b_x, b_y in reach):
+            return False
         if tx <= fx and ty <= fy and t not in forward:
             return False
-        return not (tx <= bx and ty <= by and t not in backward)
+        if tx <= bx and ty <= by and t not in backward:
+            return False
+        return all(tx > ex or ty > ey or t in shifts for ex, ey, shifts in extra)
 
     candidates = {t for t in forward | backward if allowed(t)}
-    for ty in range(height + 1):  # translations neither anchor constrains
-        for tx in range(width + 1):
+    for ty in range(min(height, most_y) + 1):  # translations neither anchor constrains
+        for tx in range(min(width, most_x) + 1):
             if (tx > fx or ty > fy) and (tx > bx or ty > by) and allowed((tx, ty)):
                 candidates.add((tx, ty))
     return sorted(candidates, key=lambda t: (t[0] + t[1], t[1], t[0]))

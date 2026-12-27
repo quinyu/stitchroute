@@ -5,7 +5,7 @@ from hypothesis import example, given
 from stitchroute.core.geometry import Hole, HolePair, StepKind, cells_beside_step, step_kind
 from stitchroute.core.invariants import validate_route
 from stitchroute.core.model import Ornament, OrnamentKind, Project, RouteSettings, Segment, SegmentKind, SegmentRole
-from stitchroute.routing import engine, route_project
+from stitchroute.routing import blocks, engine, route_project
 from stitchroute.routing.blocks import BlockKind, block_ports, decompose, sequence, two_opt
 from stitchroute.routing.compile import check_compiled
 from stitchroute.routing.engine import outline_precedence
@@ -154,6 +154,16 @@ def test_blocks_fixed_by_symmetry_never_take_an_ornament():
         assert positions == list(range(positions[0], positions[0] + 6))  # no ornament inside the block
 
 
+def test_a_colour_without_straight_ornaments_waits_for_nothing():
+    """Amendment 29: with no straight ornament there is nothing to wait for, and the blocks are still indexed."""
+    p = project([(1, 1), (2, 1), (5, 5)])
+    p.add_ornament(Ornament("d", OrnamentKind.DIAGONAL, "red", Hole(7, 7), Hole(8, 8)))
+    crosses, ornaments = decompose(p, "red")
+    precedence, warnings = outline_precedence(p, "red", crosses, ornaments)
+    assert precedence.support == {} and warnings == []
+    assert set(precedence.block_of) == {(1, 1), (2, 1), (5, 5)}
+
+
 def test_routes_without_ornaments_are_unchanged_by_amendment_5():
     """A colour with no ornaments is sequenced exactly as before: crosses only, then 2-opt."""
     p = project([(1, 1), (2, 1), (5, 5), (9, 2), (9, 3)])
@@ -164,6 +174,25 @@ def test_routes_without_ornaments_are_unchanged_by_amendment_5():
     before = two_opt(sequence([block_ports(b, over) for b in crosses], grid), grid)
     after, moved = place_ornaments(before, grid)
     assert after == before and not moved
+
+
+@given(cells=cell_lists)
+@example(cells=[(0, 0, 0)])
+def test_a_cost_row_from_the_holes_a_search_reaches_prices_every_entry_as_before(cells):
+    """Amendment 29: the block order's cost tables are filled from the holes each bounded search reaches; every
+    entry is priced as :func:`_connection` prices it, a thread break beyond the search, some entries sharing a hole."""
+    p = project_with(cells)
+    grid = TravelGrid.for_project(p)
+    limit = grid.settings.thread_break_cost
+    holes = [Hole(x, y) for y in range(p.height + 1) for x in range(p.width + 1)]
+    entries = holes + holes[::4]
+    index = blocks._entry_index(entries)
+    for i, source in enumerate(holes):
+        search = grid.search((source,), limit)
+        row = blocks._connection_row(search, index, len(entries) + 1, grid, (i, len(entries)))
+        expected = [blocks._connection(search, hole, grid)[0] for hole in entries] + [0]
+        expected[i] = 0
+        assert row == expected
 
 
 @given(cells=cell_lists, specs=ornament_specs)

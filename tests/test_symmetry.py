@@ -2,6 +2,7 @@
 
 import itertools
 import json
+import random
 
 import pytest
 from hypothesis import example, given
@@ -345,7 +346,10 @@ def test_a_band_periodic_in_two_directions_reports_both_translations():
 @example(tokens=[("cross", 0, 0, "r"), ("cross", 3, 0, "r"), ("cross", 6, 0, "r")])
 @example(tokens=[("cross", 0, 0, "r"), ("orthogonal", 1, 0, 1, 1, "b")])
 def test_translation_check_and_search_match_brute_force(tokens):
-    ts = TokenSet.of(tokens)
+    assert_search_matches_brute_force(TokenSet.of(tokens))
+
+
+def assert_search_matches_brute_force(ts):
     x0, y0, x1, y1 = ts.box
     holding = []
     for tx in range(x1 - x0 + 2):
@@ -360,6 +364,39 @@ def test_translation_check_and_search_match_brute_force(tokens):
     assert minimal_translation(ts) == expected
     independent = [t for t in in_order if expected and expected[0] * t[1] - expected[1] * t[0] != 0]
     assert minimal_translations(ts) == tuple(in_order[:1] + independent[:1])
+
+
+@st.composite
+def repeated_tokens(draw):
+    """A motif laid on a lattice of two periods, cut to a window, with a few strays: many tokens, translations that
+    hold or nearly hold, and the extra anchors and middle tokens of amendment 29 all in play."""
+    motif = draw(st.lists(st.tuples(st.integers(0, 3), st.integers(0, 2), st.sampled_from(["r", "b"])),
+                          min_size=1, max_size=5))
+    u = (draw(st.integers(1, 7)), draw(st.integers(0, 2)))
+    v = (draw(st.integers(-3, 3)), draw(st.integers(1, 4)))
+    laid = {
+        ("cross", x + i * u[0] + j * v[0], y + i * u[1] + j * v[1], c)
+        for i in range(-2, 8) for j in range(-2, 6) for x, y, c in motif
+    }
+    wx, wy = draw(st.integers(0, 6)), draw(st.integers(0, 4))
+    width, height = draw(st.integers(4, 24)), draw(st.integers(3, 12))
+    kept = [t for t in laid if wx <= t[1] < wx + width and wy <= t[2] < wy + height]
+    stray = st.tuples(st.just("cross"), st.integers(0, 30), st.integers(0, 16), st.sampled_from(["r", "b"]))
+    return kept + draw(st.lists(stray, max_size=3)) or [("cross", 0, 0, "r")]
+
+
+@given(tokens=repeated_tokens())
+@example(tokens=[("cross", x, y, "r") for x in range(0, 24, 3) for y in range(0, 12, 2)] + [("cross", 1, 1, "b")])
+def test_the_search_matches_brute_force_on_repeated_motifs(tokens):
+    assert_search_matches_brute_force(TokenSet.of(tokens))
+
+
+def test_a_field_with_nothing_repeated_leaves_no_translation_to_check():
+    """Amendment 29: on a picture, the middle tokens' two-period rule and the anchors rule every translation out."""
+    pick = random.Random(29)
+    ts = TokenSet.of(("cross", x, y, pick.choice("rbgy")) for x in range(40) for y in range(30))
+    assert symmetry._translation_candidates(ts) == []
+    assert minimal_translations(ts) == ()
 
 
 @given(tokens=token_lists)

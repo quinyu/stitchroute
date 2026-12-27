@@ -158,6 +158,13 @@ its choices listed in amendment 7.
   `export-pdf --region` and `split-regions` on the command line.
 - [ ] Amendment 28, not yet: regions together with open repeats; a choice
   kept for a back stitch between two regions (it goes with the first).
+- [x] Amendment 29: faster routing on big charts, every route the same:
+  the sorted crosses kept, more translations ruled out before the full
+  check, the block order's cost tables filled from the holes a search
+  reaches; a picture chart of 97,677 crosses routes in about 26-29 s,
+  from 69 s.
+- [ ] Amendment 29, not yet: incremental block and thread orders and
+  ornament placement, or 2-opt from near neighbours (routes may change).
 - [ ] Amendment 25, not yet: laying every cross that matches its image
   (splitting blocks at the crosses that differ) cost the Gyergyói patterns
   2 to 7% more thread, as each part of a split block is entered at its own

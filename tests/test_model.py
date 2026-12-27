@@ -178,6 +178,23 @@ def test_set_cell_repaints_and_clear_cell_removes():
     assert project.clear_cell(1, 1) is None
 
 
+def test_the_cells_are_kept_in_order_until_a_cross_is_placed_or_removed():
+    """Amendment 29: :attr:`Project.cells` is sorted once, and again only after a cross changes."""
+    project = Project(4, 3, colours=[RED, BLUE])
+    project.set_cell(2, 1, "red")
+    project.set_cell(0, 2, "red")
+    first = project.cells
+    assert project.cells is first
+    project.set_cell(1, 0, "blue")
+    assert project.cells == (Cell(1, 0, "blue"), Cell(2, 1, "red"), Cell(0, 2, "red"))
+    project.set_cell(1, 0, "red")  # a repaint
+    assert project.cells[0] == Cell(1, 0, "red")
+    kept = project.cells
+    assert project.clear_cell(3, 2) is None and project.cells is kept  # nothing there: nothing changes
+    assert project.clear_cell(2, 1) == Cell(2, 1, "red")
+    assert project.cells == (Cell(1, 0, "red"), Cell(0, 2, "red"))
+
+
 # -- ornaments: length and stated kind ------------------------------------------
 
 ONE_STEP_OFFSETS = [(dx, dy) for dx, dy in itertools.product((-1, 0, 1), repeat=2) if (dx, dy) != (0, 0)]

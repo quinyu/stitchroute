@@ -49,7 +49,7 @@ from __future__ import annotations
 
 import heapq
 import itertools
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -417,6 +417,34 @@ def _connection(search: TravelSearch, target: Hole, grid: TravelGrid) -> tuple[i
     return cost, False, length
 
 
+def _entry_index(holes: Iterable[Hole]) -> dict[tuple[int, int], list[int]]:
+    """The indices of ``holes`` by ``(x, y)``."""
+    index: dict[tuple[int, int], list[int]] = {}
+    for j, hole in enumerate(holes):
+        index.setdefault((hole.x, hole.y), []).append(j)
+    return index
+
+
+def _connection_row(
+    search: TravelSearch, entries: dict[tuple[int, int], list[int]], size: int, grid: TravelGrid, zeros: tuple[int, ...]
+) -> list[int]:
+    """The effective cost of each connection from ``search`` to ``size`` entries (``entries`` as :func:`_entry_index`
+    gives), as :func:`_connection` prices it, and 0 at the indices in ``zeros``.
+
+    Only the holes the search reached are looked at: an entry beyond its reach is a thread break.
+    """
+    row = [grid.settings.thread_break_cost] * size
+    for key in search.reached_keys():
+        found = entries.get(key)
+        if found:
+            value = _connection(search, Hole(*key), grid)[0]
+            for j in found:
+                row[j] = value
+    for j in zeros:
+        row[j] = 0
+    return row
+
+
 def sequence(
     ports: Sequence[BlockPorts],
     grid: TravelGrid,
@@ -525,12 +553,8 @@ def two_opt(
     if k < 2:
         return list(placements)
     limit = grid.settings.thread_break_cost
-    cost = [[0] * k for _ in range(k)]
-    for i, p in enumerate(placements):
-        search = grid.search((p.exit,), limit)
-        for j, q in enumerate(placements):
-            if i != j:
-                cost[i][j] = _connection(search, q.entry.hole, grid)[0]
+    entries = _entry_index(q.entry.hole for q in placements)
+    cost = [_connection_row(grid.search((p.exit,), limit), entries, k, grid, (i,)) for i, p in enumerate(placements)]
     start = [0] * k
     if anchor is not None:
         search = grid.search((anchor,), limit)
@@ -606,13 +630,11 @@ def or_opt(
     limit = grid.settings.thread_break_cost
     # cost[a][b]: the connection cost from block a to block b; index k stands for no block (before the first or
     # after the last), and links to it cost nothing.
-    cost = [[0] * (k + 1) for _ in range(k + 1)]
-    for i, p in enumerate(placements):
-        search = grid.search((p.exit,), limit)
-        row = cost[i]
-        for j, q in enumerate(placements):
-            if i != j:
-                row[j] = _connection(search, q.entry.hole, grid)[0]
+    entries = _entry_index(q.entry.hole for q in placements)
+    cost = [
+        _connection_row(grid.search((p.exit,), limit), entries, k + 1, grid, (i, k)) for i, p in enumerate(placements)
+    ]
+    cost.append([0] * (k + 1))
     constrained = any(precedence.needs(p.ports) for p in placements)
 
     order = list(range(k))
@@ -724,17 +746,18 @@ def _move_threads(runs: list[list[Placement]], grid: TravelGrid, precedence: Pre
     n = len(runs)
     # cost[a][b], dist[a][b]: the connection cost from thread a to thread b, and the squared distance from a's last
     # exit to b's first entry; column n stands for no thread after a, and costs nothing.
-    cost = [[0] * (n + 1) for _ in range(n)]
-    dist = [[0] * (n + 1) for _ in range(n)]
     entries = [run[0].entry.hole for run in runs]
+    index = _entry_index(entries)
+    cost = [
+        _connection_row(grid.search((run[-1].exit,), limit), index, n + 1, grid, (a, n)) for a, run in enumerate(runs)
+    ]
+    dist = []
     for a, run in enumerate(runs):
-        exit_ = run[-1].exit
-        search = grid.search((exit_,), limit)
-        row_cost, row_dist = cost[a], dist[a]
-        for b, hole in enumerate(entries):
-            if b != a:
-                row_cost[b] = _connection(search, hole, grid)[0]
-                row_dist[b] = (exit_.x - hole.x) ** 2 + (exit_.y - hole.y) ** 2
+        ex, ey = run[-1].exit.x, run[-1].exit.y
+        row = [(ex - hole.x) ** 2 + (ey - hole.y) ** 2 for hole in entries]
+        row[a] = 0
+        row.append(0)
+        dist.append(row)
 
     def holds(order: list[int]) -> bool:
         return precedence.holds([p.ports for k in order for p in runs[k]])

@@ -28,7 +28,7 @@ travel is replaced by a thread break anyway), which keeps it local.
 from __future__ import annotations
 
 import heapq
-from collections.abc import Iterable, Set as AbstractSet
+from collections.abc import Iterable, KeysView, Set as AbstractSet
 from dataclasses import dataclass
 
 from stitchroute.core.errors import ModelError
@@ -252,6 +252,10 @@ class TravelSearch:
         """The source the cheapest path to ``hole`` starts from."""
         path = self.path(hole)
         return None if path is None else path[0]
+
+    def reached_keys(self) -> KeysView[tuple[int, int]]:
+        """Every ``(x, y)`` the search reached, sources included, in no particular order."""
+        return self._length.keys()
 
     def reached(self) -> tuple[Hole, ...]:
         """Every hole with a valid (non-zero) travel, in canonical order."""
