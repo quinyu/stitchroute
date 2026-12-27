@@ -4,7 +4,7 @@ import itertools
 import pytest
 
 from stitchroute.core.errors import ModelError
-from stitchroute.core.geometry import Diagonal, Hole
+from stitchroute.core.geometry import Diagonal
 from stitchroute.core.model import (
     SYMBOL_SHAPES,
     Cell,
@@ -62,10 +62,12 @@ def test_colour_rejects_bad_fields(args):
 
 
 def test_symbol_list_is_fixed():
-    assert SYMBOL_SHAPES == (
-        "circle", "square", "diamond", "triangle_up", "triangle_down", "triangle_left",
-        "triangle_right", "plus", "cross", "star", "hexagon", "heart",
-    )
+    """Amendment 30: 78 shapes, today's twelve among them (files name their symbols), simplest first."""
+    assert len(SYMBOL_SHAPES) == len(set(SYMBOL_SHAPES)) == 78
+    assert SYMBOL_SHAPES[:6] == ("solid_star", "square", "dot", "solid_square", "diamond", "solid_triangle_down")
+    twelve = ("circle", "square", "diamond", "triangle_up", "triangle_down", "triangle_left", "triangle_right",
+              "plus", "cross", "star", "hexagon", "heart")
+    assert set(twelve) <= set(SYMBOL_SHAPES)
 
 
 def test_palette_rules():
@@ -74,7 +76,7 @@ def test_palette_rules():
         project.add_colour(Colour("red", "Other red", "#ff0000", "star"))
     with pytest.raises(ModelError, match="symbol 'circle'"):
         project.add_colour(Colour("pink", "Pink", "#ff8888", "circle"))
-    assert project.free_symbols()[:2] == ("diamond", "triangle_up")
+    assert project.free_symbols()[:2] == ("solid_star", "dot")  # RED and BLUE have circle and square
 
     project.update_colour(Colour("blue", "Navy", "#000080", "square"))
     assert project.colour("blue").name == "Navy"
@@ -93,7 +95,7 @@ def test_palette_is_limited_to_the_symbol_list():
     for i, symbol in enumerate(SYMBOL_SHAPES):
         project.add_colour(Colour(f"c{i}", f"Colour {i}", "#101010", symbol))
     assert project.free_symbols() == ()
-    with pytest.raises(ModelError, match="limited to 12 colours"):
+    with pytest.raises(ModelError, match="limited to 78 colours"):
         project.add_colour(Colour("extra", "Extra", "#202020", "circle"))
 
 

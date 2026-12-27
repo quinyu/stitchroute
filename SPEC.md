@@ -73,7 +73,7 @@ Port order of a cell's corners is fixed: NW, NE, SW, SE (port index 0, 1, 2, 3).
 Project
   width, height                  # in cells
   fabric_count: int = 14         # stitches per inch; positive
-  colours: [Colour]              # the palette, in palette order; at most 12 (one per chart symbol)
+  colours: [Colour]              # the palette, in palette order; at most 78 (one per chart symbol)
   cells: dict[(x, y)] -> Cell    # only cells with a full cross
   ornaments: [Ornament]
   route_settings: RouteSettings
@@ -190,15 +190,27 @@ Loading is strict. Unknown keys, duplicate keys, `NaN`, wrong types, duplicate c
 
 ### 3.2 Chart symbols
 
-`Colour.symbol` is a shape name from this fixed list, in this order:
+`Colour.symbol` is a shape name from this fixed list of 78 (amendment 30), in this order:
 
 ```text
-circle, square, diamond, triangle_up, triangle_down,
-triangle_left, triangle_right, plus, cross, star,
-hexagon, heart
+solid_star, square, dot, solid_square, diamond, solid_triangle_down, triangle_down, solid_diamond,
+heart, star, solid_heart, backslash, corner, circle, chevron_up, disc, arch, hexagon,
+solid_triangle_up, solid_triangle_left, solid_triangle_right, triangle_up, triangle_left,
+triangle_right, chevron_down, slash, chevron_left, chevron_right, bowtie, square_half_left,
+square_in_square, diamond_in_diamond, diamond_half_left, square_half_antidiagonal, double_slash,
+arrow_left, cross, circle_half_top, square_in_circle, two_dots, triangle_half, tee, square_slash,
+plus, double_circle, circle_slash, circle_dot, square_dot, arrow_down_left, diamond_dot,
+triangle_dot, hourglass, square_half_top, square_half_diagonal, circle_half_left, arrow_down_right,
+diamond_half_top, arrow_down, arrow_right, arrow_up, arrow_up_left, arrow_up_right, bars, asterisk,
+three_dots, square_cross, circle_cross, circle_plus, square_plus, columns, hash, four_dots,
+diamond_striped, circle_striped, square_lined, square_striped, triangle_striped, five_dots
 ```
 
-Each colour has its own symbol. Symbols are drawn as vector shapes in the PDF. A palette larger than the list fails validation with a clear error.
+Each colour has its own symbol. Symbols are drawn as vector shapes, in the PDF and on screen from the same geometry:
+lines, outlines and filled patches. A new colour takes the first free symbol in this order: fewest pieces first, then
+within the same number of pieces each the least like the symbols before it (amendment 30). The twelve shapes of the
+list before amendment 30 (circle, square, diamond, the four triangles, plus, cross, star, hexagon, heart) keep their
+names and their geometry. A palette larger than the list fails validation with a clear error.
 
 ### 3.3 Ornament rules
 
@@ -882,7 +894,7 @@ Hypothesis runs derandomised globally: `settings(derandomize=True, database=None
 - No randomness anywhere.
 - `over_diagonal` is serialized as `slash` / `backslash`; `/` and `\` are display glyphs only.
 - Canonical order: `(y, x)`, then port index NW, NE, SW, SE, then stable ID.
-- `rgb` is stored as `#rrggbb`; chart symbols are shape names from a fixed list of 12.
+- `rgb` is stored as `#rrggbb`; chart symbols are shape names from the fixed list of 3.2 (78 since amendment 30).
 - `Thread.items` (alternating `Segment` and `BacksideMove`) is the route representation; `NeedleStep`s are compiled from it.
 - `fabric_count` is stitches per inch; physical sizes in cm, thread lengths in m; costs stay integer grid units.
 
@@ -1195,7 +1207,8 @@ Pages (A4 portrait, 12 mm margins, standard Helvetica and Courier fonts):
 - Cover: title, fabric count and stitch size, stitch area in stitches and cm, counts, the colour key (symbol on its
   tint, a colour swatch, name and rgb, DMC and Anchor codes (amendment 16), full crosses, ornaments, threads,
   thread length in m), the contents
-  and a page map (the pattern, with each chart page's part and page number).
+  and a page map (the pattern, with each chart page's part and page number). Past 12 colours the colour key goes on
+  over key pages after the cover, 40 colours a page (amendment 30).
 - Thread length: the stitched path, front and back, at `25.4 / fabric_count` mm a cell: a cross diagonal, a
   diagonal ornament or a diagonal backside step is `sqrt(2)` cells, an orthogonal one 1 cell. No allowance for
   tails or for starting and ending a thread.
@@ -2414,3 +2427,52 @@ Implementation choices made for amendment 29 (to confirm):
   entries sharing a hole; a colour with no straight ornament waiting for nothing; the translation search against
   brute force on motifs laid on a lattice of two periods, cut to a window, with strays; a field with nothing
   repeated leaving no translation to check.
+
+### Amendment 30: 78 chart symbols, simplest first
+
+Rulings (from the user), after a chart with 25 symbols and a set of symbol fonts were studied for a palette past
+twelve colours: "Route 1 sounds much better. You cannot copyright a, say, striped triangle or diagonally split
+black-white square, that is too generic." (route 1: draw our own vector shapes, the fonts only a catalogue of ideas),
+then, of the order: "make the ordering first in the order of how complex a sign is (from simpler to more complex,)
+then within the group of the same simplicity, make their ordering so that the most visually distinct ones come after
+each other. So that way, you make sure that the symbols are maximally distinct, and easy to look up (to a limit.) I
+think visual distinctness can be measured with a vertical and horizontal Fourier transform, to a few terms. Or just do
+your own approach."
+
+Implementation choices made for amendment 30 (to confirm):
+
+- 78 symbols (3.2), plain geometric shapes of our own drawing: the twelve, unchanged; solid shapes (disc, square,
+  diamond, the four triangles, star, heart, a small dot); a dot, plus, cross or slash inside a circle, square,
+  diamond or triangle; halves filled (left, top, either diagonal); three stripes across a square, circle, triangle or
+  diamond; a shape inside a shape; strokes (slashes, bars, columns, hash, asterisk, chevrons, corner, tee, arch,
+  hourglass, bow tie); eight arrows; two to five dots. No font is in the repository and no outline is copied from one.
+- One geometry, `core/symbols.py`, drawn by the PDF (ReportLab paths) and the screen (Qt paths): each symbol a few
+  figures, paths of lines and cubic curves in a box from -1 to 1, stroked with the symbol's line, filled, or both.
+  The canvas, the palette's icons and the colour dialog now fill what is filled.
+- Complexity is the number of pieces: separate strokes, outlines and patches (subpaths). 28 symbols have one piece,
+  36 two, 8 three, 5 four, 1 five; fewer never come after more.
+- Distinctness: each symbol drawn as the chart draws it (72 % of a 3 mm cell, a 0.18 mm line), 48 pixels a cell; its
+  two-dimensional Fourier terms up to 6 each way (vertical and horizontal), so fine detail is blurred as the eye
+  blurs it at chart size; the distance is that of the terms. A turned or mirrored copy counts as partly alike: the
+  distance used is a fifth of the plain one plus four fifths of the least over the eight turns and mirrors, so the
+  four solid triangles do not come one after another.
+- The order: the first symbol is the one whose nearest neighbour is farthest; then, group by group, each next the one
+  farthest from its nearest among all those placed. Ties go by name. `tools/symbol_order.py` computes it (plain
+  Python, about 3 s) and prints the tuple; a test checks that the list is what it computes.
+- Three drafted shapes were left out as too like others at chart size: a solid hexagon (like the disc), a circle in a
+  square (like a square in a square) and a diamond with a bar (like the diamond). The nearest pair left is circle and
+  hexagon (0.105), both of the twelve; the next, square with a dot and square with a plus (0.142).
+- Files name their symbols, so every saved project loads as before; only the order in which new colours take symbols
+  changed. A new project's first colour (black) takes the first symbol, the solid star; a picture is imported with up
+  to 78 colours, in the new order.
+- The palette limit is the list's length everywhere: the model, loading, picture import, the palette panel. The
+  colour dialog shows each free symbol's shape beside its name.
+- PDF: the cover keeps twelve rows of the colour key; the rest go on key pages straight after it, 40 colours a page,
+  titled "Colour key: colours 13-52 of 78", and the cover says where ("Colours 13-78: pages 2-3", and in the
+  contents). A chart page's key, when it runs out of lines, sends the reader to all of them ("see the colour key on
+  pages 1-3"). With twelve colours or fewer the PDF is laid out as before.
+- Not yet: symbols drawn white on a dark colour's tile, as the studied chart does; symbols stay black on the tint.
+- Tests: the list's length and the twelve kept; every symbol in its box and drawn; pieces never fewer later; the order
+  as the tool computes it; the nearest pairs; the triangles apart; the screen filling a solid shape and not an
+  outline; key pages in the plan and the PDF, every colour in the key once, the chart key's note; a picture with one
+  colour more than the list refused.

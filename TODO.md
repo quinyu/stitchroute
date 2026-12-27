@@ -165,6 +165,10 @@ its choices listed in amendment 7.
   from 69 s.
 - [ ] Amendment 29, not yet: incremental block and thread orders and
   ornament placement, or 2-opt from near neighbours (routes may change).
+- [x] Amendment 30: 78 chart symbols, one geometry for the PDF and the
+  screen, simplest first and each least like those before it; the palette
+  holds 78 colours, the colour key goes on over key pages after the cover.
+- [ ] Amendment 30, not yet: symbols drawn white on a dark colour's tile.
 - [ ] Amendment 25, not yet: laying every cross that matches its image
   (splitting blocks at the crosses that differ) cost the Gyergyói patterns
   2 to 7% more thread, as each part of a split block is entered at its own

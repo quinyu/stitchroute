@@ -68,6 +68,9 @@ STYLES = {
 }
 INDENT = {"item": 4.0, "subitem": 9.0}
 STEP_ROWS = 64  # step-table rows per page
+KEY_ROW = 6.0  # a colour's row in the colour key
+COVER_KEY_ROWS = 12  # colours in the cover's key; the rest go on key pages after it (amendment 30)
+KEY_PAGE_ROWS = 40  # colours on each further key page
 MM = 72 / 25.4  # points per millimetre
 
 
@@ -378,12 +381,13 @@ def paginate(lines: list[tuple[str, str]]) -> list[tuple[tuple[str, str], ...]]:
 @dataclass(frozen=True, slots=True)
 class Page:
     number: int  # 1-based page number in the PDF
-    kind: str  # "cover", "chart", "route", "report" or "steps"
+    kind: str  # "cover", "key", "chart", "route", "report" or "steps"
     title: str
     tile: Tile | None = None
     view: RouteView | None = None
     lines: tuple[tuple[str, str], ...] = ()
     steps: tuple[int, int] | None = None  # first and last step number on a step-table page
+    colours: tuple[int, int] | None = None  # the palette positions on a key page, from the first to before the last
 
 
 @dataclass(frozen=True, slots=True)
@@ -400,11 +404,22 @@ class DocumentPlan:
         return (found[0].number, found[-1].number) if found else None
 
 
+def key_pages(colour_count: int) -> int:
+    """How many pages the colour key takes: the cover, and a key page for every :data:`KEY_PAGE_ROWS` colours past
+    the cover's :data:`COVER_KEY_ROWS`."""
+    return 1 + max(0, math.ceil((colour_count - COVER_KEY_ROWS) / KEY_PAGE_ROWS))
+
+
 def plan_document(project: Project, route: Route, *, step_table: bool = False, enlarged: bool = False) -> DocumentPlan:
     stats = route_stats(project, route)
     chart = chart_tiles(project.width, project.height)
     names = {c.id: c.name for c in project.colours}
     pages: list[Page] = [Page(1, "cover", safe_text(project.name or "Untitled"))]
+    total = len(project.colours)
+    for first in range(COVER_KEY_ROWS, total, KEY_PAGE_ROWS):
+        last = min(total, first + KEY_PAGE_ROWS)
+        pages.append(Page(len(pages) + 1, "key", f"Colour key: colours {first + 1}-{last} of {total}",
+                          colours=(first, last)))
     for tile in chart:
         title = (
             f"Chart {tile.number} of {len(chart)}: columns {tile.x0 + 1}-{tile.x1}, rows {tile.y0 + 1}-{tile.y1}"
@@ -442,6 +457,7 @@ __all__ = [
     "capacity",
     "chart_area",
     "chart_tiles",
+    "key_pages",
     "fit",
     "StitchLabel",
     "label_interval",

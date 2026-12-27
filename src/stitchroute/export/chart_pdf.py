@@ -8,9 +8,11 @@ from stitchroute.core.model import Project
 
 from .layout import (
     CHART_CELL,
+    COVER_KEY_ROWS,
     HEADER,
     KEY_LINE,
     KEY_LINES,
+    KEY_ROW,
     LABEL,
     MARGIN,
     MM,
@@ -22,6 +24,7 @@ from .layout import (
     capacity,
     chart_area,
     fit,
+    key_pages,
     safe_text,
 )
 from .sheet import BLACK, GRID, OVERLAP_SHADE, WHITE, Sheet, colour, tint
@@ -54,34 +57,20 @@ def draw_cover(sheet: Sheet, project: Project, plan: DocumentPlan) -> None:
         sheet.text(MARGIN, y, text, size=9.5)
         y += 5.2
 
-    # Colour key: symbol, colour, stitch count, approximate thread length.
+    # Colour key: symbol, colour, stitch count, approximate thread length; past COVER_KEY_ROWS colours it goes on
+    # over the key pages after the cover.
     y += 4
     sheet.text(MARGIN, y, "Colour key", font="Helvetica-Bold", size=11)
     y += 6
-    columns = tuple(MARGIN + x for x in (0, 9, 17, 70, 84, 100, 122, 146, 168))
-    heads = ("Symbol", "", "Colour", "DMC", "Anchor", "Crosses", "Ornaments", "Threads", "Thread m")
-    for x, head in zip(columns, heads):
-        sheet.text(x, y, head, font="Helvetica-Bold", size=8)
-    y += 2
-    row = 6.0
-    for c, stats in zip(project.colours, plan.stats.colours):
-        top = y
-        sheet.rect(columns[0] + 1, top + 0.5, row - 1, row - 1, fill=tint(c.rgb), stroke=GRID, width=0.15)
-        sheet.c.setStrokeColor(BLACK)
-        draw_symbol(sheet.c, c.symbol, sheet.x(columns[0] + 1 + (row - 1) / 2), sheet.y(top + 0.5 + (row - 1) / 2),
-                    (row - 2) * MM, line_width=0.25 * MM)
-        sheet.rect(columns[1], top + 0.5, row - 1, row - 1, fill=colour(c.rgb), stroke=GRID, width=0.15)
-        base = top + row - 1.6
-        rgb = f" ({c.rgb})"
-        room = columns[3] - columns[2] - 2 - _width(rgb, 8.5)
-        sheet.text(columns[2], base, fit(c.name, "Helvetica", 8.5, room) + rgb, size=8.5)
-        sheet.text(columns[3], base, c.dmc_code or "-", size=8.5)
-        sheet.text(columns[4], base, c.anchor_code or "-", size=8.5)
-        for x, value in zip(columns[5:], (stats.full_crosses, stats.ornaments, stats.threads)):
-            sheet.text(x + 12, base, str(value), size=8.5, align="right")
-        sheet.text(columns[8] + 14, base, f"{stats.length.metres(project.fabric_count):.2f}", size=8.5, align="right")
-        y += row
-    sheet.text(MARGIN, y + 4, "Thread lengths: the stitched path, front and back, without tails.", size=7.5, fill=GRID)
+    y = _key_table(sheet, project, plan, 0, min(len(project.colours), COVER_KEY_ROWS), y)
+    keys = plan.page_range("key")
+    if keys is not None:
+        rest = f"Colours {COVER_KEY_ROWS + 1}-{len(project.colours)}: {_range_text(keys)}."
+        sheet.text(MARGIN, y + 4, rest + " Thread lengths: the stitched path, front and back, without tails.",
+                   size=7.5, fill=GRID)
+    else:
+        sheet.text(MARGIN, y + 4, "Thread lengths: the stitched path, front and back, without tails.", size=7.5,
+                   fill=GRID)
     y += 13
 
     # Contents.
@@ -95,6 +84,8 @@ def draw_cover(sheet: Sheet, project: Project, plan: DocumentPlan) -> None:
         f"{', then enlarged parts of each' if any(p.view.part is not None for p in plan.of_kind('route')) else ''})",
         f"Report: {_range_text(plan.page_range('report'))}",
     ]
+    if plan.page_range("key") is not None:
+        contents.insert(0, f"Colour key: page 1, then {_range_text(plan.page_range('key'))}")
     if plan.page_range("steps") is not None:
         contents.append(f"Step table: {_range_text(plan.page_range('steps'))}")
     for text in contents:
@@ -106,6 +97,43 @@ def draw_cover(sheet: Sheet, project: Project, plan: DocumentPlan) -> None:
     sheet.text(MARGIN, y, "Page map", font="Helvetica-Bold", size=11)
     y += 3
     draw_page_map(sheet, project, plan, MARGIN, y, PAGE_WIDTH - 2 * MARGIN, 297 - MARGIN - 8 - y - 2)
+
+
+def _key_table(sheet: Sheet, project: Project, plan: DocumentPlan, first: int, last: int, y: float) -> float:
+    """The colour key's column heads at ``y`` and the rows of palette positions ``first`` to before ``last`` under
+    them; returns the y below the last row."""
+    columns = tuple(MARGIN + x for x in (0, 9, 17, 70, 84, 100, 122, 146, 168))
+    heads = ("Symbol", "", "Colour", "DMC", "Anchor", "Crosses", "Ornaments", "Threads", "Thread m")
+    for x, head in zip(columns, heads):
+        sheet.text(x, y, head, font="Helvetica-Bold", size=8)
+    y += 2
+    row = KEY_ROW
+    for c, stats in zip(project.colours[first:last], plan.stats.colours[first:last]):
+        top = y
+        sheet.rect(columns[0] + 1, top + 0.5, row - 1, row - 1, fill=tint(c.rgb), stroke=GRID, width=0.15)
+        draw_symbol(sheet.c, c.symbol, sheet.x(columns[0] + 1 + (row - 1) / 2), sheet.y(top + 0.5 + (row - 1) / 2),
+                    (row - 2) * MM, line_width=0.25 * MM)
+        sheet.rect(columns[1], top + 0.5, row - 1, row - 1, fill=colour(c.rgb), stroke=GRID, width=0.15)
+        base = top + row - 1.6
+        rgb = f" ({c.rgb})"
+        room = columns[3] - columns[2] - 2 - _width(rgb, 8.5)
+        sheet.text(columns[2], base, fit(c.name, "Helvetica", 8.5, room) + rgb, size=8.5)
+        sheet.text(columns[3], base, c.dmc_code or "-", size=8.5)
+        sheet.text(columns[4], base, c.anchor_code or "-", size=8.5)
+        for x, value in zip(columns[5:], (stats.full_crosses, stats.ornaments, stats.threads)):
+            sheet.text(x + 12, base, str(value), size=8.5, align="right")
+        sheet.text(columns[8] + 14, base, f"{stats.length.metres(project.fabric_count):.2f}", size=8.5, align="right")
+        y += row
+    return y
+
+
+def draw_key_page(sheet: Sheet, project: Project, page: Page, plan: DocumentPlan) -> None:
+    """A page of the colour key past the cover's (amendment 30)."""
+    assert page.colours is not None
+    first, last = page.colours
+    y = _key_table(sheet, project, plan, first, last, TOP + 4)
+    sheet.text(MARGIN, y + 4, "Thread lengths: the stitched path, front and back, without tails.", size=7.5,
+               fill=GRID)
 
 
 def draw_page_map(sheet: Sheet, project: Project, plan: DocumentPlan, left: float, top: float, width: float,
@@ -240,6 +268,7 @@ def draw_chart_page(sheet: Sheet, project: Project, page: Page, *, use_tint: boo
     key_y = py(tile.y1) + LABEL + 5
     left, right = gx - LABEL, PAGE_WIDTH - MARGIN
     entries = [colours[c.id] for c in project.colours if c.id in used]
+    palette = len(project.colours)
     line, x = 0, left
     for i, col in enumerate(entries):
         name = fit(col.name, "Helvetica", 7.5, right - left - 5.5)
@@ -247,11 +276,11 @@ def draw_chart_page(sheet: Sheet, project: Project, page: Page, *, use_tint: boo
         rest = len(entries) - i - 1  # entries after this one
         if x > left and x + need > right:
             if line == KEY_LINES - 1:
-                sheet.text(x, key_y, _more(rest + 1), size=7.5)  # the entry before left room for this
+                sheet.text(x, key_y, _more(rest + 1, palette), size=7.5)  # the entry before left room for this
                 break
             line, x, key_y = line + 1, left, key_y + KEY_LINE
-        if line == KEY_LINES - 1 and rest and x + need + 5.5 + _width(_more(rest), 7.5) > right:
-            sheet.text(x, key_y, _more(rest + 1), size=7.5)
+        if line == KEY_LINES - 1 and rest and x + need + 5.5 + _width(_more(rest, palette), 7.5) > right:
+            sheet.text(x, key_y, _more(rest + 1, palette), size=7.5)
             break
         sheet.rect(x, key_y - 3.2, 4, 4, fill=tint(col.rgb) if use_tint else WHITE, stroke=GRID, width=0.1)
         c.setStrokeColor(BLACK)
@@ -260,8 +289,9 @@ def draw_chart_page(sheet: Sheet, project: Project, page: Page, *, use_tint: boo
         x += need + 5.5
 
 
-def _more(count: int) -> str:
-    return f"and {count} more: see the colour key on page 1"
+def _more(count: int, colour_count: int) -> str:
+    pages = key_pages(colour_count)
+    return f"and {count} more: see the colour key on {'page 1' if pages == 1 else f'pages 1-{pages}'}"
 
 
 def _width(text: str, size: float, font: str = "Helvetica") -> float:
@@ -269,4 +299,4 @@ def _width(text: str, size: float, font: str = "Helvetica") -> float:
     return stringWidth(safe_text(text), font, size) / MM
 
 
-__all__ = ["draw_chart_page", "draw_cover", "draw_page_map"]
+__all__ = ["draw_chart_page", "draw_cover", "draw_key_page", "draw_page_map"]

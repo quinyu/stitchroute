@@ -134,7 +134,8 @@ def test_the_pdf_has_the_planned_pages_and_the_cover_lists_them(demo):
 
 
 def all_symbols_project() -> Project:
-    colours = [Colour(f"c{i}", f"Colour {shape}", f"#{(i * 20):02x}4080", shape) for i, shape in enumerate(SYMBOL_SHAPES)]
+    colours = [Colour(f"c{i}", shape.replace("_", " ").capitalize(), f"#{(i * 3):02x}4080", shape)
+               for i, shape in enumerate(SYMBOL_SHAPES)]
     project = Project(len(SYMBOL_SHAPES) + 2, 3, name="Symbols", colours=colours)
     for i, colour in enumerate(colours):
         project.set_cell(1 + i, 1, colour.id)
@@ -164,7 +165,7 @@ def test_a_chart_key_too_long_for_its_lines_counts_what_it_leaves_out():
     from stitchroute.flosses import catalogue
 
     longest = sorted(catalogue(), key=lambda f: (-stringWidth(safe_text(f.name), "Helvetica", 7.5), f.number))
-    project = long_names_project(tuple(f.number for f in longest[: len(SYMBOL_SHAPES)]))
+    project = long_names_project(tuple(f.number for f in longest[:12]))
     pages = pages_of(render_pdf(project, route_project(project)))
     for page in pages[1:3]:  # both chart pages, each with every colour
         texts = texts_on(page)
@@ -183,10 +184,9 @@ def test_every_palette_colour_is_in_the_legend_with_its_counts():
     assert all(c.full_crosses == 1 and c.threads == 1 for c in plan.stats.colours)
     pages = pages_of(render_pdf(project, route, plan=plan))
     cover = texts_on(pages[0])
-    chart = texts_on(pages[1])
+    keys = [t for number in range(1, layout.key_pages(len(project.colours)) + 1) for t in texts_on(pages[number - 1])]
     for colour in project.colours:
-        assert f"{colour.name} ({colour.rgb})" in cover
-        assert colour.name in chart  # the key under the chart
+        assert f"{colour.name} ({colour.rgb})" in keys
     assert cover.index("DMC") + 1 == cover.index("Anchor") < cover.index("Crosses")
     # Symbols are vector paths: the only fonts are the standard text fonts.
     fonts = {
@@ -205,6 +205,29 @@ def test_the_cover_key_shows_dmc_and_anchor_codes():
     assert cover[row + 1:row + 3] == ["321", "47"]
     row = cover.index(f"{second.name} ({second.rgb})")
     assert cover[row + 1:row + 3] == ["B5200", "-"]
+
+
+def test_a_palette_past_the_covers_twelve_rows_goes_on_over_key_pages():
+    """Amendment 30: the cover keeps twelve rows of the colour key, the rest follow on key pages, 40 rows each, before
+    the chart; the chart pages' keys send the reader to all of them."""
+    project = all_symbols_project()
+    route = route_project(project)
+    plan = plan_document(project, route)
+    assert [p.kind for p in plan.pages[:4]] == ["cover", "key", "key", "chart"]
+    assert [p.colours for p in plan.of_kind("key")] == [(12, 52), (52, 78)]
+    assert plan.of_kind("key")[0].title == "Colour key: colours 13-52 of 78"
+    assert layout.key_pages(12) == 1 and layout.key_pages(13) == 2 and layout.key_pages(52) == 2
+    pages = pages_of(render_pdf(project, route, plan=plan))
+    cover = texts_on(pages[0])
+    assert "Colour key: page 1, then pages 2-3" in cover
+    assert any(t.startswith("Colours 13-78: pages 2-3.") for t in cover)
+    rows = [[c.id for c in project.colours if f"{c.name} ({c.rgb})" in texts_on(page)] for page in pages[:3]]
+    assert rows == [[c.id for c in project.colours[a:b]] for a, b in ((0, 12), (12, 52), (52, 78))]
+    chart, tile = texts_on(pages[3]), plan.pages[3].tile
+    on_page = {cell.colour_id for cell in project.cells if tile.x0 <= cell.x < tile.x1 and tile.y0 <= cell.y < tile.y1}
+    notes = [t for t in chart if t.endswith(" more: see the colour key on pages 1-3")]
+    shown = [c for c in project.colours if c.name in chart]
+    assert len(notes) == 1 and shown and len(shown) + int(notes[0].split()[1]) == len(on_page)
 
 
 def test_a_colour_without_stitches_still_has_a_legend_row():

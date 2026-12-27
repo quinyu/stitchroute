@@ -35,7 +35,7 @@ from stitchroute.editing import colour_id_for, crop_box, pattern_extent, repeat_
 from stitchroute.flosses import Brand, Floss, catalogue, equivalents, find
 
 from .floss_picker import FlossPicker
-from .symbols import colour_icon
+from .symbols import colour_icon, symbol_icon
 
 
 def _buttons(dialog: QDialog) -> QDialogButtonBox:
@@ -113,9 +113,10 @@ class ColourDialog(QDialog):
         self.rgb_button.clicked.connect(self._pick)
         self.symbol = QComboBox()
         used = {c.symbol for c in project.colours if colour is None or c.id != colour.id}
+        self.symbol.setMaxVisibleItems(20)
         for shape in SYMBOL_SHAPES:
             if shape not in used:
-                self.symbol.addItem(shape.replace("_", " "), shape)
+                self.symbol.addItem(symbol_icon(shape), shape.replace("_", " "), shape)
         if colour is not None:
             self.symbol.setCurrentIndex(self.symbol.findData(colour.symbol))
         self.dmc = QLineEdit(colour.dmc_code or "" if colour else "")

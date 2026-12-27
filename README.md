@@ -147,6 +147,14 @@ Route selection in the route panel routes only the selected cells, to try
 a letter out. On the command line, `route --region NAME` routes one region
 and `split-regions` splits a project.
 
+A palette holds up to 78 colours, one chart symbol each (amendment 30): the
+twelve shapes from before, solid shapes, marks and stripes inside outlines,
+halves, shapes inside shapes, strokes, arrows and dots, all plain geometry
+drawn alike in the PDF and on screen. New colours take them simplest first
+(fewest pieces), and within the same number of pieces each the least like
+those before it, by the first Fourier terms of the symbols at chart size,
+with turned and mirrored copies counted as partly alike.
+
 ## Running
 
 ```bash
@@ -174,6 +182,7 @@ src/stitchroute/
     geometry.py      Hole, HolePair, Corner, Diagonal, step classification
     model.py         Colour, Cell, Ornament, RouteSettings, Segment, Project;
                      SymmetryInfo, BandSymmetry, Generator and the orientation sign table
+    symbols.py       the 78 chart symbols' geometry and the order new colours take them
     route.py         Thread (ordered items), BacksideMove, CostBreakdown, NeedleStep, Route, Diagnostic
     invariants.py    validate_route / check_route
     determinism.py   pick_best / ranked by (integer cost, canonical key); hole_key, port_key
@@ -198,7 +207,7 @@ src/stitchroute/
   export/          PDF export (ReportLab, loaded only by export-pdf)
     stats.py         stitch counts, thread lengths, move classes, symmetry report text
     layout.py        page plan: chart tiles, page map, route views and step labels, report pages
-    symbols.py       chart symbols as vector paths
+    symbols.py       chart symbols as ReportLab paths, stroked and filled
     sheet.py         millimetre drawing helpers
     chart_pdf.py     cover and chart pages
     route_pdf.py     route, report and step-table pages
@@ -227,7 +236,7 @@ src/stitchroute/
     replay_model.py  the step table's rows
     floss_picker.py  DMC or Anchor flosses to pick from: nearest to a colour, then favourites
     settings.py      the user's settings: the favourite flosses
-    symbols.py       chart symbols as Qt paths
+    symbols.py       chart symbols as Qt paths, stroked and filled, and their icons
   cli.py           python -m stitchroute.cli validate | route | export-pdf | import-picture | split-regions
 tests/
   fixtures/        text-grid fixtures and the project JSON generated from them
@@ -242,6 +251,7 @@ tools/
   make_folk_panel.py      regenerates tests/fixtures/folk_panel.json
   make_three_bands.py     regenerates tests/fixtures/three_bands.json
   make_flosses.py         the DMC colour chart page (saved as HTML) -> src/stitchroute/data/dmc.csv
+  symbol_order.py         prints the chart symbols' order: fewest pieces first, then each least like those before
 ```
 
 ## Conventions
@@ -365,7 +375,8 @@ tools/
 
 * A4 portrait. Chart pages at 3 mm a cell, up to 58 x 76 cells a page, with
   three lines under the grid for a key of the page's symbols (what does not
-  fit is counted there, and the cover lists every colour); neighbouring pages
+  fit is counted there, and the colour key lists every colour: on the cover,
+  and past twelve colours on key pages after it); neighbouring pages
   share two columns or rows. Symbols are vector shapes on a light tint of
   their colour (`--no-tint`: on white); ornaments are lines. Names too long
   for their column are cut short with an ellipsis.

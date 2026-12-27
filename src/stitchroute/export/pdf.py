@@ -14,7 +14,7 @@ from reportlab.pdfgen.canvas import Canvas
 from stitchroute.core.model import Project
 from stitchroute.core.route import Route
 
-from .chart_pdf import draw_chart_page, draw_cover
+from .chart_pdf import draw_chart_page, draw_cover, draw_key_page
 from .layout import MM, PAGE_HEIGHT, PAGE_WIDTH, DocumentPlan, plan_document, safe_text
 from .route_pdf import draw_report_page, draw_route_page, draw_steps_page
 from .sheet import Sheet
@@ -48,7 +48,9 @@ def render_pdf(
             draw_cover(sheet, project, plan)
         else:
             sheet.frame(page.title, page.number, total, name)
-            if page.kind == "chart":
+            if page.kind == "key":
+                draw_key_page(sheet, project, page, plan)
+            elif page.kind == "chart":
                 draw_chart_page(sheet, project, page, use_tint=tint)
             elif page.kind == "route":
                 draw_route_page(sheet, project, route, page, plan.stats)

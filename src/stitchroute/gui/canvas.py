@@ -70,7 +70,7 @@ from stitchroute.selection import brush as brush_cells
 from stitchroute.selection import lasso, outline, rectangle, shape_at
 from stitchroute.stretch import AxisMap, Stretched, unstretched
 
-from .symbols import symbol_colour, symbol_path, tint
+from .symbols import paint_symbol, symbol_colour, tint
 
 FABRIC = QColor("#faf7f0")
 GRID = QColor("#dddddd")
@@ -1025,15 +1025,13 @@ class PatternCanvas(QAbstractScrollArea):
         size = self.cell_px
         if size < 6:
             return
-        painter.setBrush(Qt.BrushStyle.NoBrush)
         pens = {}
         for colour in p.colours:
             pens[colour.id] = QPen(symbol_colour(colour), max(1.0, size / 14), Qt.PenStyle.SolidLine,
                                    Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
         for cell in cells:
             c = self.to_view(cell.x + 0.5, cell.y + 0.5)
-            painter.setPen(pens[cell.colour_id])
-            painter.drawPath(symbol_path(p.colour(cell.colour_id).symbol, c.x(), c.y(), size * 0.66))
+            paint_symbol(painter, p.colour(cell.colour_id).symbol, c.x(), c.y(), size * 0.66, pens[cell.colour_id])
 
     def _draw_ornaments(self, painter: QPainter, x0: int, y0: int, x1: int, y1: int) -> None:
         p = self.shown

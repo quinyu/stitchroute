@@ -90,8 +90,9 @@ def test_pictures_that_cannot_be_charts_are_refused():
         import_picture(picture("...", "..."), "Chart")
     with pytest.raises(ModelError, match="nothing but transparent pixels"):
         import_picture(picture("  "), "Chart")
-    many = Picture(13, 1, bytes(v for i in range(13) for v in (20 * i, 0, 255 - 19 * i, 255)))
-    with pytest.raises(ModelError, match=f"13 colours besides the background, more than the {len(SYMBOL_SHAPES)}"):
+    n = len(SYMBOL_SHAPES) + 1
+    many = Picture(n, 1, bytes(v for i in range(n) for v in (3 * i, 0, 255 - 3 * i, 255)))
+    with pytest.raises(ModelError, match=f"{n} colours besides the background, more than the {len(SYMBOL_SHAPES)}"):
         import_picture(many, "Chart", background="none")
 
 

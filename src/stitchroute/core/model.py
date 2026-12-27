@@ -28,25 +28,11 @@ from enum import Enum
 
 from .errors import ModelError
 from .geometry import Diagonal, Hole, HolePair, StepKind, require_int, step_kind
+from .symbols import SYMBOL_SHAPES
 
 MAX_GRID_SIZE = 2000
 DEFAULT_FABRIC_COUNT = 14
 
-#: Chart symbols, drawn as vector shapes. Palette size is limited to this list.
-SYMBOL_SHAPES: tuple[str, ...] = (
-    "circle",
-    "square",
-    "diamond",
-    "triangle_up",
-    "triangle_down",
-    "triangle_left",
-    "triangle_right",
-    "plus",
-    "cross",
-    "star",
-    "hexagon",
-    "heart",
-)
 
 _ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,31}")
 _RGB_RE = re.compile(r"#[0-9A-Fa-f]{6}")
@@ -105,7 +91,8 @@ class Colour:
         _require_str(self.symbol, "colour symbol")
         if self.symbol not in SYMBOL_SHAPES:
             raise ModelError(
-                f"colour symbol {self.symbol!r} is not a chart shape; use one of: {', '.join(SYMBOL_SHAPES)}"
+                f"colour symbol {self.symbol!r} is not a chart shape; the {len(SYMBOL_SHAPES)} shapes begin"
+                f" {', '.join(SYMBOL_SHAPES[:6])} (see SPEC 3.2 and amendment 30)"
             )
         for field in ("dmc_code", "anchor_code"):
             code = getattr(self, field)
@@ -122,7 +109,7 @@ class Colour:
 
 #: The colour a new project starts with, so there is something to paint with (DMC 310, drawn a shade off black);
 #: a picture's black is imported as this colour too (amendment 23).
-FIRST_COLOUR = Colour("black", "Black", "#1a1a1a", "circle", "310", "403")
+FIRST_COLOUR = Colour("black", "Black", "#1a1a1a", SYMBOL_SHAPES[0], "310", "403")
 
 
 @dataclass(frozen=True, slots=True)
