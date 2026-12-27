@@ -7,6 +7,9 @@ and dots. They are plain geometric shapes of our own drawing.
 
 :data:`SYMBOL_SHAPES` is the order new colours take them: fewest pieces first, and within the same number of pieces
 each the least like the symbols before it, as ``tools/symbol_order.py`` measures it (amendment 30).
+
+For more: ``symbol_glyphs.md`` beside this module describes, in words only, every glyph of thirteen symbol fonts the
+user supplied (not in the repository), with the families they fall into and how to make more from them.
 """
 
 from __future__ import annotations

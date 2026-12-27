@@ -2471,6 +2471,11 @@ Implementation choices made for amendment 30 (to confirm):
   titled "Colour key: colours 13-52 of 78", and the cover says where ("Colours 13-78: pages 2-3", and in the
   contents). A chart page's key, when it runs out of lines, sends the reader to all of them ("see the colour key on
   pages 1-3"). With twelve colours or fewer the PDF is laid out as before.
+- `core/symbol_glyphs.md`, at the user's word ("make yourself a descriptive memo of all the glyphs in the front
+  provided (e.g. 'three vertical lines crossed by a horizontal one') so that in case of need, we can generate
+  more. Save it whichever way in the src dir."): every glyph of the thirteen fonts, by glyph order, drawn alike
+  counted once (2,173 of 2,722), described in words with its category and where it is (file and character code),
+  under a summary of the families and how to make more. Words only: no outline is copied.
 - Not yet: symbols drawn white on a dark colour's tile, as the studied chart does; symbols stay black on the tint.
 - Tests: the list's length and the twelve kept; every symbol in its box and drawn; pieces never fewer later; the order
   as the tool computes it; the nearest pairs; the triangles apart; the screen filling a solid shape and not an

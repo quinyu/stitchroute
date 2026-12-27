@@ -183,6 +183,7 @@ src/stitchroute/
     model.py         Colour, Cell, Ornament, RouteSettings, Segment, Project;
                      SymmetryInfo, BandSymmetry, Generator and the orientation sign table
     symbols.py       the 78 chart symbols' geometry and the order new colours take them
+    symbol_glyphs.md 2,173 glyphs of thirteen symbol fonts described in words: ideas for more symbols
     route.py         Thread (ordered items), BacksideMove, CostBreakdown, NeedleStep, Route, Diagnostic
     invariants.py    validate_route / check_route
     determinism.py   pick_best / ranked by (integer cost, canonical key); hole_key, port_key
